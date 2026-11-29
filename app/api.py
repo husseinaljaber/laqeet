@@ -31,6 +31,10 @@ con = db.connect()
 from . import accounts as _accounts  # noqa: E402
 
 _accounts.ensure_schema(con)
+if not os.getenv("PYTEST_CURRENT_TEST"):
+    from . import persist as _persist
+    if _persist.configured():  # bring back accounts etc. after a restart, before anyone is served
+        log.info("Turso: %s", _persist.keeper().restore(con))
 
 
 def _send_alerts() -> None:
@@ -104,10 +108,18 @@ async def _lifespan(app: FastAPI):
         from . import bot
         threading.Thread(target=bot.poll, args=(db.connect(), bot.Telegram(config.TELEGRAM_BOT_TOKEN)),
                          daemon=True, name="telegram-bot").start()
+    keeper_thread = None
+    if not os.getenv("PYTEST_CURRENT_TEST"):
+        from . import persist
+        if persist.configured():
+            keeper_thread = threading.Thread(target=persist.run_loop, args=(stop,), daemon=True, name="turso")
+            keeper_thread.start()
     try:
         yield
     finally:
         stop.set()
+        if keeper_thread:
+            keeper_thread.join(timeout=20)  # last save before the host stops us
 
 
 app = FastAPI(title=config.SITE_NAME_EN, docs_url="/api/docs", lifespan=_lifespan)

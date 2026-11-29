@@ -31,3 +31,8 @@ services:
         sync: false
       - key: MAIL_FROM                 # a sender address verified in Brevo
         sync: false
+      # Free Turso database that keeps accounts etc. across restarts (free Render wipes the disk):
+      - key: TURSO_DATABASE_URL        # libsql://laqeet-<you>.turso.io
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

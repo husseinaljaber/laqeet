@@ -149,6 +149,10 @@ TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME", "").lstrip("@")  # so
 # Phone notifications: the Firebase service-account JSON (Firebase console → Project settings → Service accounts →
 # Generate new private key), pasted as one line. Empty = notifications are only logged (development).
 FCM_SERVICE_ACCOUNT = os.getenv("FCM_SERVICE_ACCOUNT", "")
+# Free Turso database where accounts and other people-made data are copied, so they survive restarts on hosts
+# that wipe the disk (free Render). See app/persist.py. Both empty = off.
+TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "")
+TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "")
 CITY_CHANNELS = os.getenv("CITY_CHANNELS", "")         # JSON city → public channel, see app/city_channels.py
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "")         # your Telegram chat id: daily note when sources break (optional)
 TG_API_ID = int(os.getenv("TG_API_ID") or 0)

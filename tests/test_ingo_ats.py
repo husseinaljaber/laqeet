@@ -13,6 +13,37 @@ sys.path.insert(0, str(ROOT))
 from app import config, direct_apply as da
 from app.sources import ingo_ats, web_portals
 
+import pytest
+from datetime import date as _date, datetime as _datetime, timezone as _tz
+
+# The saved pages below carry real dates (deadlines in late Nov 2026). The scrapers drop ads whose deadline has
+# passed, so the tests run on a fixed «today» instead of the real one; otherwise they start failing as days go by.
+FROZEN_NOW = _datetime(2026, 11, 25, 12, 0, tzinfo=_tz.utc)
+
+
+class _FrozenDatetime(_datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return FROZEN_NOW if tz else FROZEN_NOW.replace(tzinfo=None)
+
+    @classmethod
+    def utcnow(cls):
+        return FROZEN_NOW.replace(tzinfo=None)
+
+
+class _FrozenDate(_date):
+    @classmethod
+    def today(cls):
+        return FROZEN_NOW.date()
+
+
+@pytest.fixture(autouse=True)
+def _frozen_today(monkeypatch):
+    for mod in (ingo_ats, web_portals):
+        monkeypatch.setattr(mod, "datetime", _FrozenDatetime)
+        if hasattr(mod, "date"):
+            monkeypatch.setattr(mod, "date", _FrozenDate)
+
 
 def _mock_client(handler) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))

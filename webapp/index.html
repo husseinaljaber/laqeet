@@ -46,15 +46,26 @@
   <title>لقيت</title>
   <link rel="manifest" href="manifest.json">
 </head>
-<body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+<body style="margin:0;background:#F5F7F6">
+  <!-- Shown instantly while the app (a few MB the first time) downloads; removed on Flutter's first frame. -->
+  <div id="splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:-apple-system,'Segoe UI',Tahoma,sans-serif;color:#0B6B53;background:#F5F7F6" dir="rtl">
+    <img src="icons/Icon-192.png" width="88" height="88" alt="" style="border-radius:22px">
+    <div style="font-size:34px;font-weight:800">لقيت</div>
+    <div style="width:34px;height:34px;border:3px solid #CFE3DA;border-top-color:#0B6B53;border-radius:50%;animation:spin .9s linear infinite"></div>
+    <div id="splash-note" style="font-size:15px;color:#4F5F58;text-align:center;line-height:1.7;padding:0 24px">عم يحمّل…</div>
+  </div>
+  <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+  <script>
+    // Slow connection: after a few seconds, say why it takes a moment (only the first time).
+    setTimeout(function () {
+      var n = document.getElementById('splash-note');
+      if (n) n.textContent = 'أول مرة بياخد شوي لأنه عم ينزل التطبيق. المرات الجاية بيفتح فوراً.';
+    }, 4000);
+    window.addEventListener('flutter-first-frame', function () {
+      var s = document.getElementById('splash');
+      if (s) s.remove();
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

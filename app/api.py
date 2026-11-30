@@ -1198,6 +1198,8 @@ async def _cache_headers(request, call_next):
     p = request.url.path
     if p.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
+    elif p.startswith(("/app/canvaskit/", "/app/assets/", "/app/icons/")):
+        pass  # the web app's engine and fonts: cached for a week (set by app_web)
     elif p == "/" or p.endswith((".html", ".js", ".css", ".webmanifest")):
         resp.headers["Cache-Control"] = "no-cache, must-revalidate"
     return resp
@@ -1217,6 +1219,43 @@ def admin_users(x_admin_token: str | None = Header(None)):
     return _accounts.aggregate_stats(con)
 
 
-if config.APP_WEB_DIR.is_dir():
-    app.mount("/app", StaticFiles(directory=config.APP_WEB_DIR, html=True), name="app_web")
+# ---------------------------------------------------------------- the app on the web (iPhone / browsers) at /app
+# Files are sent already compressed (webapp/*.br / *.gz, made by tools/build_webapp.sh) instead of being gzipped
+# on every request by a slow free server, and the big ones (engine, fonts) are cached by the phone for a week.
+_APP_LONG_CACHE = ("canvaskit/", "assets/", "icons/")
+_APP_TYPES = {".wasm": "application/wasm", ".js": "text/javascript", ".json": "application/json", ".html": "text/html",
+              ".ttf": "font/ttf", ".otf": "font/otf", ".png": "image/png"}
+
+
+@app.get("/app", include_in_schema=False)
+def app_web_root():
+    return RedirectResponse("/app/", status_code=301)
+
+
+@app.api_route("/app/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+def app_web(path: str, request: Request):
+    base = config.APP_WEB_DIR.resolve()
+    f = (base / (path or "index.html")).resolve()
+    if base not in f.parents or not base.is_dir():
+        raise HTTPException(404)
+    if f.is_dir():
+        f = f / "index.html"
+    if not f.is_file() or f.suffix in (".br", ".gz"):
+        raise HTTPException(404)
+    headers = {"Vary": "Accept-Encoding",
+               "Cache-Control": "public, max-age=604800" if path.startswith(_APP_LONG_CACHE) else "no-cache"}
+    send, accept = f, request.headers.get("accept-encoding", "")
+    for enc, ext in (("br", ".br"), ("gzip", ".gz")):
+        packed = f.with_name(f.name + ext)
+        if enc in accept and packed.is_file():
+            send, headers["Content-Encoding"] = packed, enc
+            break
+    st = send.stat()
+    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+    headers["ETag"] = etag
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(send, media_type=_APP_TYPES.get(f.suffix, "application/octet-stream"), headers=headers)
+
+
 app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="site")

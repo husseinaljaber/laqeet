@@ -135,3 +135,31 @@ def test_app_link_files_only_when_configured(monkeypatch):
     assert links[0]["target"] == {"namespace": "android_app", "package_name": "com.laqeet.app", "sha256_cert_fingerprints": ["AA:BB"]}
     aasa = client.get("/.well-known/apple-app-site-association").json()
     assert aasa["applinks"]["details"][0]["appIDs"] == ["TEAM123.com.laqeet.app"]
+
+
+# ---------------------------------------------------------------- the web app at /app (iPhone)
+def test_web_app_is_sent_precompressed_and_cached(tmp_path, monkeypatch):
+    import brotli
+    from app import config
+    (tmp_path / "canvaskit").mkdir()
+    (tmp_path / "index.html").write_text("<html>app</html>")
+    (tmp_path / "main.dart.js").write_text("console.log(1)" * 1000)
+    (tmp_path / "main.dart.js.br").write_bytes(brotli.compress(("console.log(1)" * 1000).encode()))
+    (tmp_path / "canvaskit" / "canvaskit.wasm").write_bytes(b"\0asm" * 2000)
+    monkeypatch.setattr(config, "APP_WEB_DIR", tmp_path)
+    r = client.get("/app/main.dart.js", headers={"Accept-Encoding": "br"})
+    assert r.headers["content-encoding"] == "br" and r.text == "console.log(1)" * 1000
+    assert r.headers["cache-control"].startswith("no-cache")   # changes with every build: revalidated
+    again = client.get("/app/main.dart.js", headers={"Accept-Encoding": "br", "If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304
+    plain = client.get("/app/main.dart.js", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and plain.text == "console.log(1)" * 1000
+    (tmp_path / "canvaskit" / "canvaskit.js").write_text("var x=1;" * 600)
+    assert "max-age=604800" in client.get("/app/canvaskit/canvaskit.js").headers["cache-control"]
+    wasm = client.get("/app/canvaskit/canvaskit.wasm")
+    assert wasm.headers["content-type"] == "application/wasm" and "max-age=604800" in wasm.headers["cache-control"]
+    assert client.get("/app/").text == "<html>app</html>"
+    assert client.get("/app", follow_redirects=False).status_code == 301
+    assert client.get("/app/main.dart.js.br").status_code == 404
+    assert client.get("/app/..%2f..%2fapp%2fconfig.py").status_code == 404
+    assert client.head("/app/main.dart.js").status_code == 200

@@ -89,7 +89,7 @@ class AccountScreen extends StatelessWidget {
           title: const Text('سيرتي الذاتية (PDF)'),
           subtitle: const Text('اكتبها مرة وابعتها مع كل تقديم'),
           trailing: const Icon(Icons.chevron_left),
-          onTap: () => context.push('/account/cv'),
+          onTap: () => context.push('/cv'),
         ),
         const _Header('المظهر'),
         Padding(
@@ -107,7 +107,12 @@ class AccountScreen extends StatelessWidget {
         const _Header('عن لقيت'),
         ListTile(leading: const Icon(Icons.privacy_tip_outlined), title: const Text('سياسة الخصوصية'), onTap: () => open('/privacy.html')),
         ListTile(leading: const Icon(Icons.description_outlined), title: const Text('شروط الاستخدام'), onTap: () => open('/terms.html')),
-        ListTile(leading: const Icon(Icons.campaign_outlined), title: const Text('عندك شغل؟ انشر إعلان مجاناً'), onTap: () => open('/employer.html')),
+        ListTile(
+          leading: const Icon(Icons.campaign_outlined),
+          title: const Text('عندك شغل؟ انشر إعلان مجاناً'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => context.push('/post'),
+        ),
         ListTile(leading: const Icon(Icons.gpp_maybe_outlined), title: const Text('افحص إعلان مشكوك فيه'), onTap: () => open('/scam.html')),
         if (u != null) ...[
           const Divider(height: 32),

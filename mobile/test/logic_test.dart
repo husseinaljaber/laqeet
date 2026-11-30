@@ -65,6 +65,11 @@ void main() {
   });
 
   group('router redirects', () {
+    test('employers can post without an account', () {
+      expect(redirectFor(SessionStatus.guest, loggedIn: false, location: '/post'), isNull);
+      expect(redirectFor(SessionStatus.guest, loggedIn: false, location: '/my-posts'), isNull);
+      expect(redirectFor(SessionStatus.ready, loggedIn: false, location: '/cv'), isNull);
+    });
     String? r(SessionStatus s, String loc, {bool loggedIn = false}) => redirectFor(s, loggedIn: loggedIn, location: loc);
     test('each sign-up stage has one place', () {
       expect(r(SessionStatus.loading, '/jobs'), '/splash');

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/models.dart';
+import '../employer/employer_posts.dart';
 import '../models/pulse.dart';
 
 import 'api_client.dart';
@@ -146,6 +147,16 @@ class Repository {
       ((await api.post('/api/v1/me/telegram/link', auth: true)) as Map<String, dynamic>)['url'] as String;
 
   Future<void> unlinkTelegram() => api.delete('/api/v1/me/telegram');
+
+  // ------------------------------------------------------------ employers (no account: a private code per job)
+  /// Post a job; it waits for review. Returns the private code that manages it.
+  Future<String> postJob(Map<String, dynamic> body) async =>
+      ((await api.post('/api/employer/jobs', body: body)) as Map<String, dynamic>)['manage_token'] as String;
+
+  Future<PostStatus> postStatus(String token) async =>
+      PostStatus.fromJson(await api.get('/api/employer/manage/${Uri.encodeComponent(token)}') as Map<String, dynamic>);
+
+  Future<void> closePost(String token) => api.post('/api/employer/manage/${Uri.encodeComponent(token)}/close');
 
   /// Anonymous counter (no account data): «قدّم» pressed, by method and source.
   Future<void> countApply(String method, String? source) async {

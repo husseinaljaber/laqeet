@@ -296,6 +296,35 @@ void main() {
     expect(find.textContaining('صرلك 9 يوم'), findsNothing);
   });
 
+  testWidgets('an employer posts a job without an account, sees it under review, and closes it', (tester) async {
+    final (server, _) = await boot(tester);
+    await tapText(tester, 'عندك شغل؟ انشر إعلان مجاناً');
+    expect(find.text('انشر إعلان شغل مجاناً'), findsOneWidget);
+    await tapText(tester, 'ابعت الإعلان للمراجعة');
+    expect(find.text('لازم'), findsNWidgets(2)); // title and employer
+    await tester.enterText(find.widgetWithText(TextFormField, 'شو الشغلة؟ *'), 'بائعة');
+    await tester.enterText(find.widgetWithText(TextFormField, 'اسم الشركة أو المحل *'), 'محل الورد');
+    await tapText(tester, 'ابعت الإعلان للمراجعة');
+    expect(find.text('حط طريقة للتقديم: رقم، إيميل، أو رابط'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'رقم الموبايل'), '123');
+    await tapText(tester, 'ابعت الإعلان للمراجعة');
+    expect(find.textContaining('يبدأ بـ 09'), findsOneWidget); // the server's message
+    await tester.enterText(find.widgetWithText(TextFormField, 'رقم الموبايل'), '0944123456');
+    await tapText(tester, 'ابعت الإعلان للمراجعة');
+    expect(find.text('وصلنا إعلانك ✓'), findsOneWidget);
+    final post = server.posts.values.single;
+    expect(post['title'], 'بائعة');
+    expect(post['whatsapp'], isTrue);
+    expect(post['country'], 'sy');
+    await tapText(tester, 'تمام');
+    expect(find.text('إعلاناتي'), findsOneWidget);
+    expect(find.text('عم نراجعه'), findsOneWidget);
+    await tapText(tester, 'لقيت حدا، سكّره');
+    await tapText(tester, 'سكّره');
+    expect(find.text('مسكّر'), findsOneWidget);
+    expect(post['closed_at'], isNotNull);
+  });
+
   testWidgets('wrong password shows the server message', (tester) async {
     final (server, _) = await boot(tester);
     server.users['a@b.co'] = {

@@ -41,6 +41,11 @@ class WelcomeScreen extends StatelessWidget {
                   onPressed: () => context.read<Session>().continueAsGuest(),
                   child: const Text('تصفّح الوظائف بلا حساب'),
                 ),
+                TextButton.icon(
+                  onPressed: () => context.push('/post'),
+                  icon: const Icon(Icons.campaign_outlined, size: 18),
+                  label: const Text('عندك شغل؟ انشر إعلان مجاناً'),
+                ),
               ]),
             ),
           ),

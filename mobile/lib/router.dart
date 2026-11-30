@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cv/cv_screen.dart';
+import 'employer/post_job_screen.dart';
 import 'models/models.dart';
 import 'screens/account/account_screen.dart';
 import 'screens/account/account_forms.dart';
@@ -22,6 +23,7 @@ import 'state/session.dart';
 
 const _authRoutes = {'/welcome', '/login', '/register', '/forgot'};
 const _gateRoutes = {'/splash', '/verify', '/setup'};
+const _openRoutes = {'/post', '/my-posts'}; // employers post without an account
 
 /// Where a person may be, given where they are in sign-up. Pure, so it is tested on its own.
 String? redirectFor(SessionStatus status, {required bool loggedIn, required String location}) {
@@ -29,7 +31,7 @@ String? redirectFor(SessionStatus status, {required bool loggedIn, required Stri
     case SessionStatus.loading:
       return location == '/splash' ? null : '/splash';
     case SessionStatus.guest:
-      return _authRoutes.contains(location) || location.startsWith('/job/') || location.startsWith('/j/') ? null : '/welcome';
+      return _authRoutes.contains(location) || _openRoutes.contains(location) || location.startsWith('/job/') || location.startsWith('/j/') ? null : '/welcome';
     case SessionStatus.needsVerification:
       return location == '/verify' ? null : '/verify';
     case SessionStatus.needsProfile:
@@ -85,8 +87,10 @@ GoRouter buildRouter(Session session) {
         ),
         GoRoute(path: '/account/profile', builder: (_, _) => const ProfileSetupScreen(editing: true)),
         GoRoute(path: '/account/edit', builder: (_, _) => const EditNameScreen()),
+        GoRoute(path: '/post', builder: (_, _) => const PostJobScreen()),
+        GoRoute(path: '/my-posts', builder: (_, _) => const MyPostsScreen()),
         GoRoute(path: '/pulse', builder: (_, _) => const PulseScreen()),
-        GoRoute(path: '/account/cv', builder: (_, _) => const CvScreen()),
+        GoRoute(path: '/cv', builder: (_, _) => const CvScreen()),
         GoRoute(path: '/account/alerts', builder: (_, _) => const AlertsScreen()),
         GoRoute(path: '/account/password', builder: (_, _) => const ChangePasswordScreen()),
         GoRoute(path: '/account/delete', builder: (_, _) => const DeleteAccountScreen()),

@@ -526,7 +526,7 @@ class _CvButtonState extends State<_CvButton> {
     final cv = await CvStore.load();
     if (!mounted) return;
     if (cv == null || cv.isEmpty) {
-      context.push('/account/cv');
+      context.push('/cv');
       return;
     }
     setState(() => _busy = true);

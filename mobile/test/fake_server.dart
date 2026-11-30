@@ -8,6 +8,7 @@ class FakeServer {
   final users = <String, Map<String, dynamic>>{};
   final saved = <int, String>{};
   final savedAt = <int, DateTime>{}; // when each stage was set
+  final posts = <String, Map<String, dynamic>>{}; // employer posts by manage token
   String? currentEmail;
   int accessVersion = 0;
   int refreshCalls = 0;
@@ -89,6 +90,13 @@ class FakeServer {
               if (t.startsWith(q.substring(0, q.length.clamp(0, 2)))) {'text': t, 'kind': 'title', 'count': 3},
           ],
         });
+      case ('POST', '/api/employer/jobs'):
+        if ((body['phone'] ?? '').toString().startsWith('123')) {
+          return _json({'detail': 'رقم التلفون لازم يكون رقم سوري صحيح (يبدأ بـ 09)'}, 400);
+        }
+        final token = 'tok-${posts.length + 1}-abcdefghijkl';
+        posts[token] = {...body, 'id': 900 + posts.length, 'status': 'review', 'closed_at': null};
+        return _json({'ok': true, 'id': posts[token]!['id'], 'manage_token': token, 'status': 'review'});
       case ('GET', '/api/pulse'):
         final tr = req.url.queryParameters['country'] == 'tr';
         return _json({
@@ -181,6 +189,16 @@ class FakeServer {
           ],
           'corrected': q == 'محسب' ? 'محاسب' : null,
         });
+    }
+    if (path.startsWith('/api/employer/manage/')) {
+      final token = Uri.decodeComponent(path.split('/')[4]);
+      final p = posts[token];
+      if (p == null) return _json({'detail': 'لم يتم العثور على شاغر بهذا الرمز'}, 404);
+      if (path.endsWith('/close')) {
+        p['status'] = 'expired';
+        p['closed_at'] = '2026-11-30T10:00:00Z';
+      }
+      return _json({'ok': true, 'id': p['id'], 'title': p['title'], 'status': p['status'], 'closed_at': p['closed_at']});
     }
     if (req.method == 'GET' && path.endsWith('/similar')) {
       final id = int.parse(path.split('/')[3]);

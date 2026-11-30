@@ -41,6 +41,11 @@ void main() {
       expect(isMobile('011 2223344'), isFalse);
       expect(isMobile('05321234567'), isTrue);
     });
+    test('new', () {
+      expect(isNew('2026-11-26T01:00:00Z', now: now), isTrue);
+      expect(isNew('2026-11-24T11:00:00Z', now: now), isFalse);
+      expect(isNew(null), isFalse);
+    });
     test('counts', () {
       expect(jobsCount(0), 'ما في وظائف');
       expect(jobsCount(2), 'وظيفتين');

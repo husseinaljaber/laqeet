@@ -83,3 +83,10 @@ String dateAr(String? iso, {DateTime? now}) {
   final year = (now ?? DateTime.now()).year;
   return '${local.day} ${_monthsAr[local.month - 1]}${local.year == year ? '' : ' ${local.year}'}';
 }
+
+/// Posted in the last 24 hours.
+bool isNew(String? iso, {DateTime? now}) {
+  final t = iso == null ? null : DateTime.tryParse(iso);
+  if (t == null) return false;
+  return (now ?? DateTime.now()).toUtc().difference(t.toUtc()).inHours < 24;
+}

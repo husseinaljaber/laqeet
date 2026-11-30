@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from app import api, bot, db
+from app import api, bot, config, db
 from app.models import Job
 
 client = TestClient(api.app)
@@ -800,3 +800,40 @@ def test_direct_apply_vendor_roots_portal_accounts_and_instant_filter():
 
 
 
+
+
+def test_contact_only_ads_without_a_deadline_leave_after_three_weeks():
+    """WhatsApp/call ads fill fast: no real deadline → gone from the lists after QUICK_DAYS, even if «formal»."""
+    from datetime import timedelta
+    old = (NOW - timedelta(days=config.QUICK_DAYS + 2)).isoformat(timespec="seconds")
+    wa, _ = db.upsert(api.con, _job("موظف مبيعات قديم", posted_at=old, cities=["حلب"], phones=["0933111222"], whatsapp=True,
+                                    apply_types=["whatsapp", "call"], kind="formal", post_url="https://t.me/x/stale1"))
+    site, _ = db.upsert(api.con, _job("محاسب بموقع تقديم", posted_at=old, cities=["حلب"], apply_url="https://example.org/apply",
+                                      apply_types=["site"], kind="formal", post_url="https://t.me/x/stale2"))
+    fresh, _ = db.upsert(api.con, _job("موظف مبيعات جديد", cities=["حلب"], phones=["0933111333"], whatsapp=True,
+                                       apply_types=["whatsapp"], kind="formal", post_url="https://t.me/x/fresh1"))
+    api.con.commit()
+    db.expire_past(api.con)
+    api.con.commit()
+    status = lambda jid: api.con.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0]
+    assert status(wa) == "expired"
+    assert status(site) == "live"      # an application site stays open for the normal 30 days
+    assert status(fresh) == "live"
+
+
+def test_listing_end_dates_are_not_shown_as_deadlines():
+    """jobinsyria's listing end (posted + 30 days) was shown as «آخر موعد»: repaired once, real deadlines kept."""
+    from datetime import timedelta
+    from app.db import repair_listing_deadlines
+    con = db.connect(":memory:")
+    posted = (NOW - timedelta(days=3)).isoformat(timespec="seconds")
+    fake = (NOW - timedelta(days=3) + timedelta(days=30)).date().isoformat()
+    real = (NOW + timedelta(days=5)).date().isoformat()
+    a, _ = db.upsert(con, _job("كاشير", source="jobinsyria", posted_at=posted, deadline=fake, cities=["دمشق"], post_url="https://jobinsyria.com/a"))
+    b, _ = db.upsert(con, _job("محاسب", source="jobinsyria", posted_at=posted, deadline=real, cities=["دمشق"], post_url="https://jobinsyria.com/b"))
+    con.execute("DELETE FROM meta WHERE key='listing_deadline_fix'")
+    con.commit()
+    assert repair_listing_deadlines(con) == 1
+    dl = lambda jid: con.execute("SELECT deadline FROM jobs WHERE id=?", (jid,)).fetchone()[0]
+    assert dl(a) is None and dl(b) == real
+    assert repair_listing_deadlines(con) == 0  # once per database

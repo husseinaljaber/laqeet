@@ -47,10 +47,11 @@ class JobCard extends StatelessWidget {
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (job.official || job.sector != 'private')
+                  if (job.official || job.sector != 'private' || isNew(job.postedAt))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Wrap(spacing: 6, children: [
+                        if (isNew(job.postedAt)) const Tag('جديدة', icon: Icons.fiber_new_outlined, color: AppColors.mint),
                         if (job.official) const Tag('رسمية', icon: Icons.verified_outlined, color: AppColors.green),
                         if (job.sector == 'gov' && !job.official) const Tag('حكومي', icon: Icons.account_balance_outlined),
                         if (job.sector == 'ngo') const Tag('منظمة', icon: Icons.public),

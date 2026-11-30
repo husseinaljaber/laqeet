@@ -422,6 +422,7 @@ def connect(path=None) -> sqlite3.Connection:
     _migrate(con)
     _bootstrap_seed_if_empty(con, path)
     repair_education(con)
+    repair_listing_deadlines(con)
     return con
 
 
@@ -934,12 +935,23 @@ def _compatible_duplicate(old: dict, job: Job) -> bool:
     return True
 
 
+# Ads you can only answer by WhatsApp or a phone call fill fast: without a real deadline they leave the lists after
+# QUICK_DAYS, whatever their kind (a month later the number usually doesn't answer any more).
+_LASTING_APPLY = ("site", "form", "email")
+
+
+def contact_only(apply_types) -> bool:
+    types = [t for t in (apply_types or []) if t]
+    return bool(types) and not any(t in _LASTING_APPLY for t in types)
+
+
 def expires_on(job: Job) -> str:
     start = datetime.fromisoformat(job.posted_at.replace("Z", "+00:00")).date() if job.posted_at else date.today()
     max_day = (start + timedelta(days=config.HISTORY_DAYS)).isoformat()
     if job.deadline:
         return min(job.deadline, max_day)
-    return min((start + timedelta(days=config.QUICK_DAYS if job.kind == "quick" else config.FORMAL_DAYS)).isoformat(), max_day)
+    short = job.kind == "quick" or contact_only(getattr(job, "apply_types", None))
+    return min((start + timedelta(days=config.QUICK_DAYS if short else config.FORMAL_DAYS)).isoformat(), max_day)
 
 
 def _apply_str(job: Job) -> str:
@@ -1118,13 +1130,56 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
 
 
 def expire_past(con: sqlite3.Connection) -> int:
-    """Mark live jobs whose deadline / expiry date has already passed as expired."""
+    """Mark live jobs whose deadline / expiry date has already passed as expired, and contact-only ads (WhatsApp /
+    call, no real deadline) older than QUICK_DAYS."""
     today = date.today().isoformat()
     cur = con.execute(
         "UPDATE jobs SET status='expired' WHERE status='live' AND (expires_on < ? OR (deadline IS NOT NULL AND deadline != '' AND deadline < ?))",
         (today, today),
     )
-    return cur.rowcount
+    n = cur.rowcount
+    stale = (datetime.now(timezone.utc) - timedelta(days=config.QUICK_DAYS)).isoformat()
+    lasting = " AND ".join(f"COALESCE(apply_types, '') NOT LIKE '%|{t}|%'" for t in _LASTING_APPLY)
+    cur = con.execute(
+        "UPDATE jobs SET status='expired' WHERE status='live' AND (deadline IS NULL OR deadline = '') "
+        f"AND posted_at < ? AND COALESCE(apply_types, '') != '' AND {lasting}",
+        (stale,),
+    )
+    return n + cur.rowcount
+
+
+LISTING_DEADLINE_FIX = "1"
+_LISTING_END_SOURCES = {"jobinsyria": 30}  # source → the days its listings stay up (their «expiry», not a deadline)
+
+
+def repair_listing_deadlines(con: sqlite3.Connection) -> int:
+    """One-off: older rows from these sources took the site's listing end (posted + 30 days) as «آخر موعد». Drop it
+    and recompute how long the ad stays up. Runs once per DB."""
+    done = con.execute("SELECT value FROM meta WHERE key='listing_deadline_fix'").fetchone()
+    if done and done["value"] == LISTING_DEADLINE_FIX:
+        return 0
+    changed = 0
+    for src, days in _LISTING_END_SOURCES.items():
+        for r in con.execute("SELECT id, posted_at, deadline, kind, data FROM jobs WHERE source=? AND deadline IS NOT NULL "
+                             "AND deadline != ''", (src,)).fetchall():
+            try:
+                posted = datetime.fromisoformat(r["posted_at"].replace("Z", "+00:00")).date()
+            except (AttributeError, ValueError):
+                continue
+            if r["deadline"][:10] != (posted + timedelta(days=days)).isoformat():
+                continue  # a real deadline written in the ad
+            d = json.loads(r["data"])
+            d["deadline"] = None
+            j = Job(title=d.get("title") or "", source=src, post_url="", posted_at=r["posted_at"], kind=r["kind"] or "formal",
+                    apply_types=d.get("apply_types") or [])
+            con.execute("UPDATE jobs SET deadline=NULL, expires_on=?, data=? WHERE id=?",
+                        (expires_on(j), json.dumps(d, ensure_ascii=False), r["id"]))
+            changed += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('listing_deadline_fix', ?)", (LISTING_DEADLINE_FIX,))
+    con.commit()
+    if changed:
+        logging.getLogger("db").info("repair_listing_deadlines: fixed %d rows", changed)
+    return changed
 
 
 def prune_old(con: sqlite3.Connection, days: int = config.HISTORY_DAYS) -> int:

@@ -906,7 +906,9 @@ def scrape_jobinsyria(client: httpx.Client, max_pages: int = 25) -> list[Job]:
                 content_html = (it.get("content") or {}).get("rendered") or ""
                 posted = (it.get("date_gmt") or it.get("date") or "")[:19]
                 posted_iso = (posted + "+00:00") if posted else None
-                dl = (metas.get("_job_application_deadline_date") or exp or "").strip()[:10] or None
+                # Only the real application deadline. «_job_expiry_date» is the site's own listing end (always 30 days
+                # after posting): showing it as «آخر موعد» kept month-old WhatsApp ads looking open.
+                dl = (metas.get("_job_application_deadline_date") or "").strip()[:10] or None
                 if not _is_recent_iso(posted_iso, max_days=config.HISTORY_DAYS if (dl and dl >= today_str) else config.FORMAL_DAYS):
                     continue
                 recent_on_page += 1

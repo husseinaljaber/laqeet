@@ -135,6 +135,7 @@ class Job {
     this.sources = const [],
     this.requiresAccount = false,
     this.expiresOn,
+    this.titleAr,
   });
 
   final int id;
@@ -165,6 +166,7 @@ class Job {
   final List<JobSource> sources;
   final bool requiresAccount;
   final String? expiresOn; // when the ad leaves Laqeet if no deadline is given
+  final String? titleAr; // Arabic for an English title (approximate), from the server
 
   bool get hasWhatsApp => phones.isNotEmpty && (whatsapp || kind == 'quick');
 
@@ -202,6 +204,7 @@ class Job {
           .toList(),
       requiresAccount: j['requires_account'] == true,
       expiresOn: j['expires_on'] as String?,
+      titleAr: j['title_ar'] as String?,
     );
   }
 }

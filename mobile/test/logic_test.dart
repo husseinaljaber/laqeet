@@ -90,6 +90,7 @@ void main() {
       expect(j.employer, isNull);
       expect(j.hasWhatsApp, isTrue);
       expect(Job.fromJson({'id': '7'}).id, 7);
+      expect(Job.fromJson({'id': 1, 'title': 'HR Officer', 'title_ar': 'موظف موارد بشرية'}).titleAr, 'موظف موارد بشرية');
     });
     test('config labels and ranks', () {
       final c = AppConfig.fromJson(FakeServer().config);

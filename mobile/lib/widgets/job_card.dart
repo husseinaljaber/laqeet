@@ -58,6 +58,7 @@ class JobCard extends StatelessWidget {
                       ]),
                     ),
                   Text(job.title, style: t.textTheme.titleLarge?.copyWith(height: 1.35), maxLines: 3, overflow: TextOverflow.ellipsis),
+                  if (job.titleAr != null) TitleAr(job.titleAr!),
                 ]),
               ),
               IconButton(
@@ -143,6 +144,28 @@ class _Line extends StatelessWidget {
           Expanded(child: Text(text, style: style, maxLines: 2, overflow: TextOverflow.ellipsis)),
         ]),
       );
+}
+
+/// The Arabic of an English title, marked as approximate.
+class TitleAr extends StatelessWidget {
+  const TitleAr(this.text, {super.key, this.large = false});
+
+  final String text;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(text: text, style: (large ? t.textTheme.titleMedium : t.textTheme.bodyLarge)?.copyWith(fontWeight: FontWeight.w600, color: t.colorScheme.primary)),
+          TextSpan(text: '  · ترجمة تقريبية', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+        ]),
+      ),
+    );
+  }
 }
 
 /// «نُشر» and «آخر موعد» in a soft box (job cards and the details page).

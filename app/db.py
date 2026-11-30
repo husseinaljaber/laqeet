@@ -1858,6 +1858,8 @@ def row_to_dict(con, row) -> dict:
         d["apply_url"] = None
         d["apply_types"] = tx.infer_apply_types(None, d.get("phones") or [], bool(d.get("whatsapp")), d.get("email"))
     d["id"] = row["id"]
+    from .translate import title_ar
+    d["title_ar"] = title_ar(d.get("title") or "")  # Arabic help for English titles (None when not understood)
     d["status"] = row["status"]
     d["expires_on"] = row["expires_on"]
     d["first_seen"] = row["first_seen"]

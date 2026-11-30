@@ -143,6 +143,7 @@ class _Details extends StatelessWidget {
                 ]),
                 const SizedBox(height: 10),
                 SelectableText(job.title, style: t.textTheme.headlineSmall?.copyWith(height: 1.35)),
+                if (job.titleAr != null) TitleAr(job.titleAr!, large: true),
                 const SizedBox(height: 12),
                 _IconLine(Icons.apartment_outlined, job.employer ?? 'المعلن مو مذكور بالإعلان',
                     style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),

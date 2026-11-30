@@ -24,6 +24,7 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 
 from . import backup, config, db
 
@@ -31,6 +32,8 @@ log = logging.getLogger("persist")
 VERSION = 1
 KEY = "laqeet-snapshot"
 EVERY_SECONDS = 60
+NOISE_EVERY_SECONDS = 15 * 60
+_NOISE = ("events_daily", "source_health", "meta")  # change all the time and aren't anyone's data
 
 
 # ---------------------------------------------------------------- Turso over HTTPS (no extra library)
@@ -96,6 +99,12 @@ def _encode(snapshot: dict) -> tuple[str, str]:
     return base64.b64encode(gzip.compress(raw, mtime=0)).decode(), hashlib.sha256(raw).hexdigest()
 
 
+def _people_hash(snapshot: dict) -> str:
+    """Hash of everything except counters and source health."""
+    core = {"backup": {k: v for k, v in snapshot["backup"].items() if k not in _NOISE}, "extras": snapshot.get("extras")}
+    return hashlib.sha256(json.dumps(core, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def _decode(text: str) -> dict:
     return json.loads(gzip.decompress(base64.b64decode(text)))
 
@@ -143,6 +152,8 @@ class Keeper:
         self.ready = False          # True once restore succeeded or Turso said it has nothing: pushing is safe
         self.last_hash: str | None = None
         self.last_saved: str | None = None   # shown on /api/health
+        self.last_people_hash: str | None = None
+        self.last_push_at = float("-inf")
         self.last_error: str | None = None
         self._lock = threading.Lock()
 
@@ -180,12 +191,20 @@ class Keeper:
             if not self.ready:
                 if self.restore(con) == "unreachable":
                     return False
-            text, h = _encode(collect(con))
+            snap = collect(con)
+            text, h = _encode(snap)
             if h == self.last_hash and not force:
+                return False
+            # What people did is saved within a minute; counters and source health alone, at most every 15 minutes.
+            people = _people_hash(snap)
+            now = time.monotonic()
+            if (not force and people == self.last_people_hash
+                    and now - self.last_push_at < NOISE_EVERY_SECONDS):
                 return False
             self._t().execute("INSERT OR REPLACE INTO snapshots (name, data, hash, updated_at) VALUES (?,?,?,?)",
                               [KEY, text, h, db.now()])
             self.last_hash, self.last_saved, self.last_error = h, db.now(), None
+            self.last_people_hash, self.last_push_at = people, now
             return True
 
 

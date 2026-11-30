@@ -129,3 +129,21 @@ def test_health_shows_whether_the_saved_copy_works(monkeypatch):
     body = TestClient(api.app).get("/api/health").json()
     assert body["saved_copy"] == {"ready": False, "last_saved": None, "last_error": None}
     assert "secret-token-value" not in json.dumps(body)
+
+
+def test_counters_alone_are_saved_rarely_but_people_changes_right_away():
+    turso = FakeTurso()
+    con = fresh_db()
+    k = persist.Keeper(turso.client())
+    k.restore(con)
+    assert k.push(con) is True
+    db.count_event(con, "view", "home")  # a visit: only a counter changes
+    con.commit()
+    assert k.push(con) is False           # not worth a write yet
+    acc.register(con, first_name="ليلى", last_name="حداد", gender="female", email="layla@example.com",
+                 password="Sham-2026-jobs", accepted_terms=True)
+    assert k.push(con) is True            # someone signed up: saved now
+    k.last_push_at -= persist.NOISE_EVERY_SECONDS + 1
+    db.count_event(con, "view", "home")
+    con.commit()
+    assert k.push(con) is True            # counters are still saved, every 15 minutes

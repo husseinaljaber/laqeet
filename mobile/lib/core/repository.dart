@@ -86,6 +86,12 @@ class Repository {
 
   Future<Job> job(int id) async => Job.fromJson(await api.get('/api/jobs/$id') as Map<String, dynamic>);
 
+  /// «وظائف مشابهة»: same field and country, same city and title words first.
+  Future<List<Job>> similar(int id) async {
+    final data = await api.get('/api/jobs/$id/similar') as Map<String, dynamic>;
+    return (data['jobs'] as List? ?? const []).whereType<Map<String, dynamic>>().map(Job.fromJson).toList();
+  }
+
   Future<void> report(int id, String reason) => api.post('/api/jobs/$id/report', body: {'reason': reason});
 
   // ------------------------------------------------------------ saved jobs

@@ -217,6 +217,23 @@ void main() {
     expect(find.text('شركة الأمل'), findsWidgets);
   });
 
+  testWidgets('job details: facts, sticky apply button, similar jobs that open', (tester) async {
+    final (server, _) = await boot(tester);
+    await tapText(tester, 'تصفّح الوظائف بلا حساب');
+    await tester.tap(find.text('محاسب 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('قدّم عالواتساب'), findsOneWidget);           // the bar at the bottom
+    expect(find.text('الشهادة'), findsOneWidget);
+    expect(server.requests, contains('GET /api/jobs/1/similar'));
+    await tester.scrollUntilVisible(find.text('وظائف مشابهة'), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.text('محاسب مشابه 101'), findsOneWidget);
+    await tester.ensureVisible(find.text('محاسب مشابه 101'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('محاسب مشابه 101'));
+    await tester.pumpAndSettle();
+    expect(server.requests, contains('GET /api/jobs/101'));
+  });
+
   testWidgets('wrong password shows the server message', (tester) async {
     final (server, _) = await boot(tester);
     server.users['a@b.co'] = {

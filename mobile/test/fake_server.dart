@@ -157,6 +157,10 @@ class FakeServer {
           'corrected': q == 'محسب' ? 'محاسب' : null,
         });
     }
+    if (req.method == 'GET' && path.endsWith('/similar')) {
+      final id = int.parse(path.split('/')[3]);
+      return _json({'jobs': [job(id + 100, title: 'محاسب مشابه'), job(id + 101, title: 'محاسب مشابه')]});
+    }
     if (req.method == 'GET' && path.startsWith('/api/jobs/')) return _json(job(int.parse(path.split('/').last)));
     if (path.startsWith('/api/v1/me/jobs/')) {
       final id = int.parse(path.split('/').last);

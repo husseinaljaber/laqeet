@@ -163,3 +163,20 @@ def test_web_app_is_sent_precompressed_and_cached(tmp_path, monkeypatch):
     assert client.get("/app/main.dart.js.br").status_code == 404
     assert client.get("/app/..%2f..%2fapp%2fconfig.py").status_code == 404
     assert client.head("/app/main.dart.js").status_code == 200
+
+
+def test_similar_jobs_same_field_and_city_first_never_itself_or_its_repost():
+    base = dict(source="wazafne", posted_at=NOW, education="bachelor", field="business")
+    ids = {}
+    for key, title, city in [("me", "محاسب مالي", "حمص"), ("repost", "محاسب مالي", "حمص"), ("near", "محاسب تكاليف", "حمص"),
+                             ("far", "محاسب", "درعا"), ("other_field", "ممرض", "حمص")]:
+        extra = dict(field="health") if key == "other_field" else {}
+        jid, _ = db.upsert(api.con, Job(title=title, post_url=f"https://t.me/sim/{key}", cities=[city],
+                                        employer="مؤسسة النور" if key in ("me", "repost") else None, **{**base, **extra}))
+        ids[key] = jid
+        _IDS.append(jid)
+    api.con.commit()
+    got = [j["id"] for j in client.get(f"/api/jobs/{ids['me']}/similar").json()["jobs"]]
+    assert ids["me"] not in got and ids["other_field"] not in got
+    assert got.index(ids["near"]) < got.index(ids["far"])  # same city and shared title word first
+    assert client.get("/api/jobs/999999999/similar").status_code == 404

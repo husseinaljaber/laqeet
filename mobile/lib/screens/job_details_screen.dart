@@ -52,7 +52,6 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
         actions: job == null
             ? null
             : [
-                _SaveButton(jobId: job.id),
                 IconButton(tooltip: 'شارك', icon: const Icon(Icons.share_outlined), onPressed: () => _share(job)),
                 PopupMenuButton<String>(
                   tooltip: 'المزيد',
@@ -68,6 +67,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
               ? MessageView(icon: Icons.error_outline, title: _error!, action: 'جرّب كمان مرة', onAction: _load)
               : const Center(child: CircularProgressIndicator()))
           : _Details(job: job),
+      bottomNavigationBar: job == null ? null : _ApplyBar(job: job),
     );
   }
 
@@ -103,22 +103,6 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
   }
 }
 
-class _SaveButton extends StatelessWidget {
-  const _SaveButton({required this.jobId});
-
-  final int jobId;
-
-  @override
-  Widget build(BuildContext context) {
-    final saved = context.watch<Session>().isSaved(jobId);
-    return IconButton(
-      tooltip: saved ? 'شيل من المحفوظات' : 'احفظ',
-      icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
-      onPressed: () => toggleSave(context, jobId),
-    );
-  }
-}
-
 class _Details extends StatelessWidget {
   const _Details({required this.job});
 
@@ -130,66 +114,63 @@ class _Details extends StatelessWidget {
     final s = context.watch<Session>();
     final cfg = s.config;
     final fit = fitFor(job, s.user, cfg);
-    final deadline = deadlineText(job.deadline);
-    final muted = TextStyle(color: t.colorScheme.onSurfaceVariant);
+    final where = job.cities.isNotEmpty ? job.cities.join('، ') : (job.country == 'tr' ? 'تركيا' : 'سوريا');
     final facts = <(IconData, String, String)>[
-      (Icons.school_outlined, 'الشهادة', cfg?.educationLabel(job.education) ?? ''),
-      if (job.experience != null) (Icons.timeline, 'الخبرة', job.experience == 0 ? 'بلا خبرة' : '${job.experience}+ سنين'),
-      if (job.salary != null) (Icons.payments_outlined, 'الراتب', job.salary!),
-      if (job.shift != null) (Icons.schedule, 'الدوام', job.shift!),
+      (Icons.school_outlined, 'الشهادة', job.education == null ? 'مو مذكورة' : (cfg?.educationLabel(job.education) ?? '')),
+      (Icons.timeline, 'الخبرة', job.experience == null ? 'مو مذكورة' : (job.experience == 0 ? 'بلا خبرة' : '${job.experience}+ سنين')),
+      if (job.salary != null && job.salary!.trim().isNotEmpty) (Icons.payments_outlined, 'الراتب', job.salary!),
+      if (job.shift != null && job.shift!.trim().isNotEmpty) (Icons.schedule, 'الدوام', job.shift!),
       if (job.gender != null) (Icons.person_outline, 'مطلوب', job.gender == 'female' ? 'إناث' : (job.gender == 'male' ? 'ذكور' : job.gender!)),
       if (job.ageMin != null || job.ageMax != null)
         (Icons.cake_outlined, 'العمر', [if (job.ageMin != null) 'من ${job.ageMin}', if (job.ageMax != null) 'لـ ${job.ageMax}'].join(' ')),
-      if (deadline != null) (Icons.event_outlined, 'التقديم', deadline),
+      (Icons.apartment_outlined, 'الجهة', job.sector == 'gov' ? 'حكومية' : (job.sector == 'ngo' ? 'منظمة' : 'قطاع خاص')),
     ];
+    final summary = (job.summary ?? '').trim();
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 40), children: [
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            if (job.official) const Tag('رسمية', icon: Icons.verified_outlined, color: AppColors.green),
-            Tag(job.sector == 'gov' ? 'حكومي' : (job.sector == 'ngo' ? 'منظمة' : 'خاص'), icon: Icons.apartment_outlined),
-            if (job.postedAt != null) Tag(ago(job.postedAt), icon: Icons.access_time),
-          ]),
-          const SizedBox(height: 12),
-          Text(job.title, style: t.textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          Text([job.employer, if (job.cities.isNotEmpty) job.cities.join('، ')].whereType<String>().join(' · '),
-              style: t.textTheme.bodyLarge?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-          if (fit != Fit.unknown) ...[
-            const SizedBox(height: 16),
-            _FitBanner(fit: fit, need: cfg!.educationLabel(job.education), have: cfg.educationLabel(s.user!.profile.education)),
-          ],
-          const SizedBox(height: 16),
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+          // ---- header
           Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(children: [
-                for (final (icon, label, value) in facts)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(icon, size: 20),
-                    title: Text(label, style: muted),
-                    trailing: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 220),
-                      child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                  ),
+              padding: const EdgeInsets.all(18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  if (isNew(job.postedAt)) const Tag('جديدة', icon: Icons.fiber_new_outlined, color: AppColors.mint),
+                  if (job.official) const Tag('رسمية', icon: Icons.verified_outlined, color: AppColors.green),
+                  if (job.sector == 'ngo') const Tag('منظمة', icon: Icons.public),
+                  if (job.sector == 'gov' && !job.official) const Tag('حكومي', icon: Icons.account_balance_outlined),
+                ]),
+                const SizedBox(height: 10),
+                SelectableText(job.title, style: t.textTheme.headlineSmall?.copyWith(height: 1.35)),
+                const SizedBox(height: 12),
+                _IconLine(Icons.apartment_outlined, job.employer ?? 'المعلن مو مذكور بالإعلان',
+                    style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                _IconLine(Icons.place_outlined, where, style: t.textTheme.bodyLarge?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+                const SizedBox(height: 12),
+                JobDates(job: job),
               ]),
             ),
           ),
-          if (job.summary != null && job.summary!.trim().isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('عن الوظيفة', style: t.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            SelectableText(job.summary!, style: const TextStyle(height: 1.7)),
+          if (fit != Fit.unknown) ...[
+            const SizedBox(height: 12),
+            _FitBanner(fit: fit, need: cfg!.educationLabel(job.education), have: cfg.educationLabel(s.user!.profile.education)),
           ],
-          if (job.tasks.isNotEmpty) _Bullets(title: 'المهام', items: job.tasks),
-          if (job.skills.isNotEmpty) _Bullets(title: 'المطلوب', items: job.skills),
-          const SizedBox(height: 24),
-          _ApplySection(job: job),
-          if (s.isSaved(job.id)) ...[const SizedBox(height: 16), _StagePicker(jobId: job.id)],
-          const SizedBox(height: 20),
+          // ---- facts in a grid
+          const SizedBox(height: 12),
+          LayoutBuilder(builder: (context, c) {
+            final w = (c.maxWidth - 10) / 2;
+            return Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final (icon, label, value) in facts)
+                SizedBox(width: w, child: _FactTile(icon: icon, label: label, value: value)),
+            ]);
+          }),
+          if (summary.isNotEmpty && summary != job.title) _Section('عن الوظيفة', SelectableText(summary, style: const TextStyle(height: 1.8, fontSize: 15.5))),
+          if (job.tasks.isNotEmpty) _Section('المهام', _Bullets(items: job.tasks)),
+          if (job.skills.isNotEmpty) _Section('المطلوب', _Bullets(items: job.skills)),
+          _Section('كيف بقدّم؟', _ApplySection(job: job)),
+          if (s.isSaved(job.id)) ...[const SizedBox(height: 12), _StagePicker(jobId: job.id)],
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: AppColors.warn.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
@@ -211,20 +192,193 @@ class _Details extends StatelessWidget {
               ),
             ),
           ],
-          if (job.sources.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('المصدر', style: t.textTheme.titleSmall),
-            for (final src in job.sources)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.link, size: 20),
-                title: Text(src.label),
-                onTap: src.url.startsWith('http') ? () => launchUrl(Uri.parse(src.url), mode: LaunchMode.externalApplication) : null,
-              ),
-          ],
+          if (job.sources.isNotEmpty)
+            _Section(
+              'المصدر',
+              Column(children: [
+                for (final src in job.sources)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: const Icon(Icons.link, size: 20),
+                    title: Text(src.label),
+                    onTap: src.url.startsWith('http') ? () => launchUrl(Uri.parse(src.url), mode: LaunchMode.externalApplication) : null,
+                  ),
+              ]),
+            ),
+          _Similar(job: job),
         ]),
       ),
     );
+  }
+}
+
+class _IconLine extends StatelessWidget {
+  const _IconLine(this.icon, this.text, {this.style});
+
+  final IconData icon;
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: style)),
+        ]),
+      );
+}
+
+class _FactTile extends StatelessWidget {
+  const _FactTile({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surface,
+        border: Border.all(color: t.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 20, color: t.colorScheme.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 2),
+            Text(value, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700), maxLines: 3, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.child);
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          child,
+        ]),
+      );
+}
+
+/// «وظائف مشابهة» under the details.
+class _Similar extends StatefulWidget {
+  const _Similar({required this.job});
+
+  final Job job;
+
+  @override
+  State<_Similar> createState() => _SimilarState();
+}
+
+class _SimilarState extends State<_Similar> {
+  late final Future<List<Job>> _future = context.read<Session>().repo.similar(widget.job.id).catchError((_) => <Job>[]);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Job>>(
+        future: _future,
+        builder: (context, snap) {
+          final jobs = snap.data ?? const <Job>[];
+          if (snap.connectionState != ConnectionState.done) {
+            return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+          }
+          if (jobs.isEmpty) return const SizedBox.shrink();
+          return _Section(
+            'وظائف مشابهة',
+            Column(children: [
+              for (final j in jobs) ...[
+                JobCard(job: j, onTap: () => context.push('/job/${j.id}', extra: j)),
+                const SizedBox(height: 10),
+              ],
+            ]),
+          );
+        },
+      );
+}
+
+/// Always visible at the bottom: the quickest way to apply, and save.
+class _ApplyBar extends StatelessWidget {
+  const _ApplyBar({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final s = context.watch<Session>();
+    final msgs = ApplyMessages(job, s.user, educationLabel: s.user == null ? null : s.config?.educationLabel(s.user!.profile.education));
+    final wa = msgs.whatsappUri(), site = msgs.siteUri(), email = msgs.emailUri();
+    final phone = job.phones.isEmpty ? null : Uri(scheme: 'tel', path: job.phones.first.replaceAll(RegExp(r'[^\d+]'), ''));
+    final (label, icon, uri, method, color) = wa != null
+        ? ('قدّم عالواتساب', Icons.chat, wa, 'whatsapp', AppColors.whatsapp)
+        : site != null
+            ? ('قدّم من الرابط', Icons.open_in_new, site, 'site', t.colorScheme.primary)
+            : email != null
+                ? ('قدّم بالإيميل', Icons.email_outlined, email, 'email', t.colorScheme.primary)
+                : phone != null
+                    ? ('اتصل', Icons.call, phone, 'call', t.colorScheme.primary)
+                    : ('', Icons.info_outline, null, '', t.colorScheme.primary);
+    final saved = s.isSaved(job.id);
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        decoration: BoxDecoration(color: t.colorScheme.surface, border: Border(top: BorderSide(color: t.colorScheme.outlineVariant))),
+        child: Row(children: [
+          Expanded(
+            child: uri == null
+                ? Text('شوف المصدر لتعرف كيف تقدّم', style: TextStyle(color: t.colorScheme.onSurfaceVariant))
+                : FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white),
+                    icon: Icon(icon),
+                    label: Text(label),
+                    onPressed: () => applyVia(context, job, uri, method),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          IconButton.outlined(
+            tooltip: saved ? 'شيل من المحفوظات' : 'احفظ',
+            iconSize: 26,
+            style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+            icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border, color: saved ? t.colorScheme.primary : null),
+            onPressed: () => toggleSave(context, job.id),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Open WhatsApp / mail / dialer / link, count it anonymously, and mark the job «قدّمت» for logged-in people.
+Future<void> applyVia(BuildContext context, Job job, Uri uri, String method) async {
+  final s = context.read<Session>();
+  s.repo.countApply(method, null);
+  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) toast(context, 'ما قدرنا نفتح الرابط', error: true);
+  if (ok && s.loggedIn && !s.isSaved(job.id)) {
+    try {
+      await s.repo.setStage(job.id, 'applied');
+      s.refreshSaved();
+    } catch (_) {}
   }
 }
 
@@ -257,28 +411,22 @@ class _FitBanner extends StatelessWidget {
 }
 
 class _Bullets extends StatelessWidget {
-  const _Bullets({required this.title, required this.items});
+  const _Bullets({required this.items});
 
-  final String title;
   final List<String> items;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final i in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Padding(padding: EdgeInsets.only(top: 8), child: Icon(Icons.circle, size: 6)),
-                const SizedBox(width: 10),
-                Expanded(child: Text(i, style: const TextStyle(height: 1.6))),
-              ]),
-            ),
-        ]),
-      );
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final i in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 9), child: Icon(Icons.circle, size: 6, color: Theme.of(context).colorScheme.primary)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(i, style: const TextStyle(height: 1.7, fontSize: 15))),
+            ]),
+          ),
+      ]);
 }
 
 /// WhatsApp with a ready message, call, email with a ready letter, or the ad's own link.
@@ -287,18 +435,7 @@ class _ApplySection extends StatelessWidget {
 
   final Job job;
 
-  Future<void> _go(BuildContext context, Uri uri, String method) async {
-    final s = context.read<Session>();
-    s.repo.countApply(method, null);
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && context.mounted) toast(context, 'ما قدرنا نفتح الرابط', error: true);
-    if (ok && s.loggedIn && s.isSaved(job.id) == false) {
-      try {
-        await s.repo.setStage(job.id, 'applied');
-        s.refreshSaved();
-      } catch (_) {}
-    }
-  }
+  Future<void> _go(BuildContext context, Uri uri, String method) => applyVia(context, job, uri, method);
 
   @override
   Widget build(BuildContext context) {
@@ -311,8 +448,6 @@ class _ApplySection extends StatelessWidget {
     final calls = job.phones.take(2).toList();
     final nothing = wa == null && email == null && site == null && calls.isEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('كيف بقدّم؟', style: t.textTheme.titleMedium),
-      const SizedBox(height: 10),
       if (nothing)
         Text('ما في طريقة تقديم واضحة بالإعلان. شوف المصدر تحت.', style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
       if (wa != null) ...[

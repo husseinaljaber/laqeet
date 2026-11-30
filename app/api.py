@@ -6,6 +6,7 @@ import hmac
 import html
 import ipaddress
 import json
+import re
 import logging
 import os
 import secrets
@@ -424,6 +425,51 @@ def job(job_id: int):
     if not _is_public(row):
         raise HTTPException(404)
     return db.row_to_dict(con, row)
+
+
+_SIMILAR_SKIP = {"مطلوب", "مطلوبه", "مطلوبين", "موظف", "موظفه", "عامل", "عامله", "شركه", "لدي", "للعمل", "عمل", "وظيفه",
+                 "شاغر", "فرصه", "the", "and", "for", "with", "senior", "junior", "officer"}
+
+
+def _title_words(title: str) -> set[str]:
+    from .arabic import fold
+    words = re.findall(r"[\w]+", fold((title or "").lower()))
+    return {w for w in words if len(w) >= 3 and w not in _SIMILAR_SKIP and not w.isdigit()}
+
+
+@app.get("/api/jobs/{job_id}/similar")
+def similar_jobs(job_id: int, limit: int = Query(6, ge=1, le=12)):
+    """«وظائف مشابهة»: open jobs in the same country, preferring the same field, title words and city, newest first."""
+    row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not _is_public(row):
+        raise HTTPException(404)
+    today = _today()
+    words = _title_words(row["title"])
+    cities = {c for c in (row["cities"] or "").split("|") if c}
+    same_field = row["field"] not in (None, "", "other")
+    cands = con.execute(
+        "SELECT id, title, cities, field, subfield, education, posted_at, json_extract(data, '$.employer') AS employer "
+        "FROM jobs WHERE status='live' AND country=? AND id != ? AND expires_on >= ? "
+        "AND (deadline IS NULL OR deadline='' OR deadline >= ?) "
+        + ("AND field=? " if same_field else "") + "ORDER BY posted_at DESC LIMIT 600",
+        (row["country"], job_id, today, today, *( [row["field"]] if same_field else [] ))).fetchall()
+    me_key = ((row["title"] or "").strip(), (json.loads(row["data"]).get("employer") or ""))
+    week = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    scored = []
+    for c in cands:
+        if ((c["title"] or "").strip(), c["employer"] or "") == me_key:
+            continue  # the same ad posted again
+        shared = len(words & _title_words(c["title"]))
+        c_cities = {x for x in (c["cities"] or "").split("|") if x}
+        score = 3 * min(shared, 3) + (3 if cities & c_cities else 0) + (2 if row["subfield"] and c["subfield"] == row["subfield"] else 0)
+        score += (1 if c["education"] == row["education"] else 0) + (1 if (c["posted_at"] or "") >= week else 0)
+        if not same_field and shared == 0:
+            continue  # no field to go by: only jobs that share a word of the title
+        scored.append((score, c["posted_at"] or "", c["id"]))
+    scored.sort(reverse=True)
+    ids = [i for _, _, i in scored[:limit]]
+    rows = {r["id"]: r for r in con.execute(f"SELECT * FROM jobs WHERE id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
+    return {"jobs": [db.row_to_dict(con, rows[i]) for i in ids if i in rows]}
 
 
 class _RateLimit:

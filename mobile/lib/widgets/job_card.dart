@@ -145,6 +145,40 @@ class _Line extends StatelessWidget {
       );
 }
 
+/// «نُشر» and «آخر موعد» in a soft box (job cards and the details page).
+class JobDates extends StatelessWidget {
+  const JobDates({super.key, required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final deadline = deadlineText(job.deadline);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _DateRow(
+          icon: Icons.event_available_outlined,
+          label: 'نُشر',
+          value: [dateAr(job.postedAt), if (ago(job.postedAt).isNotEmpty) '(${ago(job.postedAt)})'].join(' '),
+        ),
+        const SizedBox(height: 6),
+        _DateRow(
+          icon: Icons.event_busy_outlined,
+          label: 'آخر موعد',
+          value: job.deadline == null ? 'ما في موعد محدد' : '${dateAr(job.deadline)} · $deadline',
+          color: deadlineSoon(job.deadline) ? AppColors.warn : null,
+        ),
+      ]),
+    );
+  }
+}
+
 class _DateRow extends StatelessWidget {
   const _DateRow({required this.icon, required this.label, required this.value, this.color});
 

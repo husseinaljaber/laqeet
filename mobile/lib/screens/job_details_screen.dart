@@ -9,6 +9,8 @@ import '../core/api_client.dart';
 import '../core/apply.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../cv/cv.dart';
+import '../cv/cv_screen.dart';
 import '../models/models.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
@@ -499,6 +501,7 @@ class _ApplySection extends StatelessWidget {
             if (context.mounted) toast(context, 'انسخت ✓');
           },
         ),
+      const _CvButton(),
       if (!s.loggedIn)
         TextButton(
           onPressed: () => context.push('/register'),
@@ -506,6 +509,44 @@ class _ApplySection extends StatelessWidget {
         ),
     ]);
   }
+}
+
+/// «ابعت سيرتي»: the CV saved on this phone as a PDF, or a way to write one.
+class _CvButton extends StatefulWidget {
+  const _CvButton();
+
+  @override
+  State<_CvButton> createState() => _CvButtonState();
+}
+
+class _CvButtonState extends State<_CvButton> {
+  bool _busy = false;
+
+  Future<void> _tap() async {
+    final cv = await CvStore.load();
+    if (!mounted) return;
+    if (cv == null || cv.isEmpty) {
+      context.push('/account/cv');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await shareCv(cv);
+    } catch (_) {
+      if (mounted) toast(context, 'ما زبط نطلّع الملف، جرّب كمان مرة', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        icon: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+        label: const Text('ابعت سيرتي الذاتية PDF'),
+        onPressed: _busy ? null : _tap,
+      );
 }
 
 /// Where the person is with this job: saved → applied → interview → offer / no.

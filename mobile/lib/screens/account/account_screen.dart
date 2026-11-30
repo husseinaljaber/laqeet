@@ -83,6 +83,14 @@ class AccountScreen extends StatelessWidget {
             onTap: () => context.push('/account/password'),
           ),
         ],
+        const _Header('سيرتي'),
+        ListTile(
+          leading: const Icon(Icons.description_outlined),
+          title: const Text('سيرتي الذاتية (PDF)'),
+          subtitle: const Text('اكتبها مرة وابعتها مع كل تقديم'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => context.push('/account/cv'),
+        ),
         const _Header('المظهر'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

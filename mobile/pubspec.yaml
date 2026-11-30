@@ -25,6 +25,7 @@ dependencies:
   share_plus: 13.3.1           # share a job
   firebase_core: 5.2.0           # phone notifications (job alerts); off unless FIREBASE_* are set at build time
   firebase_messaging: 17.1.0
+  pdf: 3.13.1                  # the CV as a PDF (made on the phone)
 
 dev_dependencies:
   flutter_test:

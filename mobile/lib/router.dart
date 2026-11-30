@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'cv/cv_screen.dart';
 import 'models/models.dart';
 import 'screens/account/account_screen.dart';
 import 'screens/account/account_forms.dart';
@@ -83,6 +84,7 @@ GoRouter buildRouter(Session session) {
         ),
         GoRoute(path: '/account/profile', builder: (_, _) => const ProfileSetupScreen(editing: true)),
         GoRoute(path: '/account/edit', builder: (_, _) => const EditNameScreen()),
+        GoRoute(path: '/account/cv', builder: (_, _) => const CvScreen()),
         GoRoute(path: '/account/alerts', builder: (_, _) => const AlertsScreen()),
         GoRoute(path: '/account/password', builder: (_, _) => const ChangePasswordScreen()),
         GoRoute(path: '/account/delete', builder: (_, _) => const DeleteAccountScreen()),

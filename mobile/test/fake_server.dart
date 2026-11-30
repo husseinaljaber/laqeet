@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 class FakeServer {
   final users = <String, Map<String, dynamic>>{};
   final saved = <int, String>{};
+  final savedAt = <int, DateTime>{}; // when each stage was set
   String? currentEmail;
   int accessVersion = 0;
   int refreshCalls = 0;
@@ -160,7 +161,8 @@ class FakeServer {
       case ('GET', '/api/v1/me/jobs'):
         return _json({
           'items': [
-            for (final e in saved.entries) {'job_id': e.key, 'stage': e.value, 'job': job(e.key)},
+            for (final e in saved.entries)
+              {'job_id': e.key, 'stage': e.value, 'job': job(e.key), 'updated_at': (savedAt[e.key] ?? DateTime.now()).toUtc().toIso8601String()},
           ],
         });
       case ('GET', '/api/jobs'):
@@ -189,6 +191,7 @@ class FakeServer {
       final id = int.parse(path.split('/').last);
       if (req.method == 'PUT') {
         saved[id] = body['stage'] as String;
+        savedAt[id] = DateTime.now();
       } else {
         saved.remove(id);
       }

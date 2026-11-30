@@ -44,10 +44,28 @@ class ApplyMessages {
         user?.email ?? '',
       ].join('\n');
 
+  /// A polite follow-up a week after applying.
+  String get followUp {
+    final name = user == null ? '' : 'معكم ${user!.fullName}، ';
+    return [
+      'السلام عليكم،',
+      '$nameقدّمت قبل فترة على شاغر «${job.title}» $_org ($_city) عبر منصة لقيت.',
+      'حبيت أتأكد إنو طلبي وصلكم، وإذا في أي تحديث أو بتحتاجوا مني أي معلومات إضافية. شكراً إلكم.',
+    ].join('\n');
+  }
+
+  Uri? followUpWhatsappUri() => _waUri(followUp);
+
+  Uri? followUpEmailUri() => job.email == null
+      ? null
+      : Uri(scheme: 'mailto', path: job.email, query: 'subject=${Uri.encodeComponent('متابعة طلب: ${job.title}')}&body=${Uri.encodeComponent(followUp)}');
+
   /// wa.me link to the first mobile number, or the ad's own WhatsApp link.
-  Uri? whatsappUri() {
+  Uri? whatsappUri() => _waUri(whatsapp);
+
+  Uri? _waUri(String message) {
     final p = job.phones.where(isMobile).firstOrNull;
-    final text = Uri.encodeComponent(whatsapp);
+    final text = Uri.encodeComponent(message);
     if (p != null) return Uri.parse('https://wa.me/${waNumber(p, job.country)}?text=$text');
     final url = job.applyUrl;
     if (url != null) {

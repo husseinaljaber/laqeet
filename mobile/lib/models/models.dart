@@ -238,18 +238,26 @@ class JobPage {
 }
 
 class SavedItem {
-  const SavedItem({required this.jobId, required this.stage, this.note, this.job});
+  const SavedItem({required this.jobId, required this.stage, this.note, this.job, this.updatedAt});
 
   final int jobId;
   final String stage;
   final String? note;
   final Job? job; // null when the ad was removed
+  final DateTime? updatedAt; // when the stage last changed
+
+  /// Applied a week ago or more and still waiting: time to follow up.
+  bool followUpDue(DateTime now) =>
+      stage == 'applied' && job != null && updatedAt != null && now.difference(updatedAt!).inDays >= followUpAfterDays;
+
+  static const followUpAfterDays = 7;
 
   factory SavedItem.fromJson(Map<String, dynamic> j) => SavedItem(
         jobId: _int(j['job_id']) ?? 0,
         stage: j['stage'] as String? ?? 'saved',
         note: j['note'] as String?,
         job: j['job'] is Map<String, dynamic> ? Job.fromJson(j['job'] as Map<String, dynamic>) : null,
+        updatedAt: DateTime.tryParse(j['updated_at'] as String? ?? ''),
       );
 }
 

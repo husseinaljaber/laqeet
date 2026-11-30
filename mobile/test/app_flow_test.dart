@@ -274,6 +274,28 @@ void main() {
     expect(server.lastJobsQuery['q'], 'مندوب مبيعات');
   });
 
+  testWidgets('a week after applying, محفوظاتي offers a follow-up; «ما زبطت» closes it', (tester) async {
+    final (server, session) = await boot(tester);
+    server.users['f@x.co'] = {
+      'password': 'Right-pass1',
+      'public': {'id': 2, 'email': 'f@x.co', 'first_name': 'سارة', 'last_name': 'علي', 'gender': 'female', 'email_verified': true,
+        'profile': {'educations': ['bachelor'], 'complete': true}},
+    };
+    server.saved[3] = 'applied';
+    server.savedAt[3] = DateTime.now().subtract(const Duration(days: 9));
+    server.saved[4] = 'applied'; // applied today: no reminder yet
+    await session.login('f@x.co', 'Right-pass1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('محفوظاتي').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('صرلك 9 يوم قدّمت على «محاسب 3»'), findsOneWidget);
+    expect(find.textContaining('«محاسب 4»'), findsNothing);
+    expect(find.text('ابعت متابعة عالواتساب'), findsOneWidget);
+    await tapText(tester, 'ما زبطت');
+    expect(server.saved[3], 'rejected');
+    expect(find.textContaining('صرلك 9 يوم'), findsNothing);
+  });
+
   testWidgets('wrong password shows the server message', (tester) async {
     final (server, _) = await boot(tester);
     server.users['a@b.co'] = {

@@ -115,6 +115,27 @@ void main() {
     expect(ApplyMessages(job, null).whatsapp, isNot(contains('اسمي')));
   });
 
+  test('follow-up: due a week after applying, with a ready message', () {
+    final now = DateTime.utc(2026, 11, 30);
+    SavedItem item(String stage, int daysAgo, {bool removed = false}) => SavedItem.fromJson({
+          'job_id': 1, 'stage': stage, 'job': removed ? null : FakeServer.job(1),
+          'updated_at': now.subtract(Duration(days: daysAgo)).toIso8601String(),
+        });
+    expect(item('applied', 7).followUpDue(now), isTrue);
+    expect(item('applied', 6).followUpDue(now), isFalse);
+    expect(item('saved', 20).followUpDue(now), isFalse);
+    expect(item('interview', 20).followUpDue(now), isFalse);
+    expect(item('applied', 20, removed: true).followUpDue(now), isFalse);
+    final job = Job.fromJson(FakeServer.job(1)..['email'] = 'hr@x.sy');
+    const user = User(id: 1, email: 'a@b.co', firstName: 'سارة', lastName: 'علي', gender: 'female', emailVerified: true,
+        profile: Profile());
+    final m = ApplyMessages(job, user);
+    expect(m.followUp, contains('معكم سارة علي'));
+    expect(m.followUp, contains('«محاسب 1»'));
+    expect(m.followUpWhatsappUri().toString(), startsWith('https://wa.me/963933123456?text='));
+    expect(m.followUpEmailUri()!.query, contains(Uri.encodeComponent('متابعة طلب')));
+  });
+
   group('api + session', () {
     late FakeServer server;
     late MemoryTokenStore tokens;

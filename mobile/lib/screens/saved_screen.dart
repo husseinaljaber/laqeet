@@ -1,7 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../core/apply.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
@@ -20,6 +24,7 @@ class _SavedScreenState extends State<SavedScreen> {
   String? _error;
   String? _stage; // null = all
   Set<int> _lastIds = {};
+  final Set<int> _later = {}; // reminders put off until the app opens again
   late final Session _session = context.read<Session>();
 
   @override
@@ -96,6 +101,8 @@ class _SavedScreenState extends State<SavedScreen> {
       counts[i.stage] = (counts[i.stage] ?? 0) + 1;
     }
     final shown = _stage == null ? items : items.where((i) => i.stage == _stage).toList();
+    final now = DateTime.now();
+    final due = items.where((i) => i.followUpDue(now) && !_later.contains(i.jobId)).toList();
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
@@ -116,6 +123,20 @@ class _SavedScreenState extends State<SavedScreen> {
           ]),
         ),
         const SizedBox(height: 12),
+        for (final it in due.take(3))
+          _FollowUpCard(
+            item: it,
+            onDone: (stage) async {
+              try {
+                await s.repo.setStage(it.jobId, stage); // 'applied' again restarts the week; 'rejected' closes it
+              } catch (e) {
+                if (context.mounted) toast(context, errorText(e), error: true);
+                return;
+              }
+              await _load();
+            },
+            onLater: () => setState(() => _later.add(it.jobId)),
+          ),
         for (final it in shown) ...[
           if (it.job != null)
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -138,6 +159,75 @@ class _SavedScreenState extends State<SavedScreen> {
           const SizedBox(height: 10),
         ],
       ]),
+    );
+  }
+}
+
+/// «صرلك أسبوع قدّمت»: a ready follow-up message, then «تابعت» or «ما زبطت».
+class _FollowUpCard extends StatelessWidget {
+  const _FollowUpCard({required this.item, required this.onDone, required this.onLater});
+
+  final SavedItem item;
+  final Future<void> Function(String stage) onDone;
+  final VoidCallback onLater;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final s = context.read<Session>();
+    final job = item.job!;
+    final msgs = ApplyMessages(job, s.user);
+    final days = DateTime.now().difference(item.updatedAt!).inDays;
+    final wa = msgs.followUpWhatsappUri();
+    final email = msgs.followUpEmailUri();
+    Future<void> send(Uri uri) async {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (ok) await onDone('applied');
+    }
+
+    return Card(
+      color: t.colorScheme.tertiaryContainer,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.schedule_send_outlined, color: t.colorScheme.onTertiaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('صرلك $days يوم قدّمت على «${job.title}»${job.employer == null ? '' : ' عند ${job.employer}'}. ردّوا عليك؟',
+                  style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.onTertiaryContainer)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text('رسالة متابعة قصيرة بتفرق كتير. جهّزناها إلك:', style: TextStyle(color: t.colorScheme.onTertiaryContainer)),
+          const SizedBox(height: 8),
+          if (wa != null)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.whatsapp, foregroundColor: Colors.white),
+              icon: const Icon(Icons.chat),
+              label: const Text('ابعت متابعة عالواتساب'),
+              onPressed: () => send(wa),
+            )
+          else if (email != null)
+            FilledButton.icon(icon: const Icon(Icons.email_outlined), label: const Text('ابعت إيميل متابعة'), onPressed: () => send(email))
+          else
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.copy),
+              label: const Text('انسخ رسالة المتابعة'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: msgs.followUp));
+                if (context.mounted) toast(context, 'انسخت ✓ ابعتها من نفس المكان اللي قدّمت منه');
+              },
+            ),
+          Wrap(alignment: WrapAlignment.spaceBetween, children: [
+            TextButton(onPressed: () => onDone('applied'), child: const Text('تابعت ✓')),
+            TextButton(onPressed: () => onDone('interview'), child: const Text('عزموني لمقابلة 🎉')),
+            TextButton(onPressed: () => onDone('rejected'), child: const Text('ما زبطت')),
+            TextButton(onPressed: onLater, child: const Text('بعدين')),
+          ]),
+        ]),
+      ),
     );
   }
 }

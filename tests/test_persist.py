@@ -118,3 +118,14 @@ def test_snapshot_never_holds_signing_keys():
 @pytest.mark.parametrize("url", ["libsql://laqeet-x.turso.io", "https://laqeet-x.turso.io/"])
 def test_turso_url_forms(url):
     assert persist.Turso(url, "t").url == "https://laqeet-x.turso.io/v2/pipeline"
+
+
+def test_health_shows_whether_the_saved_copy_works(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import api, config
+    monkeypatch.setattr(config, "TURSO_DATABASE_URL", "libsql://x.turso.io")
+    monkeypatch.setattr(config, "TURSO_AUTH_TOKEN", "secret-token-value")
+    monkeypatch.setattr(persist, "_keeper", persist.Keeper(FakeTurso().client()))
+    body = TestClient(api.app).get("/api/health").json()
+    assert body["saved_copy"] == {"ready": False, "last_saved": None, "last_error": None}
+    assert "secret-token-value" not in json.dumps(body)

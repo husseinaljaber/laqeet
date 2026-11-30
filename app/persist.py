@@ -142,6 +142,8 @@ class Keeper:
         self.turso = turso
         self.ready = False          # True once restore succeeded or Turso said it has nothing: pushing is safe
         self.last_hash: str | None = None
+        self.last_saved: str | None = None   # shown on /api/health
+        self.last_error: str | None = None
         self._lock = threading.Lock()
 
     def _t(self) -> Turso:
@@ -155,8 +157,10 @@ class Keeper:
                               "hash TEXT, updated_at TEXT)")
             rows = self._t().execute("SELECT data, hash FROM snapshots WHERE name=?", [KEY])
         except Exception as e:
+            self.last_error = f"restore: {type(e).__name__}"
             log.error("could not reach Turso, nothing restored (will retry; nothing is pushed meanwhile): %s", e)
             return "unreachable"
+        self.last_error = None
         if not rows:
             self.ready = True
             return "empty"
@@ -181,7 +185,7 @@ class Keeper:
                 return False
             self._t().execute("INSERT OR REPLACE INTO snapshots (name, data, hash, updated_at) VALUES (?,?,?,?)",
                               [KEY, text, h, db.now()])
-            self.last_hash = h
+            self.last_hash, self.last_saved, self.last_error = h, db.now(), None
             return True
 
 
@@ -205,7 +209,8 @@ def run_loop(stop: threading.Event) -> None:
                     log.info("saved to Turso")
             finally:
                 con.close()
-        except Exception:
+        except Exception as e:
+            k.last_error = f"save: {type(e).__name__}"
             log.exception("saving to Turso failed; will retry")
     try:
         con = db.connect()

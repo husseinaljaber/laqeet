@@ -27,6 +27,10 @@ from .arabic import soft_fold
 from .classify import CATEGORIES
 
 log = logging.getLogger("api")
+# uvicorn only sets up its own loggers; without this our INFO lines (collect, alerts, Turso…) never reach the host's logs.
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 con = db.connect()
 from . import accounts as _accounts  # noqa: E402
 
@@ -278,7 +282,12 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "updated_at": db.get_meta(con, "updated_at")}
+    out = {"ok": True, "updated_at": db.get_meta(con, "updated_at")}
+    from . import persist
+    if persist.configured():  # no secrets: only whether saving to Turso works and when it last saved
+        k = persist.keeper()
+        out["saved_copy"] = {"ready": k.ready, "last_saved": k.last_saved, "last_error": k.last_error}
+    return out
 
 
 @app.get("/api/meta")

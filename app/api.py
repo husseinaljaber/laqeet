@@ -321,8 +321,13 @@ def meta():
 
 
 @app.get("/api/suggest")
-def suggest(q: str = "", limit: int = Query(8, le=15)):
-    return {"suggestions": sq.suggest_queries(con, q, limit=limit)}
+def suggest(q: str = "", limit: int = Query(8, le=15), short: bool = False):
+    """Autocomplete. short=1 (the app): only short suggestions, the kind people type, not whole ad titles."""
+    if not short:
+        return {"suggestions": sq.suggest_queries(con, q, limit=limit)}
+    items = [s for s in sq.suggest_queries(con, q, limit=limit * 6)
+             if len(s["text"]) <= 32 and len(s["text"].split()) <= 4 and not re.search(r"[()\[\]،,:]", s["text"])]
+    return {"suggestions": items[:limit]}
 
 
 @app.get("/api/jobs")

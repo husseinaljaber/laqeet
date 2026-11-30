@@ -1,4 +1,6 @@
 import '../models/models.dart';
+import 'dart:convert';
+
 import 'api_client.dart';
 
 /// Every call the app makes, typed. Screens use this, never raw URLs.
@@ -7,8 +9,19 @@ class Repository {
 
   final ApiClient api;
 
+  /// Keep the account on the phone whenever the server sends it, so the app opens without a connection.
+  Map<String, dynamic> _keepUser(Map<String, dynamic> user) {
+    api.cache?.write('/api/v1/me', jsonEncode(user), private: true);
+    return user;
+  }
+
+  Map<String, dynamic> _keepSession(Map<String, dynamic> session) {
+    if (session['user'] is Map<String, dynamic>) _keepUser(session['user'] as Map<String, dynamic>);
+    return session;
+  }
+
   // ------------------------------------------------------------ catalog
-  Future<AppConfig> config() async => AppConfig.fromJson(await api.get('/api/v1/config') as Map<String, dynamic>);
+  Future<AppConfig> config() async => AppConfig.fromJson(await api.get('/api/v1/config', offline: true) as Map<String, dynamic>);
 
   // ------------------------------------------------------------ auth
   Future<Map<String, dynamic>> register({
@@ -19,7 +32,7 @@ class Repository {
     required String password,
     required bool acceptedTerms,
   }) async =>
-      await api.post('/api/v1/auth/register', body: {
+      _keepSession(await api.post('/api/v1/auth/register', body: {
         'first_name': firstName,
         'last_name': lastName,
         'gender': gender,
@@ -27,33 +40,33 @@ class Repository {
         'password': password,
         'accepted_terms': acceptedTerms,
         'source': 'app',
-      }) as Map<String, dynamic>;
+      }) as Map<String, dynamic>);
 
   Future<Map<String, dynamic>> login(String email, String password) async =>
-      await api.post('/api/v1/auth/login', body: {'email': email, 'password': password}) as Map<String, dynamic>;
+      _keepSession(await api.post('/api/v1/auth/login', body: {'email': email, 'password': password}) as Map<String, dynamic>);
 
   Future<void> logout(String refreshToken) => api.post('/api/v1/auth/logout', body: {'refresh_token': refreshToken});
 
   Future<User> verifyEmail(String code) async =>
-      User.fromJson(await api.post('/api/v1/auth/verify-email', body: {'code': code}, auth: true) as Map<String, dynamic>);
+      User.fromJson(_keepUser(await api.post('/api/v1/auth/verify-email', body: {'code': code}, auth: true) as Map<String, dynamic>));
 
   Future<void> resendVerification() => api.post('/api/v1/auth/resend-verification', auth: true);
 
   Future<void> forgotPassword(String email) => api.post('/api/v1/auth/forgot-password', body: {'email': email});
 
   Future<Map<String, dynamic>> resetPassword(String email, String code, String newPassword) async =>
-      await api.post('/api/v1/auth/reset-password',
-          body: {'email': email, 'code': code, 'new_password': newPassword}) as Map<String, dynamic>;
+      _keepSession(await api.post('/api/v1/auth/reset-password',
+          body: {'email': email, 'code': code, 'new_password': newPassword}) as Map<String, dynamic>);
 
   // ------------------------------------------------------------ me
-  Future<User> me() async => User.fromJson(await api.get('/api/v1/me', auth: true) as Map<String, dynamic>);
+  Future<User> me() async => User.fromJson(await api.get('/api/v1/me', auth: true, offline: true) as Map<String, dynamic>);
 
   Future<User> updateMe(Map<String, dynamic> body) async =>
-      User.fromJson(await api.patch('/api/v1/me', body: body) as Map<String, dynamic>);
+      User.fromJson(_keepUser(await api.patch('/api/v1/me', body: body) as Map<String, dynamic>));
 
   Future<Map<String, dynamic>> changePassword(String current, String next) async =>
-      await api.post('/api/v1/me/password', body: {'current_password': current, 'new_password': next}, auth: true)
-          as Map<String, dynamic>;
+      _keepSession(await api.post('/api/v1/me/password', body: {'current_password': current, 'new_password': next}, auth: true)
+          as Map<String, dynamic>);
 
   Future<void> deleteAccount(String password) => api.post('/api/v1/me/delete', body: {'password': password}, auth: true);
 
@@ -82,13 +95,19 @@ class Repository {
         'smart': query != null ? '1' : null, // read the words like speech: «محاسب بدمشق دوام جزئي»
         'offset': '$offset',
         'limit': '$limit',
-      }) as Map<String, dynamic>);
+      }, offline: true) as Map<String, dynamic>);
 
-  Future<Job> job(int id) async => Job.fromJson(await api.get('/api/jobs/$id') as Map<String, dynamic>);
+  Future<Job> job(int id) async => Job.fromJson(await api.get('/api/jobs/$id', offline: true) as Map<String, dynamic>);
+
+  /// Short suggestions while typing («محا» → محاسب، محامي…).
+  Future<List<String>> suggest(String q) async {
+    final data = await api.get('/api/suggest', query: {'q': q, 'limit': '6', 'short': '1'}) as Map<String, dynamic>;
+    return (data['suggestions'] as List? ?? const []).whereType<Map>().map((m) => '${m['text']}').toList();
+  }
 
   /// «وظائف مشابهة»: same field and country, same city and title words first.
   Future<List<Job>> similar(int id) async {
-    final data = await api.get('/api/jobs/$id/similar') as Map<String, dynamic>;
+    final data = await api.get('/api/jobs/$id/similar', offline: true) as Map<String, dynamic>;
     return (data['jobs'] as List? ?? const []).whereType<Map<String, dynamic>>().map(Job.fromJson).toList();
   }
 
@@ -96,7 +115,7 @@ class Repository {
 
   // ------------------------------------------------------------ saved jobs
   Future<List<SavedItem>> saved() async {
-    final data = await api.get('/api/v1/me/jobs', auth: true) as Map<String, dynamic>;
+    final data = await api.get('/api/v1/me/jobs', auth: true, offline: true) as Map<String, dynamic>;
     return (data['items'] as List? ?? const []).whereType<Map<String, dynamic>>().map(SavedItem.fromJson).toList();
   }
 

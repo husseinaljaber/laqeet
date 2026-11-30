@@ -180,3 +180,14 @@ def test_similar_jobs_same_field_and_city_first_never_itself_or_its_repost():
     assert ids["me"] not in got and ids["other_field"] not in got
     assert got.index(ids["near"]) < got.index(ids["far"])  # same city and shared title word first
     assert client.get("/api/jobs/999999999/similar").status_code == 404
+
+
+def test_short_suggestions_for_the_app():
+    long = "مترجم لغة إنكليزية (دوام جزئي، خبرة سنتين) شركة كبيرة، دمشق"
+    jid, _ = db.upsert(api.con, Job(title=long, source="wazafne", post_url="https://t.me/sug/1", posted_at=NOW, cities=["دمشق"]))
+    _IDS.append(jid)
+    api.con.commit()
+    every = [s["text"] for s in client.get("/api/suggest", params={"q": "مترج"}).json()["suggestions"]]
+    short = [s["text"] for s in client.get("/api/suggest", params={"q": "مترج", "short": 1}).json()["suggestions"]]
+    assert long in every and long not in short
+    assert short and all(len(t) <= 32 for t in short)

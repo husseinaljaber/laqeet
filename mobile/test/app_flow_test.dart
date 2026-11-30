@@ -234,6 +234,28 @@ void main() {
     expect(server.requests, contains('GET /api/jobs/101'));
   });
 
+  testWidgets('suggestions while typing; picking one searches it', (tester) async {
+    final (server, _) = await boot(tester);
+    await tapText(tester, 'تصفّح الوظائف بلا حساب');
+    await tester.enterText(find.byType(TextField).first, 'مح');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('محاسب مالي'), findsOneWidget);
+    expect(find.text('محامي'), findsOneWidget);
+    await tester.tap(find.text('محاسب مالي'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(server.lastJobsQuery['q'], 'محاسب مالي');
+    expect(find.text('محامي'), findsNothing); // the list closes
+
+    // Enter right after typing: the list must not come back when the pending lookup finishes.
+    await tester.enterText(find.byType(TextField).first, 'مح');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('محامي'), findsNothing);
+  });
+
   testWidgets('wrong password shows the server message', (tester) async {
     final (server, _) = await boot(tester);
     server.users['a@b.co'] = {

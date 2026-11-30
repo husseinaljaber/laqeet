@@ -3,7 +3,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'package:flutter/foundation.dart';
+
 import 'env.dart';
+import 'offline_cache.dart';
 import 'token_store.dart';
 
 /// A problem the server (or the network) reported, ready to show: [message] is Arabic, [field] names the input.
@@ -25,11 +28,17 @@ class ApiException implements Exception {
 /// Talks JSON to the Laqeet API. Adds the login token, renews it once when it expires, and turns every failure
 /// into an [ApiException] with a message people understand.
 class ApiClient {
-  ApiClient({required this.tokens, http.Client? httpClient, String? baseUrl})
+  ApiClient({required this.tokens, http.Client? httpClient, String? baseUrl, this.cache})
       : _http = httpClient ?? http.Client(),
         _base = baseUrl ?? apiBase();
 
   final TokenStore tokens;
+
+  /// Last answers kept on the phone; used when there's no connection.
+  final ResponseCache? cache;
+
+  /// Set when what's on screen came from [cache] because the connection failed: the time it was saved.
+  final ValueNotifier<DateTime?> offlineSince = ValueNotifier(null);
   final http.Client _http;
   String _base;
 
@@ -54,8 +63,23 @@ class ApiClient {
 
   String get webBase => _base;
 
-  Future<dynamic> get(String path, {Map<String, String?>? query, bool auth = false}) =>
-      _send('GET', path, query: query, auth: auth);
+  /// [offline]: keep this answer on the phone, and show the kept one when there is no connection.
+  Future<dynamic> get(String path, {Map<String, String?>? query, bool auth = false, bool offline = false}) async {
+    if (!offline || cache == null) return _send('GET', path, query: query, auth: auth);
+    final key = uri(path, query).toString().replaceFirst(_base, '');
+    try {
+      final data = await _send('GET', path, query: query, auth: auth);
+      offlineSince.value = null;
+      cache!.write(key, jsonEncode(data), private: auth);
+      return data;
+    } on ApiException catch (e) {
+      if (!e.isNetwork) rethrow;
+      final kept = await cache!.read(key);
+      if (kept == null) rethrow;
+      offlineSince.value = kept.savedAt;
+      return jsonDecode(kept.body);
+    }
+  }
 
   Future<dynamic> post(String path, {Object? body, bool auth = false}) => _send('POST', path, body: body, auth: auth);
 

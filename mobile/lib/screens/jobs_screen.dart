@@ -25,6 +25,9 @@ class _JobsScreenState extends State<JobsScreen> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   Timer? _debounce;
+  Timer? _suggestTimer;
+  List<String> _suggestions = const [];
+  int _suggestGen = 0;
   bool _forMe = true;
   Profile? _profile;
   bool _alertsPrompt = false;
@@ -80,13 +83,44 @@ class _JobsScreenState extends State<JobsScreen> {
   void dispose() {
     _session.removeListener(_onSession);
     _debounce?.cancel();
+    _suggestTimer?.cancel();
     _search.dispose();
     _scroll.dispose();
     _c.dispose();
     super.dispose();
   }
 
+  /// While typing: suggestions after a short pause (only for the last word typed so far).
+  void _fetchSuggestions(String v) {
+    _suggestTimer?.cancel();
+    final q = v.trim();
+    if (q.length < 2) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
+    _suggestTimer = Timer(const Duration(milliseconds: 250), () async {
+      final gen = ++_suggestGen;
+      try {
+        final items = await _session.repo.suggest(q);
+        if (!mounted || gen != _suggestGen || _search.text.trim() != q) return;
+        setState(() => _suggestions = items.where((x) => x.trim() != q).take(6).toList());
+      } catch (_) {}
+    });
+  }
+
+  void _pickSuggestion(String text) {
+    _debounce?.cancel();
+    _suggestTimer?.cancel();
+    _suggestGen++;
+    _search.text = text;
+    _search.selection = TextSelection.collapsed(offset: text.length);
+    setState(() => _suggestions = const []);
+    _c.setQuery(text);
+    FocusScope.of(context).unfocus();
+  }
+
   void _onSearch(String v) {
+    _fetchSuggestions(v);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 450), () => _c.setQuery(v));
   }
@@ -129,7 +163,12 @@ class _JobsScreenState extends State<JobsScreen> {
                     TextField(
                       controller: _search,
                       onChanged: _onSearch,
-                      onSubmitted: _c.setQuery,
+                      onSubmitted: (v) {
+                        _suggestTimer?.cancel(); // a pending lookup must not reopen the list after Enter
+                        _suggestGen++;
+                        setState(() => _suggestions = const []);
+                        _c.setQuery(v);
+                      },
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'احكي متل ما بدك: محاسب بدمشق دوام جزئي',
@@ -141,11 +180,26 @@ class _JobsScreenState extends State<JobsScreen> {
                                 icon: const Icon(Icons.close),
                                 onPressed: () {
                                   _search.clear();
+                                  setState(() => _suggestions = const []);
                                   _c.setQuery('');
                                 },
                               ),
                       ),
                     ),
+                    if (_suggestions.isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(top: 6),
+                        child: Column(children: [
+                          for (final x in _suggestions)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.search, size: 20),
+                              title: Text(x, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              trailing: const Icon(Icons.north_west, size: 18),
+                              onTap: () => _pickSuggestion(x),
+                            ),
+                        ]),
+                      ),
                     const SizedBox(height: 10),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,

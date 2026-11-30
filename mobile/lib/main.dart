@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/api_client.dart';
+import 'core/format.dart';
+import 'core/offline_cache.dart';
 import 'core/push.dart';
 import 'core/repository.dart';
 import 'core/theme.dart';
@@ -16,7 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final tokens = SecureTokenStore();
   final push = await createPush();
-  final session = Session(repo: Repository(ApiClient(tokens: tokens)), tokens: tokens, push: push);
+  final session = Session(repo: Repository(ApiClient(tokens: tokens, cache: PrefsCache())), tokens: tokens, push: push);
   final theme = ThemeController()..load();
   session.start();
   runApp(LaqeetApp(session: session, theme: theme));
@@ -77,6 +80,11 @@ class _LaqeetAppState extends State<LaqeetApp> {
             debugShowCheckedModeBanner: false,
             routerConfig: _router,
             scaffoldMessengerKey: _messenger,
+            // «بلا نت» over every screen while what's shown is the copy kept on the phone.
+            builder: (context, child) => Column(children: [
+              OfflineBanner(since: widget.session.repo.api.offlineSince),
+              Expanded(child: child ?? const SizedBox.shrink()),
+            ]),
             theme: buildTheme(Brightness.light),
             darkTheme: buildTheme(Brightness.dark),
             themeMode: theme.mode,
@@ -85,5 +93,36 @@ class _LaqeetAppState extends State<LaqeetApp> {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
           ),
         ),
+      );
+}
+
+
+class OfflineBanner extends StatelessWidget {
+  const OfflineBanner({super.key, required this.since});
+
+  final ValueListenable<DateTime?> since;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<DateTime?>(
+        valueListenable: since,
+        builder: (context, at, _) => at == null
+            ? const SizedBox.shrink()
+            : Material(
+                color: const Color(0xFF3D3D3D),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(children: [
+                      const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('بلا نت: عم تشوف آخر نسخة محفوظة (${ago(at.toIso8601String())})',
+                            style: const TextStyle(color: Colors.white, fontSize: 13)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
       );
 }

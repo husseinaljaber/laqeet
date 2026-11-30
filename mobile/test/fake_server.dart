@@ -12,6 +12,7 @@ class FakeServer {
   int refreshCalls = 0;
   bool expireNextAccess = false;
   final requests = <String>[];
+  bool down = false; // simulate losing the connection
   Map<String, String> lastJobsQuery = const {};
   Map<String, dynamic> alerts = {'mode': 'daily', 'daily_hour': 19, 'hours': [8, 12, 16, 19, 21],
       'telegram_linked': false, 'telegram_available': true, 'push_devices': 0};
@@ -66,6 +67,7 @@ class FakeServer {
 
   late final client = MockClient((req) async {
     if (req.url.host != 'x') throw http.ClientException('nothing at ${req.url.host}'); // only «http://x» exists
+    if (down) throw http.ClientException('no connection');
     requests.add('${req.method} ${req.url.path}');
     final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
     final path = req.url.path;
@@ -78,6 +80,14 @@ class FakeServer {
       if (!authed) return _json({'detail': 'سجّل دخول'}, 401);
     }
     switch ((req.method, path)) {
+      case ('GET', '/api/suggest'):
+        final q = req.url.queryParameters['q'] ?? '';
+        return _json({
+          'suggestions': [
+            for (final t in ['محاسب', 'محاسب مالي', 'محامي'])
+              if (t.startsWith(q.substring(0, q.length.clamp(0, 2)))) {'text': t, 'kind': 'title', 'count': 3},
+          ],
+        });
       case ('GET', '/api/v1/config'):
         return _json(config);
       case ('POST', '/api/v1/auth/register'):

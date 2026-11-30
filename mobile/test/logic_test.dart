@@ -4,6 +4,7 @@ import 'package:laqeet/core/api_client.dart';
 import 'package:laqeet/core/apply.dart';
 import 'package:laqeet/core/env.dart';
 import 'package:laqeet/core/format.dart';
+import 'package:laqeet/core/offline_cache.dart';
 import 'package:laqeet/core/repository.dart';
 import 'package:laqeet/core/token_store.dart';
 import 'package:laqeet/models/models.dart';
@@ -232,6 +233,43 @@ void main() {
       await again.start();
       expect(again.repo.api.webBase, 'http://x');
       expect(again.status, SessionStatus.guest);
+    });
+
+    test('without a connection: the last lists, jobs, saved jobs and profile still show', () async {
+      final cache = MemoryCache();
+      final s = Session(
+          repo: Repository(ApiClient(tokens: tokens, httpClient: server.client, baseUrl: 'http://x', cache: cache)), tokens: tokens);
+      await s.start();
+      await s.register(firstName: 'أحمد', lastName: 'خالد', gender: 'male', email: 'off@b.co', password: 'Sham-2026x', acceptedTerms: true);
+      await s.verify('123456');
+      await s.saveProfile(const Profile(educations: ['secondary']));
+      await s.toggleSaved(3);
+      final c = JobsController(s.repo);
+      await c.reload();
+      await s.repo.job(5);
+      await s.repo.saved();
+      expect(s.repo.api.offlineSince.value, isNull);
+
+      server.down = true; // the connection drops
+      final again = JobsController(s.repo);
+      await again.reload();
+      expect(again.jobs.length, 20);                       // the kept list
+      expect(s.repo.api.offlineSince.value, isNotNull);    // the app says it's the kept copy
+      expect((await s.repo.job(5)).title, 'محاسب 5');
+      expect((await s.repo.saved()).map((i) => i.jobId), [3]);
+      await expectLater(s.repo.job(6), throwsA(isA<ApiException>())); // never opened: nothing to show
+      final restarted = Session(
+          repo: Repository(ApiClient(tokens: tokens, httpClient: server.client, baseUrl: 'http://x', cache: cache)), tokens: tokens);
+      await restarted.start();                               // opening the app with no connection
+      expect(restarted.user?.email, 'off@b.co');
+      expect(restarted.status, SessionStatus.ready);
+
+      server.down = false;
+      await again.reload();
+      expect(s.repo.api.offlineSince.value, isNull);         // back online: the note goes away
+      await s.logout();
+      expect(cache.items.values.where((v) => v.$2), isEmpty); // the account's copies leave the phone
+      expect(cache.items, isNotEmpty);                         // public job lists stay
     });
 
     test('no network gives a clear Arabic message', () async {

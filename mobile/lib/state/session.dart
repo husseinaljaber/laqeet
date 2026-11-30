@@ -219,6 +219,7 @@ class Session extends ChangeNotifier {
   void refreshSaved() => _loadSaved().then((_) => notifyListeners());
 
   Future<void> _signedOut() {
+    repo.api.cache?.clearPrivate(); // the account's saved copies don't stay on a shared phone
     user = null;
     savedIds.clear();
     status = SessionStatus.guest;

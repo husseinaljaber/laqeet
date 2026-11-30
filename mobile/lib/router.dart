@@ -15,6 +15,7 @@ import 'screens/home_shell.dart';
 import 'screens/job_details_screen.dart';
 import 'screens/jobs_screen.dart';
 import 'screens/profile_setup_screen.dart';
+import 'screens/pulse_screen.dart';
 import 'screens/saved_screen.dart';
 import 'screens/splash_screen.dart';
 import 'state/session.dart';
@@ -84,6 +85,7 @@ GoRouter buildRouter(Session session) {
         ),
         GoRoute(path: '/account/profile', builder: (_, _) => const ProfileSetupScreen(editing: true)),
         GoRoute(path: '/account/edit', builder: (_, _) => const EditNameScreen()),
+        GoRoute(path: '/pulse', builder: (_, _) => const PulseScreen()),
         GoRoute(path: '/account/cv', builder: (_, _) => const CvScreen()),
         GoRoute(path: '/account/alerts', builder: (_, _) => const AlertsScreen()),
         GoRoute(path: '/account/password', builder: (_, _) => const ChangePasswordScreen()),

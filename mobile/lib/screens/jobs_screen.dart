@@ -147,7 +147,16 @@ class _JobsScreenState extends State<JobsScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Logo(size: 30), toolbarHeight: 60),
+      appBar: AppBar(title: const Logo(size: 30), toolbarHeight: 60, actions: [
+        IconButton(
+          tooltip: 'نبض السوق',
+          icon: const Icon(Icons.insights_outlined),
+          onPressed: () async {
+            final title = await context.push<String>('/pulse');
+            if (title != null && mounted) _pickSuggestion(title);
+          },
+        ),
+      ]),
       body: ListenableBuilder(
         listenable: _c,
         builder: (context, _) => RefreshIndicator(

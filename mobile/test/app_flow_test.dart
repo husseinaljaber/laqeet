@@ -256,6 +256,24 @@ void main() {
     expect(find.text('محامي'), findsNothing);
   });
 
+  testWidgets('market pulse: numbers, Turkey, and a title opens its jobs', (tester) async {
+    final (server, _) = await boot(tester);
+    await tapText(tester, 'تصفّح الوظائف بلا حساب');
+    await tester.tap(find.byTooltip('نبض السوق'));
+    await tester.pumpAndSettle();
+    expect(find.text('نبض السوق'), findsOneWidget);
+    expect(find.text('محاسبة ومالية'), findsOneWidget);
+    expect(find.text('محاسب · 12'), findsOneWidget);
+    await tester.tap(find.text('تركيا'));
+    await tester.pumpAndSettle();
+    expect(find.text('مندوب مبيعات · 12'), findsOneWidget); // Turkey's numbers
+    await tapText(tester, 'مندوب مبيعات · 12');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('نبض السوق'), findsNothing); // back on the jobs list
+    expect(server.lastJobsQuery['q'], 'مندوب مبيعات');
+  });
+
   testWidgets('wrong password shows the server message', (tester) async {
     final (server, _) = await boot(tester);
     server.users['a@b.co'] = {

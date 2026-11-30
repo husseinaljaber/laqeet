@@ -88,6 +88,19 @@ class FakeServer {
               if (t.startsWith(q.substring(0, q.length.clamp(0, 2)))) {'text': t, 'kind': 'title', 'count': 3},
           ],
         });
+      case ('GET', '/api/pulse'):
+        final tr = req.url.queryParameters['country'] == 'tr';
+        return _json({
+          'total': tr ? 40 : 120, 'open_now': tr ? 9 : 30, 'remote_open': 4, 'months': ['2026-10', '2026-11'], 'pace_day': 20,
+          'fields': [
+            {'code': 'finance', 'label': 'محاسبة ومالية', 'series': [20, 25], 'change': 5},
+            {'code': 'it', 'label': 'تقنية معلومات', 'series': [15, 10], 'change': -3},
+          ],
+          'titles': [{'title': tr ? 'مندوب مبيعات' : 'محاسب', 'count': 12}, {'title': 'سائق', 'count': 7}],
+          'cities': [{'city': 'دمشق', 'count': 60}, {'city': 'حلب', 'count': 30}],
+          'education': [{'code': 'bachelor', 'label': 'جامعة', 'count': 50}],
+          'experience': {'0-2': 30, '5+': 10},
+        });
       case ('GET', '/api/v1/config'):
         return _json(config);
       case ('POST', '/api/v1/auth/register'):

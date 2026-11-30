@@ -1,5 +1,7 @@
-import '../models/models.dart';
 import 'dart:convert';
+
+import '../models/models.dart';
+import '../models/pulse.dart';
 
 import 'api_client.dart';
 
@@ -110,6 +112,10 @@ class Repository {
     final data = await api.get('/api/jobs/$id/similar', offline: true) as Map<String, dynamic>;
     return (data['jobs'] as List? ?? const []).whereType<Map<String, dynamic>>().map(Job.fromJson).toList();
   }
+
+  /// «نبض السوق» for a country, or one city in it.
+  Future<Pulse> pulse({String country = 'sy', String? city}) async =>
+      Pulse.fromJson(await api.get('/api/pulse', query: {'country': country, 'city': city}, offline: true) as Map<String, dynamic>);
 
   Future<void> report(int id, String reason) => api.post('/api/jobs/$id/report', body: {'reason': reason});
 

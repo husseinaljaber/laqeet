@@ -12,7 +12,8 @@
     { code: 'saved', label: 'محفوظة', ico: 'bookmark-filled', cls: 'st-saved' },
     { code: 'applied', label: 'قدّمت عليها', ico: 'send', cls: 'st-applied' },
     { code: 'interview', label: 'مقابلة', ico: 'calendar', cls: 'st-interview' },
-    { code: 'offered', label: 'عرض عمل', ico: 'award', cls: 'st-offered' }
+    { code: 'offered', label: 'عرض عمل', ico: 'award', cls: 'st-offered' },
+    { code: 'rejected', label: 'ما زبطت', ico: 'x', cls: 'st-rejected' }
   ];
   const STAGE_MAP = Object.fromEntries(TRACKER_STAGES.map((s) => [s.code, s]));
 
@@ -145,6 +146,7 @@
     savedMap[k] = j;
     saveSaved();
     updateSavedCount();
+    if (window.LaqeetAccount) window.LaqeetAccount.pushStage(k, nextStage, nextNote);
   }
 
   function removeTrack(id) {
@@ -153,6 +155,21 @@
     delete savedMap[k];
     saveSaved();
     updateSavedCount();
+    if (window.LaqeetAccount) window.LaqeetAccount.removeJob(k);
+  }
+
+  /** Signed in: bring the account's saved jobs (from the app) here and send up this browser's. */
+  async function syncAccount() {
+    const acc = window.LaqeetAccount;
+    if (!acc || !acc.user) return;
+    try {
+      if (!(await acc.sync(trackerMap))) return;
+      for (const k of Object.keys(savedMap)) if (!trackerMap[k]) delete savedMap[k];
+      for (const [k, e] of Object.entries(trackerMap)) if (e && e.job) savedMap[k] = e.job;
+      saveSaved();
+      updateSavedCount();
+      if (state.saved) refresh();
+    } catch (_) {}
   }
 
   function isEnglishJob(j) {
@@ -3163,6 +3180,12 @@
     setupHeadlineRotation();
     setupEvents();
     updateSavedCount();
+    if (window.LaqeetAccount) {
+      let wasIn = !!window.LaqeetAccount.user;
+      window.LaqeetAccount.onChange((u) => { if (u && !wasIn) syncAccount(); wasIn = !!u; });
+      syncAccount();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAccount(); });
+    }
 
     const oldErr = $('initErrorBanner');
     if (oldErr) oldErr.remove();

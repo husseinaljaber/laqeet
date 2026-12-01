@@ -8,6 +8,8 @@ is tried again, up to twice.
 """
 from __future__ import annotations
 
+import os
+import ssl
 import threading
 import time
 from urllib.parse import urlsplit
@@ -78,12 +80,28 @@ class PoliteTransport(httpx.HTTPTransport):
             resp.close()
 
 
+def _env_proxy() -> str | None:
+    return os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or os.environ.get("ALL_PROXY") or None
+
+
+def _env_verify(verify):
+    """Like httpx with trust_env: a custom CA bundle from SSL_CERT_FILE / REQUESTS_CA_BUNDLE is honoured."""
+    if verify is True:
+        bundle = os.environ.get("SSL_CERT_FILE") or os.environ.get("REQUESTS_CA_BUNDLE")
+        if bundle and os.path.exists(bundle):
+            return ssl.create_default_context(cafile=bundle)
+    return verify
+
+
 class Client(httpx.Client):
-    """httpx.Client with the per-site gate. Same arguments as httpx.Client."""
+    """httpx.Client with the per-site gate. Same arguments as httpx.Client; proxy and CA settings from the
+    environment are kept (a custom transport would otherwise ignore them)."""
 
     def __init__(self, *args, verify=True, **kw):
         kw.pop("transport", None)
-        super().__init__(*args, transport=PoliteTransport(verify=verify, retries=0), verify=verify, **kw)
+        v = _env_verify(verify)
+        transport = PoliteTransport(verify=v, retries=0, proxy=_env_proxy())
+        super().__init__(*args, transport=transport, verify=v, **kw)
 
 
 def host_of(url: str) -> str:

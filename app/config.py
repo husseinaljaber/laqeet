@@ -67,6 +67,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "adwhit_web": "موقع أدويت للوظائف",
     "salamjobs": "منصة سلام جوبز",
     "wazifturk": "منصة وظيفتورك",
+    "jobs_in_istanbul": "Jobs in Istanbul",
     "abilan_tr": "بوابة وظائف المنظمات في تركيا (AB-İlan)",
     "powerholding": "مجموعة باور إنترناشيونال القابضة (Power Holding)",
     "jobsyria_net": "شبكة وظائف سوريا (JobSyria.net)",

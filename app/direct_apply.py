@@ -71,6 +71,8 @@ _DIRECT_FORM_OR_ATS_RE = re.compile(
     r"formstack\.com|wufoo\.com|cognitoforms\.com|smartsheet\.com/b/form|survey123\.arcgis\.com|forms\.zohopublic\.com|"
     r"(?:form\.)?jotform\.com|typeform\.com|airtable\.com/(?:app|shr)|tally\.so|surveymonkey\.com|"
     r"zfrmz\.com|script\.google\.com/macros/|form\.goldyol\.com|"
+    r"jobs-in-istanbul\.com/(?:ar|en|tr)/jobs/[^/?#]+|"  # its own quick-apply form, no account needed
+
     r"apply\.hiring\.moad\.gov\.sy|moad\.gov\.sy/recruitment/(?:jobs|main)|"
     r"cloud\.[a-z0-9-]+\.gov\.sy/(?:index\.php/)?apps/forms|forms\.[a-z0-9-]+\.gov\.sy|"
     r"hr\.mofaex\.gov\.sy|career\.moenergy\.gov\.sy|"

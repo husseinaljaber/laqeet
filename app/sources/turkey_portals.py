@@ -1166,6 +1166,87 @@ def scrape_abilan_tr(client: httpx.Client, max_items: int = 140) -> list[Job]:
     return jobs
 
 
+_JII_SITEMAP = "https://jobs-in-istanbul.com/sitemap-jobs.xml"
+_JII_GENERIC_EMPLOYER = re.compile(r"جهة عمل|شركة في|confidential|employer in", re.I)
+
+
+def _jii_posting(html_text: str) -> dict | None:
+    """The JobPosting block every jobs-in-istanbul page carries (structured data for search engines)."""
+    for m in re.finditer(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', html_text, re.S):
+        try:
+            data = json.loads(m.group(1))
+        except ValueError:
+            continue
+        items = data if isinstance(data, list) else data.get("@graph", [data]) if isinstance(data, dict) else []
+        for it in items:
+            if isinstance(it, dict) and it.get("@type") == "JobPosting":
+                return it
+    return None
+
+
+def scrape_jobs_in_istanbul(client: httpx.Client, max_items: int = 450) -> list[Job]:
+    """jobs-in-istanbul.com: jobs for Arabic speakers in Istanbul. The Arabic page of each job (from its jobs sitemap)
+    carries a JobPosting; people apply on that page with a short form (name, email, CV), no account needed."""
+    now_dt = datetime.now(timezone.utc)
+    today_str = now_dt.date().isoformat()
+    cutoff = (now_dt - timedelta(days=config.FORMAL_DAYS)).date().isoformat()
+    r = client.get(_JII_SITEMAP, headers=_HEADERS, timeout=25)
+    if r.status_code != 200:
+        return []
+    entries: list[tuple[str, str]] = []
+    for block in re.findall(r"<url>(.*?)</url>", r.text, re.S):
+        loc = re.search(r"<loc>\s*([^<\s]+)", block)
+        mod = re.search(r"<lastmod>\s*([0-9-]{10})", block)
+        if loc and "/ar/jobs/" in loc.group(1) and (not mod or mod.group(1) >= cutoff):
+            entries.append((mod.group(1) if mod else today_str, loc.group(1)))
+    entries.sort(reverse=True)
+    jobs: list[Job] = []
+    for _, u in entries[:max_items]:
+        try:
+            dr = client.get(u, headers=_HEADERS, timeout=20)
+            if dr.status_code != 200:
+                continue
+            jp = _jii_posting(_decode_html(dr))
+            if not jp:
+                continue
+            valid = str(jp.get("validThrough") or "")[:10]
+            if valid and valid < today_str:
+                continue
+            posted = str(jp.get("datePosted") or "") or now_dt.isoformat(timespec="seconds")
+            if not _is_recent_iso(posted.replace("Z", "+00:00"), max_days=config.FORMAL_DAYS):
+                continue
+            body = BeautifulSoup(str(jp.get("description") or ""), "html.parser").get_text("\n", strip=True)
+            org = (jp.get("hiringOrganization") or {}).get("name") if isinstance(jp.get("hiringOrganization"), dict) else None
+            employer = None if not org or _JII_GENERIC_EMPLOYER.search(org) else org
+            loc = jp.get("jobLocation") or {}
+            addr = (loc.get("address") if isinstance(loc, dict) else None) or {}
+            city_hint = " ".join(str(addr.get(k) or "") for k in ("addressLocality", "addressRegion")) or "إسطنبول"
+            sal = jp.get("baseSalary")
+            sal_hint = None
+            if isinstance(sal, dict) and isinstance(sal.get("value"), dict):
+                v = sal["value"]
+                amt = v.get("value") or v.get("minValue")
+                if amt:
+                    sal_hint = f"{amt} {sal.get('currency') or 'TRY'}"
+            job = _build_tr_job(
+                title=str(jp.get("title") or ""),
+                source="jobs_in_istanbul",
+                post_url=u,
+                posted_at=posted.replace("Z", "+00:00"),
+                body_text=body,
+                employer=employer,
+                city_hint=city_hint,
+                salary_hint=sal_hint,
+                apply_url=u,
+                tags=["تركيا"],
+            )
+            if job and ex.expires_on(job) >= today_str:
+                jobs.append(job)
+        except Exception as e:
+            log.debug("jobs-in-istanbul %s failed: %s", u, e)
+    return jobs
+
+
 def fetch_all_tr_portal_jobs(
     client: httpx.Client | None = None,
     cache: dict | None = None,
@@ -1190,6 +1271,7 @@ def fetch_all_tr_portal_jobs(
             ("adwhit_web", lambda c: scrape_adwhit_web(c, max_pages=min(max_pages, 8))),
             ("salamjobs", lambda c: scrape_salamjobs_tr(c, max_pages=max_pages)),
             ("wazifturk", scrape_wazifturk_tr),
+            ("jobs_in_istanbul", lambda c: scrape_jobs_in_istanbul(c, max_items=80 if quick else 450)),
             ("sened_tr", scrape_sened_tr),
             ("abilan_tr", lambda c: scrape_abilan_tr(c, max_items=35 if quick else 140)),
             ("unjobnet_tr", scrape_unjobnet_turkey),

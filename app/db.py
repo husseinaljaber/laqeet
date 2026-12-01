@@ -964,7 +964,7 @@ def _apply_str(job: Job) -> str:
 
 
 _SINGLE_POST_URL_SOURCES = frozenset({
-    "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk",
+    "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",
     "syria_jobs", "ssf_gov", "jobinsyria", "worklink", "reliefweb",

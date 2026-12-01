@@ -51,7 +51,7 @@ class ApiClient {
   void Function()? onSessionExpired;
 
   Future<String?>? _refreshing;
-  static const _timeout = Duration(seconds: 20);
+  static const _timeout = Duration(seconds: 60); // the free server can take ~50 s to wake up
 
   Uri uri(String path, [Map<String, String?>? query]) {
     final q = <String, String>{};

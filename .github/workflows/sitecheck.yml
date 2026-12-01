@@ -1,0 +1,34 @@
+name: Check the live site
+
+# Opens the live site the way a visitor does and prints what it answers: health, numbers, jobs in Syria and Turkey,
+# the web app. Run it from the Actions tab before a launch or when something looks wrong.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"     # once a day
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check
+        env:
+          SITE: ${{ vars.SITE_URL || 'https://laqeet.onrender.com' }}
+        run: |
+          set -u
+          fail=0
+          get() { curl -sS --max-time 120 -w '\n[%{http_code} in %{time_total}s]' "$SITE$1"; echo; }
+          echo "== wake up"; get /api/health | tail -c 600
+          for p in /api/health "/api/stats" "/api/stats?country=tr" "/api/jobs?limit=3&country=sy" "/api/jobs?limit=3&country=tr" "/api/meta"; do
+            echo "== $p"; get "$p" | head -c 1500; echo
+          done
+          echo "== /app/"; curl -sS -o /dev/null --max-time 60 -w '[%{http_code}]\n' "$SITE/app/"
+          echo "== /"; curl -sS -o /dev/null --max-time 60 -w '[%{http_code}]\n' "$SITE/"
+          sy=$(curl -s --max-time 60 "$SITE/api/jobs?limit=1&country=sy" | python3 -c "import json,sys; print(json.load(sys.stdin).get('total',0))" || echo 0)
+          tr=$(curl -s --max-time 60 "$SITE/api/jobs?limit=1&country=tr" | python3 -c "import json,sys; print(json.load(sys.stdin).get('total',0))" || echo 0)
+          echo "OPEN JOBS: Syria=$sy Turkey=$tr"
+          if [ "${sy:-0}" -lt 100 ]; then echo "::error::The site shows only $sy jobs in Syria"; fail=1; fi
+          exit $fail

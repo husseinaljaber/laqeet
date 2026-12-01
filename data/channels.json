@@ -500,5 +500,13 @@
     "official": false,
     "country": "sy",
     "sector": "ngo"
+  },
+  "Business_on_the_Syrian_coast": {
+    "source": "syrian_coast_jobs",
+    "label": "فرص عمل في الساحل السوري",
+    "kind": "quick",
+    "official": false,
+    "country": "sy",
+    "sector": "private"
   }
 }

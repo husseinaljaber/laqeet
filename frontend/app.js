@@ -271,6 +271,17 @@
     }
   }
 
+  const BOOT_KEY = 'laqeet.boot.v1';
+  function readBoot() {
+    try {
+      const b = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null');
+      return b && b.meta && b.stats ? b : null;
+    } catch (_) { return null; }
+  }
+  function saveBoot(meta, stats) {
+    try { localStorage.setItem(BOOT_KEY, JSON.stringify({ meta, stats, at: Date.now() })); } catch (_) {}
+  }
+
   async function getWithRetry(path, tries = 4, delayMs = 2000) {
     let lastErr;
     for (let i = 0; i < tries; i++) {
@@ -3190,11 +3201,31 @@
     const oldErr = $('initErrorBanner');
     if (oldErr) oldErr.remove();
 
+    // The free server sleeps when nobody visits and takes up to a minute to wake. Show the last numbers this
+    // device saw right away (never a row of zeros), and wait patiently for the fresh ones.
+    const fetchBoot = () => Promise.all([getWithRetry('/meta', 7, 2500), getWithRetry('/stats', 7, 2500)]);
+    const boot = readBoot();
+    let freshBoot = null;
+    let wakeNote = null;
     try {
-      [META, STATS] = await Promise.all([
-        getWithRetry('/meta', 4, 2000),
-        getWithRetry('/stats', 4, 2000)
-      ]);
+      if (boot) {
+        [META, STATS] = [boot.meta, boot.stats];
+        freshBoot = fetchBoot();
+        freshBoot.catch(() => {});
+      } else {
+        const wakeTimer = setTimeout(() => {
+          wakeNote = el('div', { id: 'wakeNote', class: 'wake-note', role: 'status' },
+            el('span', { class: 'wake-dot' }), 'عم نصحّي السيرفر… ثواني وبتطلع الوظائف');
+          document.body.prepend(wakeNote);
+        }, 3000);
+        try {
+          [META, STATS] = await fetchBoot();
+        } finally {
+          clearTimeout(wakeTimer);
+          if (wakeNote) wakeNote.remove();
+        }
+        saveBoot(META, STATS);
+      }
     } catch (e) {
       const errBanner = el('div', {
         id: 'initErrorBanner',
@@ -3231,24 +3262,28 @@
       board_open: state.country === 'tr' ? (STATS.open_tr || 0) : (STATS.open_sy || STATS.open || 0)
     });
 
+    const applyFreshStats = (freshStats) => {
+      if (freshStats && freshStats.updated_at && freshStats.updated_at !== (STATS && STATS.updated_at)) {
+        STATS = freshStats;
+        saveBoot(META, STATS);
+        updateLiveLabel();
+        const newCounts = getStatCounts();
+        document.querySelectorAll('[data-count]').forEach((node) => {
+          const k = node.dataset.count;
+          if (newCounts[k] != null) node.textContent = newCounts[k];
+        });
+        populateLandingPortals();
+        updateBoardHeroStats(state.country);
+        if (state.view === 'board' && state.offset === 0 && !state.saved) refresh();
+      } else {
+        updateLiveLabel();
+      }
+    };
+    if (freshBoot) {
+      freshBoot.then(([m, st]) => { if (m) META = m; applyFreshStats(st); }).catch(() => {});
+    }
     setInterval(async () => {
-      try {
-        const freshStats = await get('/stats');
-        if (freshStats && freshStats.updated_at && freshStats.updated_at !== (STATS && STATS.updated_at)) {
-          STATS = freshStats;
-          updateLiveLabel();
-          const newCounts = getStatCounts();
-          document.querySelectorAll('[data-count]').forEach((node) => {
-            const k = node.dataset.count;
-            if (newCounts[k] != null) node.textContent = newCounts[k];
-          });
-          populateLandingPortals();
-          updateBoardHeroStats(state.country);
-          if (state.view === 'board' && state.offset === 0 && !state.saved) refresh();
-        } else {
-          updateLiveLabel();
-        }
-      } catch (_) {}
+      try { applyFreshStats(await get('/stats')); } catch (_) {}
     }, 180000);
 
     // Counters in Landing & Board Hero + Live Trust & Transparency Telemetry

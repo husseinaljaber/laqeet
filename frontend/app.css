@@ -1371,3 +1371,10 @@ dialog::backdrop{
 .acc-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 .link-btn{all:unset;cursor:pointer;color:var(--brand,#0b6b53);font-size:.88rem;font-weight:600}
 .link-btn:hover{text-decoration:underline}
+
+/* «waking the server» note (first visit while the free server sleeps) */
+.wake-note{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:200;display:flex;align-items:center;gap:8px;
+  padding:9px 16px;border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);font-size:.9rem;font-weight:600;direction:rtl}
+.wake-dot{width:9px;height:9px;border-radius:50%;background:var(--brand,#0b6b53);animation:wakePulse 1s ease-in-out infinite}
+@keyframes wakePulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.wake-dot{animation:none}}

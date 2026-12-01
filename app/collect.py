@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
+from . import polite
 
 from . import config, db, direct_apply as da, llm
 from . import taxonomy as tx
@@ -35,7 +36,7 @@ from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 log = logging.getLogger("collect")
 
 
-class PoliteClient(httpx.Client):
+class PoliteClient(polite.Client):
     """An httpx client that waits at least REQUEST_GAP seconds between requests."""
 
     def __init__(self, **kw):
@@ -207,9 +208,10 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
     resolve_client = (
         None
         if offline
-        else httpx.Client(timeout=httpx.Timeout(12.0, connect=6.0), verify=False, follow_redirects=True)
+        else polite.Client(timeout=httpx.Timeout(12.0, connect=6.0), verify=False, follow_redirects=True)
     )
-    resolve_cache: dict = {}
+    resolve_cache: dict = {} if offline else db.load_resolve_cache(con)
+    remembered = set(resolve_cache)
     max_pages = 4 if quick else 20
     try:
         for channel in config.CHANNELS:
@@ -270,6 +272,9 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     stats["live_audit"] = verify_live_jobs(con, cache=resolve_cache, max_checks=checks)
                 except Exception as e:
                     log.warning("live_audit failed: %s", e)
+        if not offline:
+            saved = db.save_resolve_cache(con, resolve_cache, remembered)
+            log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
         pruned = db.prune_old(con, config.HISTORY_DAYS)
         if pruned:
             log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)
@@ -327,7 +332,7 @@ def verify_live_jobs(con, cache: dict | None = None, max_checks: int = 120) -> d
         u = d.get("apply_url") or ""
         c = getattr(tl, "client", None)
         if c is None:
-            c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=10.0, verify=False, follow_redirects=True)
+            c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=10.0, verify=False, follow_redirects=True)
             tl.client = c
             with lock:
                 clients.append(c)
@@ -346,6 +351,9 @@ def verify_live_jobs(con, cache: dict | None = None, max_checks: int = 120) -> d
     ver_iso = now_dt.isoformat(timespec="seconds")
     for jid, country, d, res in checked_results:
         orig_u = d.get("apply_url") or ""
+        busy = res.get("status") in (0, 429, 503) or (res.get("status") == 403 and not res.get("apply_url"))
+        if busy and not (res.get("dead") or res.get("closed")):
+            continue  # the site was busy or blocked us: no answer is not «no way to apply»; check again next time
         if res.get("closed") or (res.get("dead") and not d.get("email") and not d.get("phones")):
             d["apply_url"] = None
             d["verified_at"] = ver_iso

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
 
 import httpx
+from .. import polite
 from bs4 import BeautifulSoup
 
 from .. import config
@@ -1282,7 +1283,7 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 6) -> N
         u, ctry = pair
         c = getattr(tl, "client", None)
         if c is None:
-            c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=12, verify=False, follow_redirects=True)
+            c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=12, verify=False, follow_redirects=True)
             tl.client = c
             with lock:
                 clients.append(c)
@@ -1304,7 +1305,7 @@ def fetch_all_ingo_ats_jobs(
 ) -> list[Job]:
     """Fetch verified Syria & Turkey openings from direct INGO, UN, and NGO career portals."""
     own = client is None
-    cli = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=20, verify=False, follow_redirects=True)
+    cli = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=20, verify=False, follow_redirects=True)
     res_cache = cache if cache is not None else {}
     jobs: list[Job] = []
     try:

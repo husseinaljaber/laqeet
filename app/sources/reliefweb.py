@@ -8,6 +8,7 @@ import warnings
 from datetime import datetime, timezone
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 import httpx
+from .. import polite
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
@@ -242,7 +243,7 @@ def parse_reliefweb_html(html_text: str, country: str = "sy") -> list[Job]:
 
 def fetch_reliefweb_jobs(client: httpx.Client | None = None, cache: dict | None = None) -> list[Job]:
     own = client is None
-    client = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
+    client = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
     cache = cache if cache is not None else {}
     jobs: list[Job] = []
     seen: set[str] = set()

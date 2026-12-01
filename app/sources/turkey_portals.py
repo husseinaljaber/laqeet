@@ -12,6 +12,7 @@ from urllib.parse import quote, urljoin
 
 from bs4 import BeautifulSoup
 import httpx
+from .. import polite
 
 from .. import config
 from .. import direct_apply as da
@@ -376,7 +377,7 @@ def scrape_jobsintr_web(client: httpx.Client, max_pages: int = 5, extra_limit: i
         def _worker(u: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -574,7 +575,7 @@ def scrape_adwhit_web(client: httpx.Client, max_pages: int = 8) -> list[Job]:
         def _worker(entry: tuple[dict, str, str]) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -772,7 +773,7 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
         def _worker(u: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -1143,7 +1144,7 @@ def scrape_abilan_tr(client: httpx.Client, max_items: int = 140) -> list[Job]:
         def _worker(entry: tuple[dict, str, str, str, str]) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers=_ABILAN_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_ABILAN_HEADERS, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -1181,7 +1182,7 @@ def fetch_all_tr_portal_jobs(
     )
 
     close_after = client is None
-    cli = client or httpx.Client(timeout=20, follow_redirects=True, headers=_HEADERS)
+    cli = client or polite.Client(timeout=20, follow_redirects=True, headers=_HEADERS)
     jobs: list[Job] = []
     try:
         for name, fn in (

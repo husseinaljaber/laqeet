@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS source_health (    -- one row per source: did the las
     last_error TEXT,
     fail_streak INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS resolve_cache (    -- where an apply link really leads, so a page isn't fetched again every run
+    k TEXT PRIMARY KEY,           -- country<TAB>url
+    res TEXT NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts USING fts5(
     job_id UNINDEXED,
     title_text,
@@ -1312,6 +1317,41 @@ def source_overview(con: sqlite3.Connection, days: int = 30) -> list[dict]:
         out.append({"source": src, "label": label or config.SOURCE_LABEL.get(src, src), "kind": kind, "url": url,
                     "channel": ch, "open": open_n.get(src, 0), "recent": recent_n.get(src, 0)})
     return sorted(out, key=lambda x: (-x["open"], -x["recent"], x["label"]))
+
+
+RESOLVE_KEEP_HOURS = 24
+
+
+def _resolve_ok(res: dict) -> bool:
+    """Only answers worth remembering: a page that loaded, or one that is gone or closed. Never a block or a
+    timeout, which must be tried again next run."""
+    return isinstance(res, dict) and (res.get("status") == 200 or bool(res.get("dead")) or bool(res.get("closed")))
+
+
+def load_resolve_cache(con, hours: int = RESOLVE_KEEP_HOURS) -> dict:
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    out: dict = {}
+    for k, res, _ in con.execute("SELECT k, res, at FROM resolve_cache WHERE at >= ?", (cutoff,)):
+        country, _, url = k.partition("\t")
+        try:
+            out[(url, country)] = json.loads(res)
+        except ValueError:
+            continue
+    return out
+
+
+def save_resolve_cache(con, cache: dict, already: set | None = None) -> int:
+    """Store this run's new answers (not the ones loaded at the start) and drop the old ones."""
+    already = already or set()
+    at = now()
+    rows = [(f"{key[1]}\t{key[0]}", json.dumps(res, ensure_ascii=False), at)
+            for key, res in cache.items()
+            if key not in already and isinstance(key, tuple) and len(key) == 2 and _resolve_ok(res)]
+    con.executemany("INSERT OR REPLACE INTO resolve_cache (k, res, at) VALUES (?,?,?)", rows)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=RESOLVE_KEEP_HOURS * 2)).isoformat(timespec="seconds")
+    con.execute("DELETE FROM resolve_cache WHERE at < ?", (cutoff,))
+    con.commit()
+    return len(rows)
 
 
 def get_meta(con, key: str, default=None):

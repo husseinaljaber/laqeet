@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 import httpx
+from .. import polite
 
 from .. import config
 from .. import direct_apply as da
@@ -515,7 +516,7 @@ def scrape_worklink(client: httpx.Client) -> list[Job]:
         def _fetch_one(u: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=15, verify=False, follow_redirects=True)
+                c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=15, verify=False, follow_redirects=True)
                 tl.client = c
                 with clients_lock:
                     pool_clients.append(c)
@@ -987,7 +988,7 @@ def scrape_srd(client: httpx.Client) -> list[Job]:
         if isinstance(client, httpx.Client):
             def _fetch_detail(item: dict) -> tuple[str, str | None]:
                 try:
-                    with httpx.Client(
+                    with polite.Client(
                         headers={"User-Agent": USER_AGENT, "Connection": "close"},
                         timeout=httpx.Timeout(8.0, connect=4.0, read=8.0, write=4.0, pool=4.0),
                         verify=False,
@@ -1438,7 +1439,7 @@ def scrape_unjobnet_country(
         def _worker(pair: tuple[str, str]) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -1926,7 +1927,7 @@ def scrape_impactpool_country(
         def _worker(jpath: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=18, verify=False, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -2903,7 +2904,7 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> N
         u, ctry = pair
         c = getattr(tl, "client", None)
         if c is None:
-            c = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=12, verify=False, follow_redirects=True)
+            c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=12, verify=False, follow_redirects=True)
             tl.client = c
             with lock:
                 clients.append(c)
@@ -2921,7 +2922,7 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> N
 def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | None = None, quick: bool = False) -> list[Job]:
     """Fetch all verified Syrian web portal jobs and unwrap every link to a direct apply path."""
     own = client is None
-    client = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=25, verify=False, follow_redirects=True)
+    client = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=25, verify=False, follow_redirects=True)
     cache = cache if cache is not None else {}
     all_jobs: list[Job] = []
     scrapers = (

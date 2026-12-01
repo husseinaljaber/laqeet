@@ -11,6 +11,7 @@ from datetime import timezone
 from typing import Iterator
 
 import httpx
+from .. import polite
 from bs4 import BeautifulSoup
 
 from .. import config
@@ -64,7 +65,7 @@ def iter_posts(channel: str, since_iso: str = "2026-03-01", client: httpx.Client
                max_pages: int = 200) -> Iterator[Post]:
     """Yield posts from newest to oldest until `since_iso` (a date or timestamp) is passed."""
     own = client is None
-    client = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
+    client = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
     try:
         before = None
         for _ in range(max_pages):

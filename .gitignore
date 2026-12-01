@@ -25,3 +25,4 @@ collect.log
 
 # private backups (phone numbers, bot chat ids)
 *backup*.json.gz
+data/resolve_cache.json.gz

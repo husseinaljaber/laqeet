@@ -78,3 +78,18 @@ def test_resolve_cache_keeps_answers_not_blocks(tmp_path, monkeypatch):
     # what was loaded isn't written again
     assert db.save_resolve_cache(con, back, set(back)) == 0
     con.close()
+
+
+def test_resolve_cache_travels_in_a_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(db.config, "DB_PATH", tmp_path / "a.db")
+    con = db.connect()
+    db.save_resolve_cache(con, {("https://x.sy/job/1", "sy"): {"status": 200, "apply_url": "https://forms.gle/a"}})
+    f = tmp_path / "links.json.gz"
+    assert db.export_resolve_cache(con, f) == 1
+    con.close()
+    monkeypatch.setattr(db.config, "DB_PATH", tmp_path / "b.db")   # tomorrow's run: a fresh database
+    con = db.connect()
+    assert db.import_resolve_cache(con, f) == 1
+    assert ("https://x.sy/job/1", "sy") in db.load_resolve_cache(con)
+    assert db.import_resolve_cache(con, tmp_path / "missing.gz") == 0
+    con.close()

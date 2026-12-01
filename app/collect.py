@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import os
 import logging
 import re
 import threading
@@ -210,6 +211,9 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
         if offline
         else polite.Client(timeout=httpx.Timeout(12.0, connect=6.0), verify=False, follow_redirects=True)
     )
+    cache_file = os.getenv("RESOLVE_CACHE_FILE")  # the daily GitHub run starts from the seed: bring yesterday's links
+    if cache_file and not offline and os.path.exists(cache_file):
+        log.info("resolve cache file: %d links", db.import_resolve_cache(con, cache_file))
     resolve_cache: dict = {} if offline else db.load_resolve_cache(con)
     remembered = set(resolve_cache)
     max_pages = 4 if quick else 20
@@ -275,6 +279,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
         if not offline:
             saved = db.save_resolve_cache(con, resolve_cache, remembered)
             log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
+            if cache_file:
+                db.export_resolve_cache(con, cache_file)
         pruned = db.prune_old(con, config.HISTORY_DAYS)
         if pruned:
             log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)

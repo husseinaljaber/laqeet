@@ -1354,6 +1354,27 @@ def save_resolve_cache(con, cache: dict, already: set | None = None) -> int:
     return len(rows)
 
 
+def export_resolve_cache(con, path) -> int:
+    """Write the remembered links to a file (kept between the daily GitHub runs, never committed)."""
+    import gzip
+    rows = [list(r) for r in con.execute("SELECT k, res, at FROM resolve_cache")]
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False)
+    return len(rows)
+
+
+def import_resolve_cache(con, path) -> int:
+    import gzip
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            rows = [tuple(r) for r in json.load(f) if isinstance(r, list) and len(r) == 3]
+    except (OSError, ValueError):
+        return 0
+    con.executemany("INSERT OR REPLACE INTO resolve_cache (k, res, at) VALUES (?,?,?)", rows)
+    con.commit()
+    return len(rows)
+
+
 def get_meta(con, key: str, default=None):
     row = con.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
     return row["value"] if row else default

@@ -2874,6 +2874,105 @@ def scrape_syrian_private_universities(client: httpx.Client) -> list[Job]:
     return jobs
 
 
+
+# ------------------------------------------------------------------ tawzeefportal.com
+_TP_BASE = "https://tawzeefportal.com"
+
+
+def _tp_embedded(html_text: str, key_prefix: str) -> list[dict]:
+    """The page's own server-rendered data: every {"result": …} block whose cache key starts with key_prefix."""
+    out: list[dict] = []
+    for m in re.finditer(r'"(%s[^"]*)"\s*:\s*\{"result"' % re.escape(key_prefix), html_text):
+        j = html_text.find('{"result"', m.start())
+        depth = 0
+        for k in range(j, len(html_text)):
+            ch = html_text[k]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        out.append(json.loads(html_text[j:k + 1]).get("result") or {})
+                    except ValueError:
+                        pass
+                    break
+    return out
+
+
+def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None) -> list[Job]:
+    """tawzeefportal.com: the newest jobs on its public jobs page, then each job's public page for the apply link,
+    email or phone. Runs every collect, so new postings are caught as they appear."""
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    r = client.get(f"{_TP_BASE}/jobs", timeout=25)
+    if r.status_code != 200:
+        return []
+    items: list[dict] = []
+    for res in _tp_embedded(r.text, "LIST_JOBS/"):
+        items.extend(x for x in (res.get("items") or []) if isinstance(x, dict) and x.get("slug"))
+    jobs: list[Job] = []
+    done: set[str] = set()
+    for it in items:
+        slug = str(it["slug"])
+        if slug in done or (seen is not None and slug in seen):
+            continue
+        done.add(slug)
+        if str(it.get("expiresAt") or "9999")[:10] < today_str:
+            continue
+        url = f"{_TP_BASE}/jobs/{slug}"
+        try:
+            dr = client.get(url, timeout=25)
+            if dr.status_code != 200:
+                continue
+            det = next(iter(_tp_embedded(dr.text, "JOB_DETAILS/")), None)
+            if not det or not det.get("title"):
+                continue
+            title = ex.normalize_title_display(str(det["title"]), keep_matlob=True).strip()
+            text_parts = [title]
+            for k in ("description", "requirements", "benefits"):
+                if det.get(k):
+                    text_parts.append(BeautifulSoup(str(det[k]), "html.parser").get_text("\n", strip=True))
+            state = (det.get("state") or {}).get("name") if isinstance(det.get("state"), dict) else None
+            city = (det.get("city") or {}).get("name") if isinstance(det.get("city"), dict) else None
+            if state:
+                text_parts.append(f"مكان العمل: {state}{' - ' + city if city else ''}")
+            if det.get("salaryText") and not det.get("hideSalary"):
+                text_parts.append(f"الراتب: {det['salaryText']} {det.get('currencyText') or ''}")
+            body = "\n".join(text_parts)
+            apply_url = da.clean_url(str(det.get("applyUrl") or "")) or None
+            if apply_url and (da.is_disallowed_offline_url(apply_url) or "tawzeefportal" in da._host(apply_url)):
+                apply_url = None
+            email = str(det.get("applyEmail") or "").strip() or None
+            if email and not da._good_email(email):
+                email = None
+            phones = tx.phones(str(det.get("applyPhone") or ""))
+            if not (apply_url or email or phones):
+                continue  # applying only through an account on the portal: not a direct way
+            posted = str(det.get("publishedAt") or it.get("publishedAt") or "").replace("Z", "+00:00")
+            extracted = ex.extract(body, "tawzeefportal", url, posted or None, "formal",
+                                   [apply_url] if apply_url else [], country="sy")
+            if not extracted:
+                continue
+            j = extracted[0]
+            if ex._good_title(title):
+                j.title = title[:120]
+            if state and state in tx.CITIES and not j.cities:
+                j.cities = [state]
+            j.apply_url = apply_url
+            j.email = email
+            j.phones = sorted(set(phones))
+            j.whatsapp = bool(det.get("contactViaWhatsApp")) and bool(phones)
+            exp = str(det.get("expiresAt") or "")[:10]
+            if exp and (not j.deadline or exp < j.deadline):
+                j.deadline = exp
+            j.details_url = url
+            j.apply_types = tx.infer_apply_types(j.apply_url, j.phones, j.whatsapp, j.email)
+            if not j.spam:
+                jobs.append(j)
+        except Exception as e:
+            log.debug("tawzeefportal %s failed: %s", url, e)
+    return jobs
+
 def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> None:
     """Resolve pending wrapper/shortener URLs concurrently into cache for large batches."""
     today_str = datetime.now(timezone.utc).date().isoformat()
@@ -2934,6 +3033,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         (lambda c: scrape_ngosquare(c, max_pages=5 if quick else 25)),
         scrape_sarc,
         scrape_jobsyria,
+        scrape_tawzeefportal,
         scrape_nsjobs_web,
         (lambda c: scrape_jobinsyria(c, max_pages=4 if quick else 28)),
         scrape_srd,

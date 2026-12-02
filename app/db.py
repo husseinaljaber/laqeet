@@ -963,7 +963,7 @@ def _apply_str(job: Job) -> str:
     return "|" + "|".join(job.apply_types) + "|" if job.apply_types else ""
 
 
-_SINGLE_POST_URL_SOURCES = frozenset({
+_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", 
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",

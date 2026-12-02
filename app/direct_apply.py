@@ -72,6 +72,7 @@ _DIRECT_FORM_OR_ATS_RE = re.compile(
     r"(?:form\.)?jotform\.com|typeform\.com|airtable\.com/(?:app|shr)|tally\.so|surveymonkey\.com|"
     r"zfrmz\.com|script\.google\.com/macros/|form\.goldyol\.com|"
     r"jobs-in-istanbul\.com/(?:ar|en|tr)/jobs/[^/?#]+|"  # its own quick-apply form, no account needed
+    r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|"  # apply with a board account
 
     r"apply\.hiring\.moad\.gov\.sy|moad\.gov\.sy/recruitment/(?:jobs|main)|"
     r"cloud\.[a-z0-9-]+\.gov\.sy/(?:index\.php/)?apps/forms|forms\.[a-z0-9-]+\.gov\.sy|"
@@ -108,13 +109,15 @@ _NON_JOB_LANDING_RE = re.compile(
     r"^(?:https?://)?(?:www\.)?(?:hrpeak\.com|lumesse\.com)/?$|"
     r"^(?:https?://)?hire\.trakstar\.com/?$|^(?:https?://)?careers\.rescue\.org/?$|"
     r"ats\.in-recruiting\.com/prova-gratuita|intranet\.medair\.org/Recruitment/RecPublic/newSubscription|"
-    r"forsa-sy\.com|shamhr\.com)",
+    r"forsa-sy\.com(?!/(?:ar|en)/jobs/[^/?#]+)|shamhr\.com)",
     re.I,
 )
 
 # Official employer/government hiring portals that legitimately require candidate sign-up/login
 ACCOUNT_PORTAL_HOST_SUBSTRS = (
     "moad.gov.sy",
+    "forsa-sy.com",
+    "mahereen.com",
     "ssf.gov.sy",
     "powerholding-intl.com",
     "myworkdayjobs.com",
@@ -348,7 +351,13 @@ def is_file_folder_or_viewer(url: str) -> bool:
 
 # Aggregators whose single-job pages carry the employer's own apply link («قدّم عبر موقع الجهة»): those pages are
 # opened and unwrapped like any wrapper; their listing and company pages are still never used.
-_AGGREGATOR_JOB_PAGE_RE = re.compile(r"^https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$", re.I)
+_ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free account on the board (user's choice)
+    r"https?://(?:www\.)?mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-[^/?#]+/?(?:[?#].*)?$|"
+    r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$"
+)
+_AGGREGATOR_JOB_PAGE_RE = re.compile(
+    r"^(?:https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
+)
 
 
 def is_aggregator_or_wall(url: str) -> bool:

@@ -1247,6 +1247,79 @@ def scrape_jobs_in_istanbul(client: httpx.Client, max_items: int = 450) -> list[
     return jobs
 
 
+_MAHEREEN_SITEMAP = "https://mahereen.com/sitemap-jobs.xml"
+
+
+def scrape_mahereen(client: httpx.Client, max_items: int = 200) -> list[Job]:
+    """mahereen.com: jobs for Arabic speakers in Turkey. Every job page in its jobs sitemap carries a JobPosting.
+    People apply on the job page with a free Mahereen account, so these jobs are marked «التقديم بحساب على الموقع»;
+    a phone or email written in the ad is offered too."""
+    now_dt = datetime.now(timezone.utc)
+    today_str = now_dt.date().isoformat()
+    r = client.get(_MAHEREEN_SITEMAP, headers=_HEADERS, timeout=25)
+    if r.status_code != 200:
+        return []
+    entries: list[tuple[str, str]] = []
+    for block in re.findall(r"<url>(.*?)</url>", r.text, re.S):
+        loc = re.search(r"<loc>\s*([^<\s]+)", block)
+        mod = re.search(r"<lastmod>\s*([0-9T:+-]{10,25})", block)
+        if loc and re.search(r"mahereen\.com/jobs/turkey/[^/]+/[^/]+/\d+-", loc.group(1)):  # the board also lists Gulf/Egypt jobs
+            entries.append((mod.group(1) if mod else today_str, loc.group(1)))
+    entries.sort(reverse=True)
+    jobs: list[Job] = []
+    for _, u in entries[:max_items]:
+        try:
+            dr = client.get(u, headers=_HEADERS, timeout=20)
+            if dr.status_code != 200:
+                continue
+            jp = _jii_posting(_decode_html(dr))
+            if not jp:
+                continue
+            valid = str(jp.get("validThrough") or "")[:10]
+            if valid and valid < today_str:
+                continue
+            posted = str(jp.get("datePosted") or "") or now_dt.isoformat(timespec="seconds")
+            if not _is_recent_iso(posted.replace("Z", "+00:00"), max_days=config.FORMAL_DAYS):
+                continue
+            body = BeautifulSoup(str(jp.get("description") or ""), "html.parser").get_text("\n", strip=True)
+            org = (jp.get("hiringOrganization") or {}).get("name") if isinstance(jp.get("hiringOrganization"), dict) else None
+            loc = jp.get("jobLocation") or {}
+            if isinstance(loc, list):
+                loc = loc[0] if loc else {}
+            addr = (loc.get("address") if isinstance(loc, dict) else None) or {}
+            city_hint = " ".join(str(addr.get(k) or "") for k in ("addressLocality", "addressRegion"))
+            if not city_hint.strip():
+                seg = u.split("/jobs/", 1)[-1].split("/")
+                city_hint = seg[1] if len(seg) > 1 else ""
+            if str(addr.get("addressCountry") or "TR").upper() not in ("TR", "TURKEY", "TÜRKIYE", "TURKIYE"):
+                continue
+            sal = jp.get("baseSalary")
+            sal_hint = None
+            if isinstance(sal, dict) and isinstance(sal.get("value"), dict):
+                v = sal["value"]
+                amt = v.get("value") or v.get("minValue")
+                if amt:
+                    sal_hint = f"{amt} {sal.get('currency') or 'TRY'}"
+            job = _build_tr_job(
+                title=str(jp.get("title") or ""),
+                source="mahereen",
+                post_url=u,
+                posted_at=posted.replace("Z", "+00:00"),
+                body_text=body,
+                employer=(org or "").strip() or None,
+                city_hint=city_hint,
+                salary_hint=sal_hint,
+                deadline=valid or None,
+                apply_url=u,
+                tags=["تركيا"],
+            )
+            if job and ex.expires_on(job) >= today_str:
+                jobs.append(job)
+        except Exception as e:
+            log.debug("mahereen %s failed: %s", u, e)
+    return jobs
+
+
 def fetch_all_tr_portal_jobs(
     client: httpx.Client | None = None,
     cache: dict | None = None,
@@ -1272,6 +1345,7 @@ def fetch_all_tr_portal_jobs(
             ("salamjobs", lambda c: scrape_salamjobs_tr(c, max_pages=max_pages)),
             ("wazifturk", scrape_wazifturk_tr),
             ("jobs_in_istanbul", lambda c: scrape_jobs_in_istanbul(c, max_items=80 if quick else 450)),
+            ("mahereen", lambda c: scrape_mahereen(c, max_items=40 if quick else 200)),
             ("sened_tr", scrape_sened_tr),
             ("abilan_tr", lambda c: scrape_abilan_tr(c, max_items=35 if quick else 140)),
             ("unjobnet_tr", scrape_unjobnet_turkey),

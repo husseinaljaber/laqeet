@@ -927,7 +927,7 @@
   function portalRequiresAccount(j) {
     if (!j || !j.apply_url) return false;
     if (j.url_requires_account) return true;
-    return /(?:moad\.gov\.sy|ssf\.gov\.sy|powerholding-intl\.com|myworkdayjobs\.com|myworkdaysite\.com|oraclecloud\.com|successfactors\.|taleo\.net|csod\.com|inspira\.un\.org|careers\.un\.org|careers\.unops\.org|jobs\.unicef\.org|jobs\.undp\.org|jobs\.fao\.org|careers\.who\.int|jobs\.iom\.int|jobs\.oxfam\.org|careers\.icmpd\.org|jobs\.ebrd\.com|careers\.ifrc\.org|icims\.com|webcruiter\.no|hr-manager\.net|jobs\.jobvite\.com|recruiting2\.ultipro\.com)/i.test(j.apply_url);
+    return /(?:forsa-sy\.com|mahereen\.com|moad\.gov\.sy|ssf\.gov\.sy|powerholding-intl\.com|myworkdayjobs\.com|myworkdaysite\.com|oraclecloud\.com|successfactors\.|taleo\.net|csod\.com|inspira\.un\.org|careers\.un\.org|careers\.unops\.org|jobs\.unicef\.org|jobs\.undp\.org|jobs\.fao\.org|careers\.who\.int|jobs\.iom\.int|jobs\.oxfam\.org|careers\.icmpd\.org|jobs\.ebrd\.com|careers\.ifrc\.org|icims\.com|webcruiter\.no|hr-manager\.net|jobs\.jobvite\.com|recruiting2\.ultipro\.com)/i.test(j.apply_url);
   }
 
   function links(j, big) {

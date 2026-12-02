@@ -2973,6 +2973,99 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None) -> 
             log.debug("tawzeefportal %s failed: %s", url, e)
     return jobs
 
+
+_FORSA_SITEMAP = "https://forsa-sy.com/sitemap-jobs.xml"
+_FORSA_ID_RE = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/?$", re.I)
+
+
+def ld_jobposting(html_text: str) -> dict | None:
+    """The JobPosting block a job page carries for search engines (schema.org structured data)."""
+    for m in re.finditer(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', html_text, re.S):
+        try:
+            data = json.loads(m.group(1))
+        except ValueError:
+            continue
+        items = data if isinstance(data, list) else data.get("@graph", [data]) if isinstance(data, dict) else []
+        for it in items:
+            if isinstance(it, dict) and it.get("@type") == "JobPosting":
+                return it
+    return None
+
+
+def scrape_forsa_sy(client: httpx.Client, max_items: int = 600, seen: set[str] | None = None) -> list[Job]:
+    """forsa-sy.com: Syrian jobs board. Its jobs sitemap lists every open job (Arabic + English URL each; ids are
+    time-ordered, so the largest are the newest). People apply on the job page with a free Forsa account, so these
+    jobs are marked «التقديم بحساب على الموقع»; a phone or email written in the ad is offered too."""
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    r = client.get(_FORSA_SITEMAP, timeout=25)
+    if r.status_code != 200:
+        return []
+    by_id: dict[str, str] = {}
+    for loc in re.findall(r"<loc>\s*([^<\s]+)", r.text):
+        m = _FORSA_ID_RE.search(loc)
+        if m and "/jobs/" in loc and (m.group(1) not in by_id or "/ar/" in loc):
+            by_id[m.group(1)] = loc
+    jobs: list[Job] = []
+    for jid in sorted(by_id, reverse=True)[:max_items]:
+        url = by_id[jid]
+        if seen is not None and url in seen:
+            continue
+        try:
+            dr = client.get(url, timeout=25)
+            if dr.status_code != 200:
+                continue
+            jp = ld_jobposting(dr.text)
+            if not jp or not jp.get("title"):
+                continue
+            valid = str(jp.get("validThrough") or "")[:10]
+            if valid and valid < today_str:
+                continue
+            title = ex.normalize_title_display(str(jp["title"]), keep_matlob=True).strip()
+            org = jp.get("hiringOrganization") if isinstance(jp.get("hiringOrganization"), dict) else {}
+            employer = (org.get("name") or "").strip() or None
+            loc = jp.get("jobLocation") if isinstance(jp.get("jobLocation"), dict) else {}
+            addr = (loc.get("address") if isinstance(loc, dict) else None) or {}
+            place = " ".join(str(addr.get(k) or "") for k in ("addressRegion", "addressLocality") if addr.get(k) and addr.get(k) != "غير ذلك")
+            # a jobs board: every page is a vacancy, so say so (short English ads otherwise read as «not a job post»)
+            parts = [f"إعلان وظيفة شاغرة: {title}", BeautifulSoup(str(jp.get("description") or ""), "html.parser").get_text("\n", strip=True)]
+            if place:
+                parts.append(f"مكان العمل: {place}")
+            if employer:
+                parts.append(f"الجهة: {employer}")
+            sal = jp.get("baseSalary")
+            if isinstance(sal, dict) and isinstance(sal.get("value"), dict):
+                v = sal["value"]
+                lo, hi = v.get("minValue") or v.get("value"), v.get("maxValue")
+                if lo:
+                    parts.append(f"الراتب: {lo}{'-' + str(hi) if hi and hi != lo else ''} {sal.get('currency') or ''}")
+            months = (jp.get("experienceRequirements") or {}).get("monthsOfExperience") if isinstance(jp.get("experienceRequirements"), dict) else None
+            if months:
+                parts.append(f"الخبرة: {max(1, round(int(months) / 12))} سنوات")
+            body = "\n".join(p for p in parts if p)
+            posted = str(jp.get("datePosted") or "").replace("Z", "+00:00") or None
+            extracted = ex.extract(body, "forsa_sy", url, posted, "formal", [url], country="sy")
+            if not extracted:
+                continue
+            j = extracted[0]
+            if ex._good_title(title):
+                j.title = title[:120]
+            if employer and not j.employer:
+                j.employer = employer
+            for c in tx.cities_from_text(place):
+                if c not in j.cities:
+                    j.cities.append(c)
+            j.apply_url = url
+            j.details_url = url
+            if valid and (not j.deadline or valid < j.deadline):
+                j.deadline = valid
+            j.apply_types = tx.infer_apply_types(j.apply_url, j.phones, j.whatsapp, j.email)
+            if not j.spam:
+                jobs.append(j)
+        except Exception as e:
+            log.debug("forsa-sy %s failed: %s", url, e)
+    return jobs
+
+
 def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> None:
     """Resolve pending wrapper/shortener URLs concurrently into cache for large batches."""
     today_str = datetime.now(timezone.utc).date().isoformat()
@@ -3034,6 +3127,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_sarc,
         scrape_jobsyria,
         scrape_tawzeefportal,
+        (lambda c: scrape_forsa_sy(c, max_items=60 if quick else 600)),
         scrape_nsjobs_web,
         (lambda c: scrape_jobinsyria(c, max_pages=4 if quick else 28)),
         scrape_srd,

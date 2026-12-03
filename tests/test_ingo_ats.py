@@ -669,12 +669,12 @@ def test_pitch_generator_and_tracker_ui():
     assert 'id="expiringSavedBanner"' in index_html
     assert 'id="lower"' not in index_html
     assert 'id="expRow"' in index_html
-    assert 'id="toggleMarketFields"' in index_html
+    assert 'id="toggleMarketFields"' not in index_html  # the demand bars live in «نبض السوق» now
     assert 'value="fit"' in index_html
     assert "🇸🇾" not in index_html and "🇹🇷" not in index_html
     assert "🇸🇾" not in app_js and "🇹🇷" not in app_js
     assert "lower: false" in app_js
-    assert "?v=45" in index_html
+    assert "?v=46" in index_html
 
     for fn in (
         "function portalRequiresAccount(",

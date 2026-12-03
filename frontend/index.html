@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=45">
+<link rel="stylesheet" href="app.css?v=46">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -67,39 +67,24 @@
      VIEW 1: STANDALONE ANIMATED LANDING PAGE (الصفحة الرئيسية الأولى)
      ===================================================================== -->
 <div id="landingView" class="landing-view">
-  <!-- Top Hero & Interactive Radar Stage -->
-  <header class="lp-hero">
-    <div class="lp-glow lp-glow-1"></div>
-    <div class="lp-glow lp-glow-2"></div>
+  <header class="lp-hero lp-simple">
     <div class="inner lp-inner">
-      <!-- Main Hero Split: Animated Copy + Interactive Radar Visual -->
-      <div class="lp-hero-grid">
-        <div class="lp-hero-copy">
-          <div class="lp-badge rise" style="--d:1">
-            <span class="lp-badge-dot"></span>
-            <span>ببلاش · بيتحدّث كل 20 دقيقة · منفلتر الإعلانات المشبوهة</span>
+      <div class="lp-hero-copy">
+        <h1 class="lp-title"><span class="brand">لقيت</span> شغلك بسوريا وتركيا</h1>
+        <p class="lp-lead">كل إعلانات الشغل بمكان واحد. ببلاش، وبتتحدّث كل ٢٠ دقيقة.</p>
+
+        <!-- One search box: type it the way you'd say it -->
+        <div class="lp-search" role="search">
+          <div class="lp-search-country" role="tablist" aria-label="البلد">
+            <button type="button" role="tab" class="lp-wiz-tab active" data-wiz-country="sy" aria-selected="true">سوريا</button>
+            <button type="button" role="tab" class="lp-wiz-tab" data-wiz-country="tr" aria-selected="false">تركيا</button>
           </div>
-
-          <h1 class="lp-title rise" style="--d:2">
-            <span class="brand">لقيت</span> شغلك في
-            <span class="lp-country-rot" id="lpCountryRot">
-              <span class="on" data-rot-country="sy">سوريا</span>
-              <span data-rot-country="tr">تركيا</span>
-            </span>
-            <br>
-            <span class="rot" id="lpRoleRot">
-              <span class="on">بشهادتك الجامعية</span>
-              <span>بشهادتك الثانوية</span>
-              <span>بشهادة التعليم الأساسي</span>
-              <span>بالمعامل</span>
-              <span>بالورشات</span>
-              <span>بالمنظمات</span>
-            </span>
-          </h1>
-
-          <p class="lp-lead rise" style="--d:3">
-            منجمع إعلانات الشغل من الجهات الحكومية والمنظمات والشركات بـ<b>سوريا</b> و<b>تركيا</b>، ومنوريك يلي بيناسب <b>شهادتك ومدينتك</b>.
-          </p>
+          <div class="lp-search-row">
+            <input id="lpWizQ" type="search" autocomplete="off" enterkeyhint="search"
+                   placeholder="شو الشغل اللي بدك ياه؟ مثلاً: محاسب بحلب" aria-label="شو الشغل اللي بدك ياه؟">
+            <button type="button" class="btn primary" id="lpWizSubmit"><i data-ico="search" data-ico-cls="ico-sm"></i><span>دوّر</span></button>
+          </div>
+        </div>
 
           <!-- First visit: three quick questions, then straight to the jobs that fit -->
           <div class="lp-onboard rise" style="--d:4" id="onboard" role="region" aria-labelledby="obQ">
@@ -127,349 +112,43 @@
             </div>
           </div>
 
-          <!-- Live Counters Strip -->
-          <div class="lp-counters rise" style="--d:5">
-            <button type="button" class="lp-counter-card hot is-focus" id="lpCounterSy" data-enter-country="sy">
-              <b data-count="open">…</b>
-              <span>شاغر مفتوح في سوريا</span>
-            </button>
-            <button type="button" class="lp-counter-card tr-accent" id="lpCounterTr" data-enter-country="tr">
-              <b data-count="open_tr">…</b>
-              <span>فرصة في السوق التركي</span>
-            </button>
-            <button type="button" class="lp-counter-card" id="lpCounterNgo" data-enter-country="sy" data-enter-sector="ngo">
-              <b data-lp-country-stat="ngo_count">…</b>
-              <span id="lpNgoLabel">شواغر منظمات في سوريا</span>
-            </button>
-            <button type="button" class="lp-counter-card" id="lpCounterPrivate" data-enter-country="sy" data-enter-sector="private">
-              <b data-lp-country-stat="private_count">…</b>
-              <span id="lpPrivateLabel">شركات وقطاع خاص في سوريا</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Left Visual: Animated Regional Radar -->
-        <div class="lp-radar-wrap rise" style="--d:3" aria-hidden="true">
-          <div class="lp-radar-stage">
-            <div class="lp-radar-ring r1"></div>
-            <div class="lp-radar-ring r2"></div>
-            <div class="lp-radar-ring r3"></div>
-            <div class="lp-radar-sweep"></div>
-
-            <svg class="lp-radar-svg" viewBox="0 0 400 400" fill="none">
-              <path class="lp-net-line" d="M104 102 Q 152 72 205 86" />
-              <path class="lp-net-line l2" d="M205 86 Q 258 92 298 128" />
-              <path class="lp-net-line l3" d="M298 128 Q 312 166 298 205" />
-              <path class="lp-net-line l4" d="M298 205 Q 318 242 310 282" />
-              <path class="lp-net-line l5" d="M104 102 Q 82 168 100 232" />
-              <path class="lp-net-line l6" d="M100 232 Q 140 292 202 318" />
-              <path class="lp-net-line l7" d="M298 205 Q 262 272 202 318" />
-
-              <!-- Turkey Hubs -->
-              <g class="lp-hub tr-hub" transform="translate(104, 102)">
-                <circle r="14" class="lp-hub-pulse" />
-                <circle r="5.5" class="lp-hub-dot" />
-                <text y="-13" text-anchor="middle" class="lp-hub-label">إسطنبول</text>
-              </g>
-              <g class="lp-hub tr-hub" transform="translate(205, 86)">
-                <circle r="11" class="lp-hub-pulse" />
-                <circle r="4.5" class="lp-hub-dot" />
-                <text y="-13" text-anchor="middle" class="lp-hub-label">مرسين / أنقرة</text>
-              </g>
-              <g class="lp-hub tr-hub" transform="translate(298, 128)">
-                <circle r="13" class="lp-hub-pulse" />
-                <circle r="5" class="lp-hub-dot" />
-                <text y="-13" text-anchor="middle" class="lp-hub-label">غازي عنتاب</text>
-              </g>
-
-              <!-- Syria Hubs -->
-              <g class="lp-hub sy-hub" transform="translate(298, 205)">
-                <circle r="14" class="lp-hub-pulse" />
-                <circle r="5.5" class="lp-hub-dot" />
-                <text y="20" text-anchor="middle" class="lp-hub-label">حلب</text>
-              </g>
-              <g class="lp-hub sy-hub" transform="translate(100, 232)">
-                <circle r="11" class="lp-hub-pulse" />
-                <circle r="4.5" class="lp-hub-dot" />
-                <text y="20" text-anchor="middle" class="lp-hub-label">اللاذقية / حمص</text>
-              </g>
-              <g class="lp-hub sy-hub" transform="translate(310, 282)">
-                <circle r="11" class="lp-hub-pulse" />
-                <circle r="4.5" class="lp-hub-dot" />
-                <text y="20" text-anchor="middle" class="lp-hub-label">الحسكة / الدير</text>
-              </g>
-              <g class="lp-hub sy-hub" transform="translate(202, 318)">
-                <circle r="16" class="lp-hub-pulse" />
-                <circle r="6.5" class="lp-hub-dot" />
-                <text y="21" text-anchor="middle" class="lp-hub-label">دمشق</text>
-              </g>
-            </svg>
-
-            <div class="lp-radar-core">
-              <span class="lp-core-icon"><i data-ico="zap"></i></span>
-              <b>رادار لقيت</b>
-              <small>رصد حي 24/7</small>
-            </div>
-          </div>
+        <div class="lp-counters">
+          <button type="button" class="lp-counter-card hot is-focus" id="lpCounterSy" data-enter-country="sy">
+            <b data-count="open">…</b><span>شغل مفتوح بسوريا</span>
+          </button>
+          <button type="button" class="lp-counter-card tr-accent" id="lpCounterTr" data-enter-country="tr">
+            <b data-count="open_tr">…</b><span>شغل مفتوح بتركيا</span>
+          </button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- Main Landing Content Sections -->
   <main class="inner lp-main">
-    <!-- SECTION 1: THE TWO MAIN COUNTRY PORTALS (SYRIA & TURKEY) -->
-    <section class="lp-section" id="lpPortalsSection" aria-labelledby="lpPortalsHeading">
-      <div class="lp-sec-head">
-        <span class="lp-sec-eyebrow"><i data-ico="globe" data-ico-cls="ico-sm"></i> البوابات الإقليمية المباشرة</span>
-        <h2 id="lpPortalsHeading">اختر سوق العمل الذي تبحث فيه الآن</h2>
-        <p>اضغط على بوابة البلد أو اختر محافظتك/ولايتك مباشرة لفتح لوحة الوظائف الكاملة مع الفلترة الذكية.</p>
+    <section class="lp-section lp-latest-section" aria-labelledby="lpLatestHeading">
+      <div class="lp-latest-head">
+        <h2 id="lpLatestHeading">آخر الشغل اللي نزل</h2>
+        <button type="button" class="link" id="lpLatestAll" data-enter-country="sy">شوف الكل <i data-ico="arrow-left" data-ico-cls="ico-sm"></i></button>
       </div>
-
-      <div class="lp-portals-grid">
-        <!-- SYRIA PORTAL CARD -->
-        <article class="lp-portal-card sy-portal">
-          <div class="lp-portal-top">
-            <div class="lp-portal-title-wrap">
-              <span class="lp-portal-flag"><i data-ico="map-pin"></i></span>
-              <div>
-                <h3>بوابة فرص العمل في سوريا</h3>
-                <p>تغطية شاملة لجميع المحافظات السورية الـ 14</p>
-              </div>
-            </div>
-            <div class="lp-portal-count-badge">
-              <b data-count="open">…</b>
-              <small>شاغر مفتوح</small>
-            </div>
-          </div>
-
-          <p class="lp-portal-desc">
-            تجمع إعلانات المسابقات والوظائف الحكومية، شواغر الأمم المتحدة والمنظمات الدولية والمحلية (NGOs)، وشركات القطاع الخاص والمعامل والورش مع وسيلة التقديم المباشرة.
-          </p>
-
-          <div class="lp-portal-sectors">
-            <button type="button" class="lp-sec-pill" data-enter-country="sy" data-enter-sector="gov"><i data-ico="landmark" data-ico-cls="ico-sm"></i><span>قطاع حكومي</span><small class="lp-pill-cnt" data-portal-stat="sy:gov_count"></small></button>
-            <button type="button" class="lp-sec-pill" data-enter-country="sy" data-enter-sector="ngo"><i data-ico="handshake" data-ico-cls="ico-sm"></i><span>منظمات دولية NGOs</span><small class="lp-pill-cnt" data-portal-stat="sy:ngo_count"></small></button>
-            <button type="button" class="lp-sec-pill" data-enter-country="sy" data-enter-sector="private"><i data-ico="building" data-ico-cls="ico-sm"></i><span>شركات وقطاع خاص</span><small class="lp-pill-cnt" data-portal-stat="sy:private_count"></small></button>
-            <button type="button" class="lp-sec-pill" data-enter-country="sy" data-enter-edu-group="nodegree"><i data-ico="wrench" data-ico-cls="ico-sm"></i><span>فرص بدون شهادة</span><small class="lp-pill-cnt" data-portal-stat="sy:no_degree_count"></small></button>
-          </div>
-
-          <div class="lp-portal-cities-wrap">
-            <span class="lp-cities-label"><i data-ico="map-pin" data-ico-cls="ico-sm"></i> اختر المحافظة للانتقال الفوري (14 محافظة):</span>
-            <div class="lp-cities-grid" id="lpSyCitiesGrid"></div>
-          </div>
-
-          <button type="button" class="btn primary lp-portal-cta" data-enter-country="sy">
-            <span>دخول لوحة وظائف سوريا الكاملة</span>
-            <span class="lp-arrow"><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-          </button>
-        </article>
-
-        <!-- TURKEY PORTAL CARD -->
-        <article class="lp-portal-card tr-portal">
-          <div class="lp-portal-top">
-            <div class="lp-portal-title-wrap">
-              <span class="lp-portal-flag"><i data-ico="globe"></i></span>
-              <div>
-                <h3>بوابة فرص العمل في تركيا</h3>
-                <p>للشركات والمنظمات والكفاءات العربية والسورية في تركيا</p>
-              </div>
-            </div>
-            <div class="lp-portal-count-badge tr-badge">
-              <b data-count="open_tr">…</b>
-              <small>فرصة نشطة</small>
-            </div>
-          </div>
-
-          <p class="lp-portal-desc">
-            تغطي الشواغر الموجهة للعرب والسوريين في الولايات التركية: المنظمات الإنسانية العابرة للحدود، الشركات التركية والعربية، المصانع، العقارات والسياحة، الترجمة، والعمل عن بُعد.
-          </p>
-
-          <div class="lp-portal-sectors">
-            <button type="button" class="lp-sec-pill tr" data-enter-country="tr" data-enter-sector="ngo"><i data-ico="handshake" data-ico-cls="ico-sm"></i><span>منظمات دولية في تركيا</span><small class="lp-pill-cnt" data-portal-stat="tr:ngo_count"></small></button>
-            <button type="button" class="lp-sec-pill tr" data-enter-country="tr" data-enter-sector="private"><i data-ico="building" data-ico-cls="ico-sm"></i><span>شركات وتجارة وعقارات</span><small class="lp-pill-cnt" data-portal-stat="tr:private_count"></small></button>
-            <button type="button" class="lp-sec-pill tr" data-enter-country="tr" data-enter-field="industry"><i data-ico="wrench" data-ico-cls="ico-sm"></i><span>معامل وورشات ألبسة</span><small class="lp-pill-cnt" data-portal-stat="tr:industry_count"></small></button>
-            <button type="button" class="lp-sec-pill tr" data-enter-country="tr" data-enter-edu-group="nodegree"><i data-ico="zap" data-ico-cls="ico-sm"></i><span>حرف ومطاعم وبدون شهادة</span><small class="lp-pill-cnt" data-portal-stat="tr:no_degree_count"></small></button>
-          </div>
-
-          <div class="lp-portal-cities-wrap">
-            <span class="lp-cities-label"><i data-ico="map-pin" data-ico-cls="ico-sm"></i> اختر الولاية التركية للانتقال الفوري:</span>
-            <div class="lp-cities-grid" id="lpTrCitiesGrid"></div>
-          </div>
-
-          <button type="button" class="btn primary lp-portal-cta tr-cta" data-enter-country="tr">
-            <span>دخول لوحة وظائف تركيا الكاملة</span>
-            <span class="lp-arrow"><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-          </button>
-        </article>
-      </div>
+      <ul class="lp-latest" id="lpLatestList" aria-live="polite"><li class="lp-latest-wait">عم نجيب آخر الإعلانات…</li></ul>
     </section>
 
-    <!-- SECTION 2: QUICK SECTOR & QUALIFICATION GATEWAYS -->
-    <section class="lp-section" aria-labelledby="lpSectorsHeading">
-      <div class="lp-sec-head">
-        <span class="lp-sec-eyebrow"><i data-ico="zap" data-ico-cls="ico-sm"></i> بوابات الفرز الذكي</span>
-        <h2 id="lpSectorsHeading">تصفح الوظائف حسب القطاع والمؤهل العلمي</h2>
-        <div class="lp-gw-switch" role="tablist" aria-label="اختر الدولة لعرض أرقام القطاعات">
-          <button type="button" role="tab" class="lp-gw-tab active" data-gw-country="sy" aria-selected="true">قطاعات سوريا</button>
-          <button type="button" role="tab" class="lp-gw-tab" data-gw-country="tr" aria-selected="false">قطاعات تركيا</button>
-        </div>
-      </div>
-
-      <div class="lp-gateway-grid">
-        <button type="button" class="lp-gateway-card" data-gw-card="ngo_count" data-enter-country="sy" data-enter-sector="ngo">
-          <div class="gw-top"><span class="gw-icon"><i data-ico="handshake"></i></span><b class="gw-count">…</b></div>
-          <h3>المنظمات الدولية والأممية (NGOs)</h3>
-          <p>شواغر الأمم المتحدة والمنظمات الإنسانية برواتب دولية وعقود مشاريع.</p>
-          <span class="gw-link"><span>تصفح شواغر المنظمات في سوريا</span><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-        </button>
-
-        <button type="button" class="lp-gateway-card" data-gw-card="gov_count" data-enter-country="sy" data-enter-sector="gov">
-          <div class="gw-top"><span class="gw-icon"><i data-ico="landmark"></i></span><b class="gw-count">…</b></div>
-          <h3>القطاع الحكومي والمسابقات</h3>
-          <p>إعلانات الوزارات، المحافظات، الجامعات، والمؤسسات الرسمية مع بطاقات الوصف الوظيفي.</p>
-          <span class="gw-link"><span>تصفح الوظائف الحكومية في سوريا</span><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-        </button>
-
-        <button type="button" class="lp-gateway-card" data-gw-card="private_count" data-enter-country="sy" data-enter-sector="private">
-          <div class="gw-top"><span class="gw-icon"><i data-ico="building"></i></span><b class="gw-count">…</b></div>
-          <h3>الشركات والتخصصات الجامعية</h3>
-          <p>هندسة، برمجة وتقنية، محاسبة وإدارة، طب وصيدلة، تعليم، إعلام، مبيعات وتسويق.</p>
-          <span class="gw-link"><span>تصفح وظائف الشركات في سوريا</span><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-        </button>
-
-        <button type="button" class="lp-gateway-card" data-gw-card="no_degree_count" data-enter-country="sy" data-enter-edu-group="nodegree">
-          <div class="gw-top"><span class="gw-icon"><i data-ico="wrench"></i></span><b class="gw-count">…</b></div>
-          <h3>مهن حرة وفرص بدون شهادة</h3>
-          <p>معامل، ورش خياطة وصناعة، مطاعم وكافيهات، سائقين، حراسة، ومبيعات بتواصل مباشر عبر واتساب أو الهاتف.</p>
-          <span class="gw-link"><span>تصفح الفرص السريعة في سوريا</span><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></span>
-        </button>
-      </div>
-    </section>
-
-    <!-- SECTION 2.5: LIVE TRANSPARENCY & TRUST INDEX -->
-    <section class="lp-section" id="lpTrustSection" aria-labelledby="lpTrustHeading">
-      <div class="lp-sec-head">
-        <span class="lp-sec-eyebrow"><i data-ico="shield-check" data-ico-cls="ico-sm"></i> ركائز الثقة والشفافية</span>
-        <h2 id="lpTrustHeading">مؤشر الثقة والشفافية الحي على «لقيت»</h2>
-        <p>أرقام حقيقية ومباشرة من محرك التدقيق والتنقية: كل إعلان يُفحص تلقائياً لدمج المكرر وإزالة المنتهي وحماية الباحثين عن عمل.</p>
-      </div>
-
-      <div class="lp-trust-shell">
-        <div class="lp-trust-grid">
-          <div class="lp-trust-metric">
-            <div class="lp-trust-metric-top"><i data-ico="activity"></i><span class="trust-pill ngo">فحص مستمر</span></div>
-            <b data-trust-stat="scanned_total">…</b>
-            <span>إعلان ومصدر تم رصده وفحصه</span>
-          </div>
-          <div class="lp-trust-metric">
-            <div class="lp-trust-metric-top"><i data-ico="layers"></i><span class="trust-pill ngo">بدون تكرار</span></div>
-            <b data-trust-stat="duplicates_merged">…</b>
-            <span>إعلان مكرر تم دمجه في بطاقة واحدة نظيفة</span>
-          </div>
-          <div class="lp-trust-metric">
-            <div class="lp-trust-metric-top"><i data-ico="hourglass"></i><span class="trust-pill verified">دائماً محدّث</span></div>
-            <b data-trust-stat="expired_filtered">…</b>
-            <span>إعلان منتهي أُزيل تلقائياً من النتائج</span>
-          </div>
-          <div class="lp-trust-metric">
-            <div class="lp-trust-metric-top"><i data-ico="badge-check"></i><span class="trust-pill gov">مصادر رسمية</span></div>
-            <b data-trust-stat="official_verified">…</b>
-            <span>شاغر حكومي ومنظمات دولية موثّق حالياً</span>
-          </div>
-        </div>
-        <div class="lp-trust-foot">
-          <span style="display:inline-flex;align-items:center;gap:6px"><i data-ico="shield-check" data-ico-cls="ico-sm"></i><span>لقيت مجاني دايماً. أي إعلان بيطلب رسوم أو عمولة بلّغ عنه، ونحنا منشيله.</span></span>
-          <div class="lp-trust-actions">
-            <a href="scam.html" class="btn ghost" style="padding:7px 14px;font-size:.82rem"><i data-ico="shield-alert" data-ico-cls="ico-sm"></i><span>افحص إعلاناً في رادار النصب</span></a>
-            <a href="employer.html" class="btn primary" style="padding:7px 14px;font-size:.82rem"><i data-ico="badge-check" data-ico-cls="ico-sm"></i><span>انشر كصاحب عمل موثّق</span></a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 3: LAQEET SMART CAREER ECOSYSTEM TOOLS -->
-    <section class="lp-section" aria-labelledby="lpToolsHeading">
-      <div class="lp-sec-head">
-        <span class="lp-sec-eyebrow"><i data-ico="sparkles" data-ico-cls="ico-sm"></i> أدوات مجانية متكاملة</span>
-        <h2 id="lpToolsHeading">منظومة أدوات «لقيت» لمساعدتك في الحصول على الوظيفة</h2>
-      </div>
-
-      <div class="lp-tools-grid">
-        <a href="cv.html" class="lp-tool-card">
-          <span class="tl-icon"><i data-ico="file-text"></i></span>
-          <div>
-            <h3>منشئ السيرة الذاتية الاحترافي (CV)</h3>
-            <p>صمّم سيرتك الذاتية بالعربية أو الإنجليزية جاهزة للطباعة والإرسال كـ PDF خلال دقيقتين ومفصلة حسب الشاغر.</p>
-          </div>
-        </a>
-
-        <a href="scam.html" class="lp-tool-card">
-          <span class="tl-icon"><i data-ico="shield-check"></i></span>
-          <div>
-            <h3>رادار كشف الإعلانات الوهمية والنصب</h3>
-            <p>انسخ أي إعلان وظيفي مشبوه في سوريا أو تركيا ليفحصه النظام ويكشف طلبات الرسوم أو السماسرة.</p>
-          </div>
-        </a>
-
-        <a href="pulse.html" class="lp-tool-card">
-          <span class="tl-icon"><i data-ico="bar-chart"></i></span>
-          <div>
-            <h3>نبض السوق والرواتب والمهن المطلوبة</h3>
-            <p>إحصائيات حية لأكثر الاختصاصات والمدن طلباً ومؤشرات الأجور والخبرة في سوق العمل.</p>
-          </div>
-        </a>
-
-        <a href="employer.html" class="lp-tool-card">
-          <span class="tl-icon"><i data-ico="megaphone"></i></span>
-          <div>
-            <h3>عندك شاغر في سوريا أو تركيا؟ انشره مجاناً</h3>
-            <p>أضف إعلان شركتك أو معملك أو منظمتك مجاناً ليصل فوراً لآلاف الباحثين عن عمل بعد توثيقه.</p>
-          </div>
-        </a>
-      </div>
-    </section>
-
-    <!-- SECTION 4: HOW LAQEET WORKS (3 STEPS) -->
-    <section class="lp-section lp-how-section" aria-labelledby="lpHowHeading">
-      <div class="lp-sec-head">
-        <span class="lp-sec-eyebrow"><i data-ico="layers" data-ico-cls="ico-sm"></i> تقنية المنصة</span>
-        <h2 id="lpHowHeading">كيف بيشتغل «لقيت»؟</h2>
-      </div>
-
-      <div class="lp-steps-grid">
-        <div class="lp-step-card">
-          <span class="st-num">01</span>
-          <h3>رصد آلي كل 20 دقيقة</h3>
-          <p>يمسح النظام عشرات القنوات والمواقع الرسمية وبوابات المنظمات في سوريا وتركيا على مدار الساعة دون توقف.</p>
-        </div>
-        <div class="lp-step-card">
-          <span class="st-num">02</span>
-          <h3>دمج المكرر وفلترة المشبوه</h3>
-          <p>يدمج الإعلان المكرر من عدة مصادر في بطاقة واحدة، ويحاول يستبعد الإعلانات المنتهية والمشبوهة. وإذا فاتنا شي، زر «بلّغ» بيخفيه.</p>
-        </div>
-        <div class="lp-step-card">
-          <span class="st-num">03</span>
-          <h3>تقديم مباشر بضغطة زر</h3>
-          <p>يستخرج لك وسيلة التقديم الأصلية (واتساب مباشر، إيميل مع عنوان الموضوع، فورم رسمي، أو موقع المنظمة).</p>
-        </div>
-      </div>
-    </section>
+    <nav class="lp-mini-tools" aria-label="أدوات">
+      <a href="cv.html"><i data-ico="file-text"></i><span>اعمل سيرتك الذاتية</span></a>
+      <a href="scam.html"><i data-ico="shield-check"></i><span>افحص إعلان مشبوه</span></a>
+      <a href="employer.html"><i data-ico="megaphone"></i><span>عندك شغل؟ انشره ببلاش</span></a>
+      <a href="/app/"><i data-ico="briefcase"></i><span>التطبيق</span></a>
+    </nav>
   </main>
 
-  <!-- Landing Footer -->
   <footer class="inner lp-footer">
     <div class="footer-card">
-      <h3>عن منصة «لقيت · Laqeet»</h3>
-      <p>«لقيت» منصة مستقلة بتجمع إعلانات الشغل المفتوحة في <b>سوريا</b> و<b>تركيا</b> من مصادرها، ومنذكر المصدر ورابط الإعلان الأصلي دايماً. جميع خدمات البحث والتقديم وإنشاء السيرة الذاتية مجانية بالكامل 100%.</p>
+      <p>لقيت مجاني دايماً، ومنذكر مصدر كل إعلان. <b>ما حدا لازم يطلب منك مصاري لتقدّم على شغل</b>، وإذا صار، بلّغ عن الإعلان.</p>
       <div class="footer-links">
-        <button type="button" class="link" data-enter-country="sy">لوحة وظائف سوريا</button> ·
-        <button type="button" class="link" data-enter-country="tr">لوحة وظائف تركيا</button> ·
+        <a href="about.html">عن لقيت</a> ·
         <a href="pulse.html">نبض السوق</a> ·
-        <a href="cv.html">منشئ السيرة الذاتية</a> ·
-        <a href="scam.html">رادار النصب</a> ·
-        <a href="employer.html">انشر شاغر مجاناً</a> ·
-        <a href="sources.html">مصادرنا</a>
+        <a href="sources.html">مصادرنا</a> ·
+        <a href="privacy.html">الخصوصية</a>
       </div>
     </div>
   </footer>
@@ -491,38 +170,9 @@
           </div>
           <span class="live"><i></i><span class="updated">محدّث لحظياً</span></span>
         </div>
-        <div class="eyebrow-end">
-          <button type="button" class="link profile-btn" id="openProfileDrawer"><i data-ico="sliders" data-ico-cls="ico-sm"></i><span>تخصيص ملفي للمطابقة</span></button>
-        </div>
       </div>
 
-      <h1 id="wh" class="rise" style="--d:1">
-        <span class="brand">لقيت</span> شغل <span id="boardCountryTitle">في سوريا</span>
-        <span class="rot" id="rot">
-          <span class="on">بشهادتك</span>
-          <span>بالجامعة</span>
-          <span>بمعهد</span>
-          <span>بالبكالوريا</span>
-          <span>بالدولة</span>
-          <span>بشركة</span>
-          <span>بمنظمة</span>
-          <span>بدون شهادة</span>
-        </span>
-      </h1>
-
-      <p class="sub rise" style="--d:2" id="boardHeroSub">
-        فرص العمل في سوريا بمكان واحد. شواغر الوزارات، المنظمات الدولية والمحلية، والشركات والمصانع. فلترة حسب مؤهلك ومدينتك وطريقة التقديم، مع دمج المكرر وفلترة المشبوه.
-      </p>
-
-      <!-- Live Counters -->
-      <div class="counters rise" id="boardHeroCounters" style="--d:3">
-        <div class="counter hot"><b data-count="board_open">…</b><span id="boardOpenLabel">إعلان مفتوح حالياً</span></div>
-        <div class="counter"><b data-board-stat="today">…</b><span>جديد اليوم</span></div>
-        <div class="counter" data-counter-sector="gov"><b data-board-stat="gov_count">…</b><span>وظيفة حكومية ورسمية</span></div>
-        <div class="counter"><b data-board-stat="ngo_count">…</b><span>شواغر منظمات وهيئات</span></div>
-        <div class="counter"><b data-board-stat="private_count">…</b><span>شركات وقطاع خاص</span></div>
-        <div class="counter"><b data-board-stat="employers">…</b><span>جهة وصاحب عمل</span></div>
-      </div>
+      <h1 id="wh" class="board-title"><span class="brand">لقيت</span> شغل <span id="boardCountryTitle">في سوريا</span></h1>
     </div>
   </header>
 
@@ -567,18 +217,18 @@
       <!-- Search Bar & Main Selects -->
       <div class="row search-row">
         <div class="search-wrap">
-          <input id="q" type="search" autocomplete="off" placeholder="احكي متل ما بدك: محاسب بدمشق دوام جزئي، ممرضة بحلب، شغل من البيت..." aria-label="بحث سريع" aria-autocomplete="list" aria-controls="suggestBox">
+          <input id="q" type="search" autocomplete="off" placeholder="شو بدك؟ مثلاً: محاسب بدمشق دوام جزئي" aria-label="بحث سريع" aria-autocomplete="list" aria-controls="suggestBox">
           <button id="clearQ" class="clear-btn" aria-label="مسح البحث" hidden>×</button>
           <div id="suggestBox" class="suggest-box" role="listbox" hidden></div>
         </div>
         <select id="city" aria-label="المدينة أو المحافظة" autocomplete="off">
-          <option value="" selected>كل المدن والمحافظات السورية</option>
+          <option value="" selected>كل المدن</option>
         </select>
         <select id="eduFilter" aria-label="المؤهل العلمي والشهادة" autocomplete="off">
-          <option value="" selected>كل الشهادات والمؤهلات</option>
+          <option value="" selected>كل الشهادات</option>
         </select>
         <select id="fieldFilter" aria-label="مجال العمل" autocomplete="off">
-          <option value="" selected>كل مجالات العمل</option>
+          <option value="" selected>كل المجالات</option>
         </select>
         <button type="button" id="searchBtn" class="btn primary search-btn"><i data-ico="search" data-ico-cls="ico-sm"></i><span>بحث</span></button>
       </div>
@@ -633,17 +283,6 @@
       </div>
     </section>
 
-    <!-- Market demand bars -->
-    <section class="fields-summary" id="marketFieldsSection">
-      <div class="fields-head">
-        <h2 id="marketDemandTitle">أكثر المجالات طلباً حالياً (اضغط للفلترة السريعة):</h2>
-        <button type="button" class="link fields-toggle-btn" id="toggleMarketFields" aria-expanded="true" aria-controls="bars">
-          <i data-ico="chevron-up" data-ico-cls="ico-sm"></i><span>إخفاء</span>
-        </button>
-      </div>
-      <div class="bars" id="bars"></div>
-    </section>
-
     <!-- Results Count -->
     <div class="count-bar">
       <div class="count" id="count" aria-live="polite">جاري جلب الوظائف...</div>
@@ -663,16 +302,14 @@
     <!-- Footer -->
     <footer>
       <div class="footer-card">
-        <h3>عن منصة «لقيت»</h3>
-        <p>«لقيت» منصة إقليمية مستقلة تجمع وتوثق إعلانات التوظيف المفتوحة للعموم في سوريا وتركيا من مصادرها الرسمية والموثوقة: البوابات الحكومية، المنظمات الدولية والمحلية، وشبكات التوظيف والشركات الخاصة. التقديم يتم مباشرة لدى الجهة المعلنة عبر الروابط والأرقام الرسمية.</p>
-        <p class="scam-warn"><i data-ico="alert" data-ico-cls="ico-sm"></i> <span>تنبيه أمان: التوظيف مجاني دائماً. لا تدفع أي مبالغ مالية مقابل التقديم أو المقابلات. إذا اشتبهت بأي إعلان، استخدم زر «بلّغ» أو افحصه عبر <a href="scam.html">رادار النصب</a>.</span></p>
+        <p class="scam-warn"><i data-ico="alert" data-ico-cls="ico-sm"></i> <span>التقديم على الشغل ببلاش دايماً. إذا حدا طلب منك مصاري، لا تدفع، وبلّغ عن الإعلان.</span></p>
         <div class="footer-links">
           <button type="button" class="link" id="footerHomeLink"><i data-ico="home" data-ico-cls="ico-sm"></i><span>الواجهة الرئيسية</span></button> ·
           <a href="pulse.html">نبض السوق</a> ·
           <a href="cv.html">سيرتي الذاتية</a> ·
           <a href="scam.html">رادار النصب</a> ·
           <a href="employer.html">انشر شاغر</a> ·
-          <a href="sources.html">مصادرنا</a> ·
+          <a href="about.html">عن لقيت</a> ·
           <a href="#wh">العودة للأعلى</a>
         </div>
       </div>
@@ -735,6 +372,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=45" defer></script>
+<script src="app.js?v=46" defer></script>
 </body>
 </html>

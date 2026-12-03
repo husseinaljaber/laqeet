@@ -1143,9 +1143,8 @@
   }
 
   function cardBadges(j) {
-    const b = [
-      el('span', { class: 'b exp' }, expText(j.experience))
-    ];
+    // «الخبرة غير مشروطة» on most cards was noise: show experience only when the ad asks for some
+    const b = expBand(j.experience) === 'unk' ? [] : [el('span', { class: 'b exp' }, expText(j.experience))];
     if (j.education) {
       b.push(el('span', { class: 'b' }, ico('graduation-cap', 'ico-sm'), CARD_EDU_LABEL[j.education] || EDU_LABEL[j.education] || j.education));
     }
@@ -1251,8 +1250,7 @@
     const subMeta = el('div', { class: 'card-submeta' },
       el('span', { class: 'card-org', title: ent.name }, ico(ent.ico, 'ico-sm'), el('span', { class: 'trunc-txt' }, ...highlightNodes(subOrgLabel, state.terms))),
       el('span', { class: 'card-dot', 'aria-hidden': 'true' }, '·'),
-      el('span', { class: 'card-loc', title: cityTxt }, ico('map-pin', 'ico-sm'), el('span', { class: 'trunc-txt' }, ...highlightNodes(cityTxt, state.terms))),
-      dlDay ? el('span', { class: 'card-dl-pill', title: `آخر موعد للتقديم: ${dlDay}` }, ico('hourglass', 'ico-sm'), dlDay) : null
+      el('span', { class: 'card-loc', title: dlDay ? `${cityTxt} · آخر موعد ${dlDay}` : cityTxt }, ico('map-pin', 'ico-sm'), el('span', { class: 'trunc-txt' }, ...highlightNodes(cityTxt, state.terms)))
     );
 
     let trackerRow = null;
@@ -1362,7 +1360,7 @@
           class: 'card-det-btn',
           title: 'عرض شرح العمل والمواصفات والشروط',
           onclick: () => openDetail(j)
-        }, ico('file-text', 'ico-sm'), el('span', null, 'المواصفات'))
+        }, ico('file-text', 'ico-sm'), el('span', null, 'التفاصيل'))
       );
     } else {
       footerEl.append(
@@ -1373,7 +1371,7 @@
         }, ico('external-link', 'ico-sm'), el('span', null, 'عرض التفاصيل والتقديم'))
       );
     }
-    footerEl.append(footerAppliedBtn);
+    // «قدّمت» lives in the details sheet; the card keeps one apply button and «التفاصيل»
 
     return el('article', { class: 'card in', style },
       el('div', { class: 'top' },
@@ -2260,6 +2258,7 @@
   }
 
   function renderBars(fieldFacets) {
+    if (!$('bars')) return;  // the demand bars moved to «نبض السوق»
     const top = (fieldFacets || []).filter((f) => f.code !== 'other').slice(0, 8);
     const max = Math.max(1, ...top.map((f) => f.count));
     const selFields = splitCsv(state.field);
@@ -2692,6 +2691,8 @@
       const c = countryCode === 'tr' ? 'tr' : 'sy';
       const isTr = c === 'tr';
       window._wizCountry = c;
+      if (ob.country !== c && $('obCity')) { ob.country = c; obRenderCities(); }
+      renderLatest(c);
 
       document.querySelectorAll('[data-wiz-country]').forEach((t) => {
         const active = t.dataset.wizCountry === c;
@@ -2922,14 +2923,14 @@
     const citySel = $('city');
     if (citySel) {
       citySel.replaceChildren(
-        new Option(isTr ? 'كل الولايات والمدن التركية' : 'كل المدن والمحافظات السورية', ''),
+        new Option(isTr ? 'كل الولايات' : 'كل المدن', ''),
         ...govList.map((c) => new Option(c, c))
       );
       citySel.value = '';
     }
     createMultiSelect('city', {
       ico: 'map-pin',
-      placeholder: isTr ? 'كل الولايات والمدن التركية' : 'كل المدن والمحافظات السورية',
+      placeholder: isTr ? 'كل الولايات' : 'كل المدن',
       headerHint: isTr ? 'اختر ولاية تركية أو أكثر:' : 'اختر محافظة أو أكثر (14 محافظة):',
       twoColumns: true,
       options: govList.map((c) => [c, c]),
@@ -3157,8 +3158,36 @@
     const list = isTr ? TURKISH_PROVINCES : ((META && META.cities && META.cities.length) ? META.cities : SYRIAN_GOVERNORATES);
     $('obCity').replaceChildren(
       obChip(isTr ? 'كل الولايات' : 'كل المدن', () => obFinish(''), 'ob-all'),
-      ...list.map((c) => obChip(counts[c] ? `${c} · ${counts[c]}` : c, () => obFinish(c)))
+      ...list.filter((c) => counts[c]).sort((a, b) => counts[b] - counts[a])
+        .map((c) => obChip(`${c} · ${counts[c]}`, () => obFinish(c)))
     );
+  }
+
+  // «آخر الشغل اللي نزل» on the home page: the newest few, one tap opens the full ad.
+  let latestFor = '';
+  async function renderLatest(country) {
+    const box = $('lpLatestList');
+    if (!box || latestFor === country) return;
+    latestFor = country;
+    if ($('lpLatestAll')) $('lpLatestAll').dataset.enterCountry = country;
+    try {
+      const data = await get(`/jobs?country=${country}&sort=recent&limit=8`);
+      if (latestFor !== country) return;
+      const jobs = (data && data.jobs) || [];
+      if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات هلّق')); return; }
+      box.replaceChildren(...jobs.map((j) => {
+        const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
+        const who = cleanEmployer(j);
+        return el('li', null, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
+          el('b', null, j.title || 'إعلان شغل'),
+          el('span', null, [who, where].filter(Boolean).join(' · ')),
+          el('small', null, ago(j.posted_at))
+        ));
+      }));
+    } catch (_) {
+      latestFor = '';
+      box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما قدرنا نجيب الإعلانات هلّق، جرّب بعد شوي'));
+    }
   }
 
   function setupOnboarding() {
@@ -3250,7 +3279,8 @@
       if (STATS && STATS.updated_at) {
         const mins = (META && META.update_minutes) || 20;
         document.querySelectorAll('.updated').forEach((n) => {
-          n.textContent = `محدّث ${ago(STATS.updated_at)} · يسحب الشواغر تلقائياً كل ${mins} دقيقة`;
+          n.textContent = `محدّث ${ago(STATS.updated_at)}`;
+          n.title = `منجيب الإعلانات الجديدة كل ${mins} دقيقة`;
         });
       }
     };
@@ -3312,7 +3342,7 @@
     const eduSel = $('eduFilter');
     if (eduSel) {
       eduSel.replaceChildren(
-        new Option('كل الشهادات والمؤهلات', ''),
+        new Option('كل الشهادات', ''),
         ...LEVELS.map(([c, l]) => new Option(l, c))
       );
       eduSel.value = '';
@@ -3321,7 +3351,7 @@
     const fldSel = $('fieldFilter');
     if (fldSel) {
       fldSel.replaceChildren(
-        new Option('كل مجالات العمل', ''),
+        new Option('كل المجالات', ''),
         ...META.fields.filter((f) => f.code !== 'other').map((f) => new Option(f.label, f.code))
       );
       fldSel.value = '';
@@ -3331,7 +3361,7 @@
 
     createMultiSelect('eduFilter', {
       ico: 'graduation-cap',
-      placeholder: 'كل الشهادات والمؤهلات',
+      placeholder: 'كل الشهادات',
       headerHint: 'اختر مؤهلاً علمياً أو أكثر:',
       twoColumns: false,
       options: LEVELS.map(([c, l]) => [c, l]),
@@ -3346,7 +3376,7 @@
 
     createMultiSelect('fieldFilter', {
       ico: 'briefcase',
-      placeholder: 'كل التخصصات والمجالات',
+      placeholder: 'كل المجالات',
       headerHint: 'اختر تخصصاً أو مجال عمل أو أكثر:',
       twoColumns: false,
       options: (META.fields || []).filter((f) => f.code !== 'other').map((f) => [f.code, f.label]),

@@ -501,7 +501,7 @@
     const isTr = j.country === 'tr';
     const multiLbl = isTr ? 'عدة ولايات في تركيا' : 'عدة محافظات';
     const cs = Array.isArray(j.cities) ? [...j.cities] : [];
-    if (!cs.length) return isTr ? 'تركيا (عام)' : 'سوريا (عام)';
+    if (!cs.length) return j.remote ? 'عن بعد (أونلاين)' : (isTr ? 'تركيا (عام)' : 'سوريا (عام)');
     const selCities = splitCsv(state.city);
     if (selCities.length) {
       const matched = cs.filter((c) => selCities.includes(c));
@@ -1658,6 +1658,7 @@
         el('button', { class: 'close', 'aria-label': 'إغلاق', onclick: () => $('sheet').close() }, ico('x'))
       ),
       el('h2', { id: 'sheetTitle' }, j.title),
+      j.title_full ? el('p', { class: 'sheet-fulltitle' }, 'نص الإعلان: ', stripUnicodeJunk(j.title_full)) : null,
       trustPill(j)
     );
 

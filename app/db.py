@@ -460,6 +460,7 @@ def connect(path=None) -> sqlite3.Connection:
     _bootstrap_seed_if_empty(con, path)
     repair_education(con)
     repair_listing_deadlines(con)
+    repair_foreign_ads(con)
     return con
 
 
@@ -1189,6 +1190,33 @@ LISTING_DEADLINE_FIX = "1"
 _LISTING_END_SOURCES = {"jobinsyria": 30}  # source → the days its listings stay up (their «expiry», not a deadline)
 
 
+FOREIGN_FIX = "2"
+
+
+def repair_foreign_ads(con: sqlite3.Connection) -> int:
+    """Hide live ads that are clearly for another country (Egyptian ads with pay in «جنيه», Gulf jobs…) and slipped
+    in before the filter knew them. Runs once per filter version."""
+    from . import taxonomy as tx
+
+    done = con.execute("SELECT value FROM meta WHERE key='foreign_fix'").fetchone()
+    if done and done["value"] == FOREIGN_FIX:
+        return 0
+    changed = 0
+    for r in con.execute("SELECT id, title, cities, data FROM jobs WHERE status='live'").fetchall():
+        d = json.loads(r["data"])
+        cities = [c for c in (r["cities"] or "").split("|") if c]
+        local = bool(cities and cities not in (["عدة محافظات"], ["عدة ولايات في تركيا"]))
+        text = (d.get("raw") or "") + "\n" + (r["title"] or "")
+        if tx.is_foreign_non_target(text, has_local_city=local):  # text only: a .jo email alone is not enough here
+            con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+            changed += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('foreign_fix', ?)", (FOREIGN_FIX,))
+    con.commit()
+    if changed:
+        logging.getLogger("db").info("repair_foreign_ads: hid %d rows", changed)
+    return changed
+
+
 def repair_listing_deadlines(con: sqlite3.Connection) -> int:
     """One-off: older rows from these sources took the site's listing end (posted + 30 days) as «آخر موعد». Drop it
     and recompute how long the ad stays up. Runs once per DB."""
@@ -1738,6 +1766,9 @@ def _find_multi_item_context(raw_orig: str, title: str) -> str:
     return ""
 
 
+_REMOTE_RE = re.compile(r"عن\s*بُ?عد|أونلاين|اونلاين|أون\s*لاين|اون\s*لاين|من\s*المنزل|من\s*البيت|\bremote\b|\bonline\b", re.I)
+
+
 def _enrich_from_raw(d: dict) -> None:
     raw_orig = d.get("raw") or ""
     raw = "\n".join(_strip_ui_junk(ln) for ln in raw_orig.splitlines()).strip()
@@ -1751,6 +1782,8 @@ def _enrich_from_raw(d: dict) -> None:
         inferred_cs = tx.cities_from_text("\n".join(filter(None, (title, emp, raw))))
         if inferred_cs:
             d["cities"] = inferred_cs
+    if not d.get("cities") and _REMOTE_RE.search("\n".join(filter(None, (title, raw[:600])))):
+        d["remote"] = True  # the card says «عن بعد» instead of «سوريا (عام)»
     if d.get("shift") is None and raw:
         sh = tx.shift(raw)
         if sh:
@@ -1951,6 +1984,13 @@ def row_to_dict(con, row) -> dict:
         d["apply_url"] = None
         d["apply_types"] = tx.infer_apply_types(None, d.get("phones") or [], bool(d.get("whatsapp")), d.get("email"))
     d["id"] = row["id"]
+    from .titles import tidy_title
+    short, emp = tidy_title(d.get("title") or "", row["source"] if "source" in row.keys() else "", d.get("employer") or "")
+    if short and short != d.get("title"):
+        d["title_full"] = d.get("title")  # the full ad line stays for search, sharing and the detail sheet
+        d["title"] = short
+    if emp and not d.get("employer"):
+        d["employer"] = emp
     from .translate import title_ar
     d["title_ar"] = title_ar(d.get("title") or "")  # Arabic help for English titles (None when not understood)
     d["status"] = row["status"]

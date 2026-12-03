@@ -42,7 +42,7 @@ def test_quick_options_filter_and_count(tmp_path):
         assert c.get("/api/jobs", params={"country": "sy", "quick": "remote,bogus"}).json()["total"] == 1
         # with a search the rows are full JSON rows, not the light columns: same answers
         hit = c.get("/api/jobs", params={"country": "sy", "q": "مطلوب", "quick": "salary"}).json()
-        assert [j["title"] for j in hit["jobs"]] == ["مطلوب سائق توصيل"]
+        assert [j["title"] for j in hit["jobs"]] == ["سائق توصيل"]  # «مطلوب» is dropped from the shown title
     finally:
         api._stats_cache.clear()
         api.con = old

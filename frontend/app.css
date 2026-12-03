@@ -1496,3 +1496,6 @@ dialog::backdrop{
 .card-dates span{display:inline-flex;align-items:center;gap:5px}
 .card-dates b{color:var(--ink);font-weight:600}
 .card-dates .is-dl b{color:var(--accent)}
+
+/* The full ad line under the short title in the details */
+.sheet-fulltitle{margin:.2rem 0 .5rem;font-size:.85rem;color:var(--muted,#667);line-height:1.5}

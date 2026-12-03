@@ -1957,7 +1957,7 @@
   }
 
   function updateMoreFiltersLabel() {
-    const n = splitCsv(state.apply).length + splitCsv(state.exp).length + (state.instant ? 1 : 0) + (state.fresh ? 1 : 0) + (state.saved ? 1 : 0);
+    const n = splitCsv(state.exp).length + (state.sort && state.sort !== 'relevance' ? 1 : 0);  // only what's folded inside
     if ($('moreFiltersLabel')) $('moreFiltersLabel').textContent = n ? `فلاتر إضافية (${n})` : 'فلاتر إضافية';
   }
 

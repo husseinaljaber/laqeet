@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=46">
+<link rel="stylesheet" href="app.css?v=47">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -233,33 +233,33 @@
         <button type="button" id="searchBtn" class="btn primary search-btn"><i data-ico="search" data-ico-cls="ico-sm"></i><span>بحث</span></button>
       </div>
 
-      <!-- On phones the extra filters fold away behind one button so the jobs come first -->
-      <button type="button" class="chip more-filters-btn" id="moreFiltersBtn" aria-expanded="false" aria-controls="moreFilters">
-        <i data-ico="sliders" data-ico-cls="ico-sm"></i><span id="moreFiltersLabel">فلاتر إضافية</span>
-      </button>
-      <div class="more-filters" id="moreFilters">
-
-      <!-- Application Method Pills -->
-      <div class="row filter-row">
-        <span class="filter-label">طريقة التقديم:</span>
-        <div class="chips" id="applyRow" aria-label="طريقة التقديم">
-          <button class="chip" data-apply="" aria-pressed="true">كل طرق التقديم</button>
+      <!-- Quick options, always in view: how you want to apply, plus «new today» / «instant» / saved -->
+      <div class="quick-opts" aria-label="خيارات سريعة">
+        <div class="quick-row" id="applyRow" aria-label="قدّم عن طريق">
+          <span class="filter-label">قدّم عن طريق:</span>
+          <button class="chip" data-apply="" aria-pressed="true">الكل</button>
           <button class="chip" data-apply="whatsapp" aria-pressed="false"><i data-ico="whatsapp" data-ico-cls="ico-sm"></i><span>واتساب</span></button>
-          <button class="chip" data-apply="form" aria-pressed="false"><i data-ico="file-text" data-ico-cls="ico-sm"></i><span>فورم تقديم</span></button>
-          <button class="chip" data-apply="site" aria-pressed="false"><i data-ico="globe" data-ico-cls="ico-sm"></i><span>موقع التوظيف</span></button>
+          <button class="chip" data-apply="call" aria-pressed="false"><i data-ico="phone" data-ico-cls="ico-sm"></i><span>اتصال</span></button>
           <button class="chip" data-apply="email" aria-pressed="false"><i data-ico="mail" data-ico-cls="ico-sm"></i><span>إيميل</span></button>
-          <button class="chip" data-apply="call" aria-pressed="false"><i data-ico="phone" data-ico-cls="ico-sm"></i><span>اتصال هاتفي</span></button>
+          <button class="chip" data-apply="form" aria-pressed="false"><i data-ico="file-text" data-ico-cls="ico-sm"></i><span>فورم</span></button>
+          <button class="chip" data-apply="site" aria-pressed="false"><i data-ico="globe" data-ico-cls="ico-sm"></i><span>موقع</span></button>
+        </div>
+        <div class="quick-row">
+          <button type="button" class="chip" id="newToday" aria-pressed="false"><i data-ico="sparkles" data-ico-cls="ico-sm"></i><span>جديد اليوم</span></button>
+          <button type="button" class="chip" id="instantOnly" aria-pressed="false" title="شغل بتقدّم عليه مباشرة، بلا ما تعمل حساب على موقع تاني"><i data-ico="zap" data-ico-cls="ico-sm"></i><span>تقديم فوري بلا حساب</span></button>
+          <button type="button" class="chip" id="savedOnly" aria-pressed="false"><i data-ico="bookmark-filled" data-ico-cls="ico-sm"></i><span>المحفوظة (<span id="savedCount">0</span>)</span></button>
+          <button type="button" class="chip more-filters-btn" id="moreFiltersBtn" aria-expanded="false" aria-controls="moreFilters">
+            <i data-ico="sliders" data-ico-cls="ico-sm"></i><span id="moreFiltersLabel">فلاتر إضافية</span>
+          </button>
         </div>
       </div>
+
+      <div class="more-filters" id="moreFilters">
 
       <!-- Subfields -->
       <div class="row" id="subrow" hidden></div>
 
-      <!-- Action Toggles -->
       <div class="row options-row">
-        <button type="button" class="chip" id="instantOnly" aria-pressed="false" title="عرض الفرص التي تقبل التقديم المباشر أو الفوري بدون تسجيل حساب خارجي"><i data-ico="zap" data-ico-cls="ico-sm"></i><span>تقديم فوري بدون حساب</span></button>
-        <button class="chip" id="newToday" aria-pressed="false"><i data-ico="sparkles" data-ico-cls="ico-sm"></i><span>جديد اليوم</span></button>
-        <button class="chip" id="savedOnly" aria-pressed="false"><i data-ico="bookmark-filled" data-ico-cls="ico-sm"></i><span>المحفوظة للتقديم (<span id="savedCount">0</span>)</span></button>
         <button class="chip" id="appliedOnly" aria-pressed="false"><i data-ico="check-circle" data-ico-cls="ico-sm"></i><span>قدّمت عليها (<span id="appliedCount">0</span>)</span></button>
         <select id="sortOrder" class="sort-select" aria-label="ترتيب النتائج">
           <option value="relevance">الترتيب: الأقرب لبحثك</option>
@@ -372,6 +372,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=46" defer></script>
+<script src="app.js?v=47" defer></script>
 </body>
 </html>

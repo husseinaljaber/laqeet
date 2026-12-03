@@ -1442,3 +1442,14 @@ dialog::backdrop{
   #boardView .hero .live{display:none}
   #backToLandingBtn span{display:none}
 }
+/* quick options above the cards: apply method + new today / instant / saved, always visible */
+.quick-opts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.quick-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.quick-row .filter-label{font-size:.85rem;font-weight:700;color:var(--muted);margin-inline-end:2px}
+.quick-row .more-filters-btn{margin-top:0;margin-inline-start:auto}
+@media (max-width:720px){
+  .quick-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-inline:-2px}
+  .quick-row::-webkit-scrollbar{display:none}
+  .quick-row .chip,.quick-row .filter-label{flex:0 0 auto;white-space:nowrap}
+  .quick-row .more-filters-btn{margin-inline-start:0;order:-1}
+}

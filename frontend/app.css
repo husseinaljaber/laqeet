@@ -1453,3 +1453,41 @@ dialog::backdrop{
   .quick-row .chip,.quick-row .filter-label{flex:0 0 auto;white-space:nowrap}
   .quick-row .more-filters-btn{margin-inline-start:0;order:-1}
 }
+
+/* ---------------------------------------------------------------------
+   Visual polish (Dec 2026): one calm look across the board
+   --------------------------------------------------------------------- */
+/* chosen options use the brand green, not black */
+.chip[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 4px 12px -4px rgba(11,107,83,.45)}
+:root[data-theme="dark"] .chip[aria-pressed="true"]{color:#06140F}
+.chip{transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease),transform .15s var(--ease),box-shadow .2s var(--ease)}
+/* quick option chips carry their count in a soft bubble */
+.quick-chip .quick-n{font-size:.74rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--surface-subtle);color:var(--muted);font-variant-numeric:tabular-nums}
+.quick-chip[aria-pressed="true"] .quick-n{background:rgba(255,255,255,.22);color:inherit}
+/* cards: no thick coloured edge, softer corners, gentle lift */
+.card{border-inline-start:1px solid var(--line);border-radius:18px;padding:16px 18px 14px}
+.card:hover{transform:translateY(-2px)}
+.card .card-title{line-height:1.45}
+
+/* numbers above the jobs */
+.board-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-top:12px}
+.bstat{
+  all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;
+  padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+  transition:background .2s var(--ease),border-color .2s var(--ease),transform .15s var(--ease);
+}
+.bstat:hover,.bstat:focus-visible{background:rgba(45,184,138,.14);border-color:var(--mint);transform:translateY(-1px)}
+.bstat:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.bstat.static{cursor:default}
+.bstat.static:hover{transform:none;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
+.bstat b{font-family:var(--font-display);font-size:1.45rem;line-height:1.2;color:#fff;font-variant-numeric:tabular-nums}
+.bstat:first-child b{color:var(--mint)}
+.bstat span{font-size:.78rem;color:var(--hero-muted)}
+@media (max-width:720px){
+  #wh{display:block;font-size:1.2rem;margin:4px 0 0}
+  .board-stats{display:flex;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding-inline:4px}
+  .board-stats::-webkit-scrollbar{display:none}
+  .bstat{flex:0 0 auto;min-width:104px;padding:8px 12px}
+  .bstat b{font-size:1.2rem}
+}
+.quick-opts .quick-row > .filter-label{width:auto;flex:0 0 auto;display:inline-flex;align-items:center}

@@ -162,8 +162,56 @@ def _levels(edu: str | None, lower: bool) -> list[str] | None:
 _LIGHT_COLS = (
     "id, fp, title, source, country, sector, apply_types, education, education_from, "
     "field, subfield, kind, official, cities, experience, deadline, posted_at, expires_on, "
-    "status, reports, first_seen, updated_at"
+    "status, reports, first_seen, updated_at, "
+    "json_extract(data, '$.gender') AS j_gender, json_extract(data, '$.shift') AS j_shift, "
+    "json_extract(data, '$.tags') AS j_tags, json_extract(data, '$.salary') AS j_salary"
 )
+
+# Quick options on the board («خيارات سريعة»): each is a yes/no question about an ad, counted on the current results
+# so a chip only shows when it would find something. Codes go in ?quick=a,b (all must hold).
+QUICK_OPTIONS = (
+    ("week", "نزل هالأسبوع"),
+    ("junior", "خبرة قليلة أو بلا خبرة"),
+    ("women", "للصبايا"),
+    ("flex", "دوام جزئي أو مسائي"),
+    ("remote", "من البيت"),
+    ("salary", "الراتب مذكور"),
+    ("closing", "قرّب يسكّر"),
+)
+_QUICK_CODES = {c for c, _ in QUICK_OPTIONS}
+
+
+def _quick_fields(r, cache: dict) -> dict:
+    """gender / shift / tags / salary of a row, from the light columns or the full JSON."""
+    if "j_gender" in r.keys():
+        return {"gender": r["j_gender"], "shift": r["j_shift"], "tags": r["j_tags"], "salary": r["j_salary"]}
+    got = cache.get(r["id"])
+    if got is None:
+        d = json.loads(r["data"] or "{}")
+        got = cache[r["id"]] = {"gender": d.get("gender"), "shift": d.get("shift"), "tags": json.dumps(d.get("tags") or [], ensure_ascii=False),
+                                "salary": d.get("salary")}
+    return got
+
+
+def _quick_match(r, code: str, cache: dict, today: str, week_ago: str, soon: str) -> bool:
+    if code == "week":
+        return (r["posted_at"] or "") >= week_ago
+    if code == "nodegree":
+        return r["education"] in ("none", "basic")
+    if code == "junior":
+        return r["experience"] is not None and r["experience"] <= 2
+    if code == "closing":
+        return bool(r["deadline"]) and today <= r["deadline"] <= soon
+    f = _quick_fields(r, cache)
+    if code == "women":
+        return f["gender"] == "female"
+    if code == "flex":
+        return any(w in (f["shift"] or "") for w in ("جزئي", "مسائي", "ليلي"))
+    if code == "remote":
+        return "عن بعد" in (f["tags"] or "")
+    if code == "salary":
+        return bool(f["salary"])
+    return False
 
 
 # «دوام جزئي»، «من البيت»… from the plain-language search (app/nlsearch.py).
@@ -336,7 +384,7 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
          new: bool = False, expired: bool = False, gender: str | None = None, country: str | None = None,
          sector: str | None = None, apply: str | None = None, edu_group: str | None = None, source: str | None = None,
          exp: str | None = None, instant: bool = False, sort: str = "relevance", limit: int = Query(40, le=200), offset: int = 0,
-         smart: bool = False, shift: str | None = None):
+         smart: bool = False, shift: str | None = None, quick: str | None = None):
     """Job search. With smart=1 the query is read like speech («محاسب بدمشق دوام جزئي»): places, degree, shift,
     experience… become filters (returned as `understood` chips) and only the rest is searched as words. A query
     that finds nothing because of a typo is retried with the suggested spelling (`corrected`)."""
@@ -368,6 +416,12 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
     base = _query(edu, lower, None, None, city, kind, q_clean, official, expired, since_days=1 if new else None,
                   gender=gender, country=country, sector=None, apply=apply, edu_group=edu_group, source=source,
                   exp=exp, instant=instant, sort=sort_mode, light=(q_clean is None), shift=shift)
+    quick_sel = [c for c in (quick or "").split(",") if c in _QUICK_CODES]
+    qcache: dict = {}
+    now_dt = datetime.now(timezone.utc)
+    qargs = (_today(), (now_dt - timedelta(days=7)).isoformat(), (now_dt + timedelta(days=7)).date().isoformat())
+    if quick_sel:
+        base = [r for r in base if all(_quick_match(r, c, qcache, *qargs) for c in quick_sel)]
     hl_terms: list[str] = []
     if q_clean:
         for g in sq.expand_query_groups(q_clean):
@@ -400,7 +454,7 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
         retry = jobs(edu=edu, lower=lower, field=field, sub=sub, city=city, kind=kind, q=suggestion, official=official,
                      new=new, expired=expired, gender=gender, country=country, sector=sector, apply=apply,
                      edu_group=edu_group, source=source, exp=exp, instant=instant, sort=sort, limit=limit,
-                     offset=offset, smart=False, shift=shift)
+                     offset=offset, smart=False, shift=shift, quick=quick)
         if retry["total"]:
             retry["understood"], retry["corrected"] = understood, suggestion
             return retry
@@ -412,7 +466,9 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
                        "sub": [{"code": f, "label": CATEGORIES.get(f, f), "count": n} for f, n in subs.most_common()],
                        "sector": [{"code": s, "label": tx.SECTOR_LABEL.get(s, s), "count": sectors.get(s, 0)} for s, _ in tx.SECTORS],
                        "apply": [{"code": a, "label": tx.APPLY_LABEL.get(a, a), "count": applies.get(a, 0)} for a, _ in tx.APPLY_TYPES if applies.get(a, 0)],
-                       "sources": [{"code": s, "label": config.SOURCE_LABEL.get(s, s), "count": n} for s, n in sources_cnt.most_common()]}}
+                       "sources": [{"code": s, "label": config.SOURCE_LABEL.get(s, s), "count": n} for s, n in sources_cnt.most_common()],
+                       "quick": [{"code": c, "label": lbl, "count": sum(1 for r in rows if _quick_match(r, c, qcache, *qargs))}
+                                 for c, lbl in QUICK_OPTIONS]}}
 
 
 # Only ads that passed review (or came straight from a trusted source) are public. «review» covers both employer

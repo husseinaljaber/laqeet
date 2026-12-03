@@ -82,6 +82,7 @@
     terms: [],
     fresh: false,
     instant: false,
+    quick: '',
     saved: false,
     trackerFilter: '',
     offset: 0,
@@ -1714,6 +1715,7 @@
     if (state.sort && state.sort !== 'relevance' && state.sort !== 'fit') p.set('sort', state.sort);
     if (state.fresh) p.set('new', 'true');
     if (state.instant) p.set('instant', 'true');
+    if (state.quick) p.set('quick', state.quick);
     p.set('limit', limitOverride != null ? limitOverride : PAGE);
     p.set('offset', offsetOverride != null ? offsetOverride : state.offset);
     return p;
@@ -1723,7 +1725,7 @@
     return JSON.stringify([
       state.country, state.sector, state.edu_group, state.edu, state.lower,
       state.source, state.apply, state.exp, state.field, state.sub,
-      state.city, state.q, state.fresh, state.instant, profile.edu, profile.exp, profile.age, profile.gender
+      state.city, state.q, state.fresh, state.instant, state.quick, profile.edu, profile.exp, profile.age, profile.gender
     ]);
   }
 
@@ -2222,6 +2224,7 @@
       renderSubrow(data.facets.sub);
       updateSectorBadges(data.facets.sector);
       updateApplyBadges(data.facets.apply);
+      renderQuick(data.facets.quick);
     }
   }
 
@@ -2255,6 +2258,29 @@
         );
       }
     });
+  }
+
+  // «كمان» chips: yes/no questions about the ads (no degree, for women, evening shift, from home, salary shown…),
+  // counted on the current results by the server; a chip only shows when it would find something.
+  const QUICK_ICO = { week: 'sparkles', nodegree: 'wrench', junior: 'graduation-cap', women: 'users', flex: 'clock',
+    remote: 'home', salary: 'coins', closing: 'hourglass' };
+  function renderQuick(quickFacets) {
+    const box = $('quickRow');
+    if (!box) return;
+    const sel = splitCsv(state.quick);
+    const chips = (quickFacets || []).filter((f) => f.count > 0 || sel.includes(f.code)).map((f) => {
+      const on = sel.includes(f.code);
+      return el('button', {
+        type: 'button', class: 'chip quick-chip', 'aria-pressed': String(on),
+        onclick: () => {
+          state.quick = toggleCsvItem(state.quick, f.code);
+          state.offset = 0;
+          refresh();
+        }
+      }, ico(QUICK_ICO[f.code] || 'sparkles', 'ico-sm'), el('span', null, f.label), el('b', { class: 'quick-n' }, String(f.count)));
+    });
+    box.hidden = !chips.length;
+    box.replaceChildren(el('span', { class: 'filter-label' }, 'كمان:'), ...chips);
   }
 
   function renderBars(fieldFacets) {
@@ -2323,6 +2349,7 @@
     state.terms = [];
     state.fresh = false;
     state.instant = false;
+    state.quick = '';
     state.saved = false;
     state.trackerFilter = '';
     state.lower = false;
@@ -2993,6 +3020,22 @@
     }
     if ($('boardOpenLabel')) {
       $('boardOpenLabel').textContent = c === 'tr' ? 'فرصة مفتوحة في تركيا' : 'إعلان مفتوح في سوريا';
+    }
+    const strip = $('boardStats');
+    if (strip) {
+      const tiles = [
+        { n: cs.open, l: 'شغل مفتوح', go: () => { state.sector = ''; state.edu_group = ''; state.fresh = false; state.quick = ''; } },
+        cs.today ? { n: cs.today, l: 'نزل اليوم', go: () => { state.fresh = true; } } : null,
+        { n: cs.no_degree_count, l: 'بدون شهادة', go: () => { state.edu_group = 'nodegree'; } },
+        { n: cs.ngo_count, l: 'منظمات', go: () => { state.sector = 'ngo'; } },
+        c === 'tr' ? { n: cs.private_count, l: 'شركات', go: () => { state.sector = 'private'; } }
+          : { n: cs.gov_count, l: 'حكومي', go: () => { state.sector = 'gov'; } },
+        { n: cs.employers, l: 'جهة عم توظّف', go: null },
+      ].filter((t) => t && t.n != null);
+      strip.replaceChildren(...tiles.map((t) => el(t.go ? 'button' : 'div', {
+        type: t.go ? 'button' : undefined, class: 'bstat' + (t.go ? '' : ' static'),
+        onclick: t.go ? () => { t.go(); state.offset = 0; syncFilterUI(); refresh(); } : undefined
+      }, el('b', null, Number(t.n).toLocaleString('en')), el('span', null, t.l))));
     }
   }
 

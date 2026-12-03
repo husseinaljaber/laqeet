@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=47">
+<link rel="stylesheet" href="app.css?v=48">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -173,6 +173,7 @@
       </div>
 
       <h1 id="wh" class="board-title"><span class="brand">لقيت</span> شغل <span id="boardCountryTitle">في سوريا</span></h1>
+      <div class="board-stats" id="boardStats" aria-label="أرقام الشغل الموجود"></div>
     </div>
   </header>
 
@@ -244,6 +245,7 @@
           <button class="chip" data-apply="form" aria-pressed="false"><i data-ico="file-text" data-ico-cls="ico-sm"></i><span>فورم</span></button>
           <button class="chip" data-apply="site" aria-pressed="false"><i data-ico="globe" data-ico-cls="ico-sm"></i><span>موقع</span></button>
         </div>
+        <div class="quick-row" id="quickRow" aria-label="خيارات حسب الشغل الموجود" hidden></div>
         <div class="quick-row">
           <button type="button" class="chip" id="newToday" aria-pressed="false"><i data-ico="sparkles" data-ico-cls="ico-sm"></i><span>جديد اليوم</span></button>
           <button type="button" class="chip" id="instantOnly" aria-pressed="false" title="شغل بتقدّم عليه مباشرة، بلا ما تعمل حساب على موقع تاني"><i data-ico="zap" data-ico-cls="ico-sm"></i><span>تقديم فوري بلا حساب</span></button>
@@ -372,6 +374,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=47" defer></script>
+<script src="app.js?v=48" defer></script>
 </body>
 </html>

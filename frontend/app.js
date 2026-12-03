@@ -522,6 +522,16 @@
     return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
   }
 
+  // «3 كانون الأول» (the year only when it isn't this year), the way people say dates in Syria
+  const AR_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+  function arDay(iso, withYear) {
+    const s = formatDate(iso);
+    if (!s) return '';
+    const [y, m, d] = s.split('-').map(Number);
+    const yr = (withYear || y !== new Date().getFullYear()) ? ` ${y}` : '';
+    return `${d} ${AR_MONTHS[m - 1]}${yr}`;
+  }
+
   function entityMeta(j) {
     const sec = j.sector || (j.official ? 'gov' : 'private');
     const emp = cleanEmployer(j);
@@ -1160,6 +1170,19 @@
     return b;
   }
 
+  // «نُشر 1 كانون الأول · آخر موعد 31 كانون الأول»: when the ad came out and until when it's open
+  function cardDates(j) {
+    const pub = arDay(j.posted_at);
+    const dl = arDay(j.deadline);
+    const exp = !dl ? arDay(j.expires_on) : '';
+    if (!pub && !dl && !exp) return null;
+    return el('div', { class: 'card-dates' },
+      pub ? el('span', null, ico('calendar', 'ico-sm'), 'نُشر ', el('b', null, pub)) : null,
+      dl ? el('span', { class: 'is-dl' }, ico('hourglass', 'ico-sm'), 'آخر موعد ', el('b', null, dl))
+        : exp ? el('span', { title: 'الإعلان ما ذكر آخر موعد، فمنشيله تلقائياً بهالتاريخ' }, ico('hourglass', 'ico-sm'), 'ينتهي تقريباً ', el('b', null, exp)) : null
+    );
+  }
+
   function card(j, i) {
     const band = expBand(j.experience);
     const m = fit(j);
@@ -1388,6 +1411,7 @@
       trackSlot,
       el('h3', { class: 'card-title' }, el('button', { onclick: () => openDetail(j) }, ...highlightNodes(stripUnicodeJunk(j.title), state.terms))),
       subMeta,
+      cardDates(j),
       trackerRow,
       desc,
       m ? el('div', { class: 'fit ' + m.level }, el('i'), m.text) : null,
@@ -1617,11 +1641,11 @@
       ),
       pubDay ? el('div', { class: 'sheet-meta-card' },
         el('small', null, ico('calendar', 'ico-sm'), 'تاريخ النشر'),
-        el('b', null, pubDay)
+        el('b', null, arDay(j.posted_at, true))
       ) : null,
       (dlDay || expDay) ? el('div', { class: 'sheet-meta-card' + (dlDay ? ' is-dl' : '') },
-        el('small', null, ico('hourglass', 'ico-sm'), dlDay ? 'آخر موعد للتقديم' : 'تاريخ الانتهاء المتوقع'),
-        el('b', null, dlDay || expDay)
+        el('small', null, ico('hourglass', 'ico-sm'), dlDay ? 'آخر موعد للتقديم' : 'ينتهي تقريباً (ما ذكروا موعد)'),
+        el('b', null, arDay(j.deadline || j.expires_on, true))
       ) : null
     );
 

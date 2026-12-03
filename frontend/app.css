@@ -1491,3 +1491,8 @@ dialog::backdrop{
   .bstat b{font-size:1.2rem}
 }
 .quick-opts .quick-row > .filter-label{width:auto;flex:0 0 auto;display:inline-flex;align-items:center}
+/* when the ad came out and until when it's open */
+.card-dates{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--muted)}
+.card-dates span{display:inline-flex;align-items:center;gap:5px}
+.card-dates b{color:var(--ink);font-weight:600}
+.card-dates .is-dl b{color:var(--accent)}

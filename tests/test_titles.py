@@ -47,3 +47,15 @@ def test_repair_hides_foreign_live_ads(tmp_path, monkeypatch):
     assert db.repair_foreign_ads(con) == 1
     assert con.execute("SELECT status FROM jobs WHERE id=1").fetchone()[0] == "rejected"
     assert db.repair_foreign_ads(con) == 0  # once per version
+
+
+def test_dropped_channel_jobs_are_hidden(tmp_path, monkeypatch):
+    import json
+    from app import config, db
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.db")
+    con = db.connect(tmp_path / "t.db")
+    con.execute("INSERT INTO jobs (id, fp, title, source, country, status, cities, posted_at, expires_on, data, first_seen, "
+                "updated_at) VALUES (1,'f','خدمة عملاء','freejobs5','sy','live','','2026-12-01','2026-12-30',?,'x','x')",
+                (json.dumps({"title": "خدمة عملاء", "raw": "خدمة عملاء"}, ensure_ascii=False),))
+    con.execute("DELETE FROM meta WHERE key='foreign_fix'")
+    assert db.repair_foreign_ads(con) == 1

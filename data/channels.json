@@ -319,14 +319,6 @@
     "country": "sy",
     "sector": "private"
   },
-  "Freejobs5": {
-    "source": "freejobs5",
-    "label": "وظائف عن بعد (Remote)",
-    "kind": "formal",
-    "official": false,
-    "country": "sy",
-    "sector": "private"
-  },
   "damascus122021": {
     "source": "damascus_univ",
     "label": "جامعة دمشق",

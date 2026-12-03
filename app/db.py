@@ -1190,7 +1190,9 @@ LISTING_DEADLINE_FIX = "1"
 _LISTING_END_SOURCES = {"jobinsyria": 30}  # source → the days its listings stay up (their «expiry», not a deadline)
 
 
-FOREIGN_FIX = "2"
+FOREIGN_FIX = "3"
+# Channels we stopped reading because most of their ads are for another country
+DROPPED_SOURCES = ("freejobs5",)
 
 
 def repair_foreign_ads(con: sqlite3.Connection) -> int:
@@ -1202,7 +1204,13 @@ def repair_foreign_ads(con: sqlite3.Connection) -> int:
     if done and done["value"] == FOREIGN_FIX:
         return 0
     changed = 0
-    for r in con.execute("SELECT id, title, cities, data FROM jobs WHERE status='live'").fetchall():
+    for r in con.execute("SELECT id, title, source, cities, data FROM jobs WHERE status='live'").fetchall():
+        if r["source"] in DROPPED_SOURCES and not con.execute(
+                "SELECT 1 FROM job_sources WHERE job_id=? AND source NOT IN (%s)" % ",".join("?" * len(DROPPED_SOURCES)),
+                (r["id"], *DROPPED_SOURCES)).fetchone():
+            con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+            changed += 1
+            continue
         d = json.loads(r["data"])
         cities = [c for c in (r["cities"] or "").split("|") if c]
         local = bool(cities and cities not in (["عدة محافظات"], ["عدة ولايات في تركيا"]))

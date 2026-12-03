@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # publishes the signed APK as the «app-latest» release file (a fixed download link)
 
 jobs:
   app:
@@ -35,13 +35,33 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # The release key (repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD). With it every
+      # version is signed by the same key, so a new APK installs over the old one and keeps people's data.
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: this APK is signed with a throwaway key and can't update an installed one."
+            echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/laqeet.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/laqeet.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          # the public fingerprint: set it on the server as APP_SHA256 so shared /j/ links open the app
+          sha=$(keytool -list -v -keystore "$RUNNER_TEMP/laqeet.jks" -storepass "$KEYSTORE_PASSWORD" | grep -m1 'SHA256:' | awk '{print $2}')
+          echo "Signing key SHA-256 (APP_SHA256 on the server): \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Build APK
         env:
           APP_LINK_HOST: ${{ vars.APP_LINK_HOST || 'laqeet.onrender.com' }}  # the site's domain, so shared /j/ links open the app
         # Phone notifications: the Firebase app's public settings (Firebase console → Project settings → Your apps).
         # Leave the variables empty and the app builds without notifications (alerts still work on Telegram).
         run: >-
-          flutter build apk --release --dart-define=API_BASE=${{ vars.API_BASE || 'https://laqeet.onrender.com' }} --dart-define=APP_VERSION=1.0.0
+          flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+          --dart-define=API_BASE=${{ vars.API_BASE || 'https://laqeet.onrender.com' }} --dart-define=APP_VERSION=1.0.${{ github.run_number }}
           --dart-define=FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ vars.FIREBASE_APP_ID }}
           --dart-define=FIREBASE_SENDER_ID=${{ vars.FIREBASE_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
       - name: Build web (served by the site at /app)
@@ -51,3 +71,15 @@ jobs:
           name: laqeet-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+      # A fixed link for people to download the newest signed APK (only from main, and only when properly signed):
+      # https://github.com/<owner>/<repo>/releases/download/app-latest/laqeet.apk
+      - name: Publish the APK as the app-latest release file
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.key.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/laqeet.apk"
+          gh release view app-latest >/dev/null 2>&1 || gh release create app-latest --latest=false \
+            --title "تطبيق لقيت لأندرويد" --notes "أحدث نسخة من التطبيق. نزّل laqeet.apk وثبّته."
+          gh release upload app-latest "$RUNNER_TEMP/laqeet.apk" --clobber
+          gh release edit app-latest --notes "أحدث نسخة من التطبيق: 1.0.${{ github.run_number }}. نزّل laqeet.apk وثبّته."

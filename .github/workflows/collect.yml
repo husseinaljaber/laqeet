@@ -1,12 +1,14 @@
 name: Collect jobs
 
 # Once a day: full collect, then commit the refreshed seed snapshot (the file a fresh server boots from).
-# The live site keeps itself fresh between snapshots (AUTO_COLLECT every UPDATE_MINUTES), so an hourly commit only
-# restarted the free Render service (losing employer posts, reports and bot users) and added ~8MB to git each time.
+# Every 4 hours: a quick pass that starts from the newest snapshot and publishes it as the «seed-latest» release file
+# (not a commit: no Render redeploy, nothing added to git). A free Render server forgets its disk when it sleeps, so
+# on boot it fetches that file (config.SEED_URL) when it is newer than the one in the code.
 # Run it by hand from the Actions tab when you need a snapshot sooner.
 on:
   schedule:
     - cron: "40 2 * * *"      # once a day: full deep pass
+    - cron: "10 3-23/4 * * *" # 07:10, 11:10, 15:10, 19:10, 23:10 UTC: quick pass, published as a release file
   workflow_dispatch:
     inputs:
       full:
@@ -45,6 +47,20 @@ jobs:
           path: data/resolve_cache.json.gz
           key: resolve-${{ github.run_id }}
           restore-keys: resolve-
+
+      # Start from the newest published snapshot, so the quick passes build on each other instead of on last night's.
+      - name: Start from the newest snapshot
+        run: |
+          curl -fsSL --retry 3 -o /tmp/seed_remote.jsonl.gz \
+            "https://github.com/${{ github.repository }}/releases/download/seed-latest/seed_jobs.jsonl.gz" || exit 0
+          python - <<'PY'
+          import shutil
+          from app.seed import SEED_PATH, seed_stamp
+          remote, here = seed_stamp("/tmp/seed_remote.jsonl.gz"), seed_stamp(SEED_PATH)
+          print(f"published snapshot {remote or '-'}, committed {here or '-'}")
+          if remote and remote > here:
+              shutil.copy("/tmp/seed_remote.jsonl.gz", SEED_PATH)
+          PY
 
       - name: Snapshot state before collection
         run: |
@@ -85,6 +101,7 @@ jobs:
         id: check_seed
         env:
           FORCE_COMMIT: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '40 2 * * *' }}
+          DAILY: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '40 2 * * *' }}
         run: |
           python - <<'PY'
           import hashlib, json, os
@@ -107,11 +124,23 @@ jobs:
               out.write(f"changed={'true' if changed else 'false'}\n")
               out.write(f"live={live}\n")
               out.write(f"delta={diff_live:+d}\n")
+              out.write(f"commit={'true' if changed and os.getenv('DAILY') == 'true' else 'false'}\n")
           con.close()
           PY
 
-      - name: Rebase onto latest main, export seed, and push
+      # Every run that found something publishes the snapshot as a release file (what a waking server boots from).
+      - name: Publish the snapshot as the seed-latest release file
         if: steps.check_seed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m app.seed
+          gh release view seed-latest >/dev/null 2>&1 || gh release create seed-latest --latest=false \
+            --title "Latest jobs snapshot" --notes "Updated automatically every few hours; the site boots from it."
+          gh release upload seed-latest data/seed_jobs.jsonl.gz --clobber
+
+      - name: Rebase onto latest main, export seed, and push
+        if: steps.check_seed.outputs.commit == 'true'
         run: |
           git config user.name "laqeet-bot"
           git config user.email "laqeet-bot@users.noreply.github.com"

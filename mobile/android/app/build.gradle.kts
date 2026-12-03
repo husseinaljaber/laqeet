@@ -32,11 +32,25 @@ android {
         manifestPlaceholders["appLinkHost"] = System.getenv("APP_LINK_HOST") ?: "laqeet.invalid"
     }
 
+    // The release key: the same key must sign every version, or phones refuse to install the update over the old one.
+    // CI decodes the ANDROID_KEYSTORE_BASE64 secret to a file and passes these; without them (a local build) the
+    // debug key is used, which is fine for testing but can't update an installed release.
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "laqeet"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!keystorePath.isNullOrBlank()) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
         }
     }
 }

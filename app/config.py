@@ -127,6 +127,11 @@ HISTORY_DAYS = int(os.getenv("HISTORY_DAYS", 183))      # show the last ~6 month
 QUICK_DAYS = int(os.getenv("QUICK_DAYS", 21))           # quick jobs expire 21 days after posting
 FORMAL_DAYS = int(os.getenv("FORMAL_DAYS", 30))         # formal jobs without a deadline: 30 days
 UPDATE_MINUTES = int(os.getenv("UPDATE_MINUTES", 20))   # collector interval (every 20 minutes)
+# GitHub collects every few hours and publishes the snapshot as a release file. A free Render server loses its disk
+# when it sleeps, so on boot it fetches that file when it is newer than the one in the code. Empty turns it off;
+# on Render it is on by default.
+SEED_URL = os.getenv("SEED_URL", "https://github.com/husseinaljaber/laqeet/releases/download/seed-latest/seed_jobs.jsonl.gz"
+                     if os.getenv("RENDER") else "")
 REQUEST_GAP = float(os.getenv("REQUEST_GAP", 1.2))      # seconds between requests to one host (≥1 s, be polite)
 REPORTS_TO_HIDE = int(os.getenv("REPORTS_TO_HIDE", 3))  # «بلّغ عن إعلان»: hide after this many reports
 REVIEW_BELOW = float(os.getenv("REVIEW_BELOW", 0.5))    # confidence under this goes to the review queue

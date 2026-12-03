@@ -7,6 +7,7 @@ import logging
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from . import config
 from .arabic import soft_fold
@@ -236,6 +237,36 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.commit()
 
 
+def _newer_remote_seed(local, folder):
+    """The snapshot GitHub published (config.SEED_URL), saved next to the database, when it is newer than `local`."""
+    if not config.SEED_URL:
+        return None
+    from . import seed as _seed
+
+    log = logging.getLogger("db")
+    dest = Path(folder) / "seed_remote.jsonl.gz"
+    try:
+        import httpx
+
+        tmp = dest.with_suffix(".tmp")
+        with httpx.stream("GET", config.SEED_URL, follow_redirects=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(tmp, "wb") as out:
+                for chunk in r.iter_bytes(1 << 16):
+                    out.write(chunk)
+        remote, here = _seed.seed_stamp(tmp), (_seed.seed_stamp(local) if local.exists() else "")
+        if not remote or remote <= here:
+            tmp.unlink(missing_ok=True)
+            log.info("Remote seed not newer (%s vs %s)", remote or "-", here or "-")
+            return None
+        tmp.replace(dest)
+        log.info("Booting from the newer remote seed (%s, bundled %s)", remote, here or "-")
+        return dest
+    except Exception:
+        log.exception("Remote seed fetch failed; using the bundled one")
+        return None
+
+
 def _bootstrap_seed_if_empty(con: sqlite3.Connection, path) -> None:
     """When deployed to a cloud host (e.g. Render) with no existing DB, stream seed_jobs.jsonl.gz on first boot."""
     import gzip
@@ -249,10 +280,11 @@ def _bootstrap_seed_if_empty(con: sqlite3.Connection, path) -> None:
     jsonl_path = config.ROOT / "data" / "seed_jobs.jsonl.gz"
     json_path = config.ROOT / "data" / "seed_jobs.json.gz"
     seed_path = jsonl_path if jsonl_path.exists() else json_path
+    seed_path = _newer_remote_seed(seed_path, Path(str(path)).parent) or seed_path
     if not seed_path.exists():
         return
     try:
-        if seed_path == jsonl_path:
+        if seed_path.suffixes[-2:] == [".jsonl", ".gz"]:
             jobs_buf, fts_buf, src_buf, key_buf, meta_buf = [], [], [], [], []
             jobs_sql = ""
             has_fts = False

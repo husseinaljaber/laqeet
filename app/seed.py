@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from datetime import datetime, timezone
 
 from . import config, db
 
@@ -32,7 +33,8 @@ def export_seed(con=None, path=SEED_PATH) -> int:
         )
         tmp = path.with_suffix(".gz.tmp")
         with gzip.open(tmp, "wt", encoding="utf-8") as gz:
-            gz.write(json.dumps({"jobs_cols": cols, "fts": True}, ensure_ascii=False) + "\n")
+            stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            gz.write(json.dumps({"jobs_cols": cols, "fts": True, "generated_at": stamp}, ensure_ascii=False) + "\n")
             data_i = cols.index("data")
             for r in jobs:
                 row = list(r)
@@ -50,6 +52,16 @@ def export_seed(con=None, path=SEED_PATH) -> int:
     finally:
         if own:
             con.close()
+
+
+def seed_stamp(path) -> str:
+    """When a snapshot was made ("" for an old file without the stamp, or one that isn't a snapshot)."""
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            header = json.loads(f.readline())
+        return str(header.get("generated_at") or "") if isinstance(header, dict) and "jobs_cols" in header else ""
+    except Exception:
+        return ""
 
 
 if __name__ == "__main__":

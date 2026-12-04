@@ -1499,3 +1499,21 @@ dialog::backdrop{
 
 /* The full ad line under the short title in the details */
 .sheet-fulltitle{margin:.2rem 0 .5rem;font-size:.85rem;color:var(--muted,#667);line-height:1.5}
+
+/* «قدّم بلقيت» */
+.card-cta-main.is-laqeet{background:var(--accent);color:#fff}
+.links a.laqeet-apply{background:var(--accent);color:#fff;border-color:transparent}
+#applyDialog{border:0;border-radius:20px;padding:0;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface);color:var(--ink)}
+#applyDialog::backdrop{background:rgba(10,20,16,.55)}
+.apply-form{display:flex;flex-direction:column;gap:12px;padding:18px}
+.apply-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.apply-head h2{margin:0;font-size:1.1rem;line-height:1.5}
+.apply-lead{margin:0;color:var(--muted);font-size:.9rem;line-height:1.6}
+.apply-field{display:flex;flex-direction:column;gap:5px;font-size:.88rem;font-weight:600}
+.apply-field input,.apply-field textarea{font:inherit;font-weight:400;padding:10px 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--paper);color:inherit}
+.apply-field small{color:var(--muted);font-weight:400}
+.apply-check{display:flex;gap:8px;align-items:center;font-size:.9rem}
+.apply-msg{margin:0;color:#c0392b;min-height:1em;font-size:.9rem}
+.apply-send{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:12px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.apply-send:disabled{opacity:.6}
+.hp-field{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}

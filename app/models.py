@@ -39,6 +39,7 @@ class Job:
     country: str = "sy"              # sy | tr
     sector: str = "private"          # gov | ngo | private
     apply_types: list[str] = dc_field(default_factory=list)  # whatsapp | form | site | email | call
+    laqeet_apply: bool = False       # employer takes applications through Laqeet («قدّم بلقيت»)
     confidence: float = 1.0          # 0..1, low ones go to the review queue
     raw: str = ""
 

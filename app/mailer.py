@@ -28,12 +28,17 @@ def configured() -> bool:
     return bool(config.MAIL_FROM and (config.BREVO_API_KEY or config.SMTP_HOST))
 
 
-def _send_brevo(to: str, subject: str, text: str, html: str | None) -> bool:
+def _send_brevo(to: str, subject: str, text: str, html: str | None, attachments=None, reply_to: str | None = None) -> bool:
+    import base64
     import httpx
     body = {"sender": {"name": config.SITE_NAME, "email": config.MAIL_FROM}, "to": [{"email": to}],
             "subject": subject, "textContent": text}
     if html:
         body["htmlContent"] = html
+    if attachments:
+        body["attachment"] = [{"name": n, "content": base64.b64encode(b).decode()} for n, b, _ in attachments]
+    if reply_to:
+        body["replyTo"] = {"email": reply_to}
     try:
         r = httpx.post(BREVO_URL, json=body, timeout=15,
                        headers={"api-key": config.BREVO_API_KEY, "accept": "application/json"})
@@ -46,23 +51,30 @@ def _send_brevo(to: str, subject: str, text: str, html: str | None) -> bool:
     return True
 
 
-def send(to: str, subject: str, text: str, html: str | None = None) -> bool:
+def send(to: str, subject: str, text: str, html: str | None = None, attachments: list[tuple[str, bytes, str]] | None = None,
+         reply_to: str | None = None) -> bool:
     """Send one email. Returns False (and logs) on failure; callers never show SMTP errors to people."""
     if not configured():
-        OUTBOX.append({"to": to, "subject": subject, "text": text})
+        OUTBOX.append({"to": to, "subject": subject, "text": text, "attachments": [n for n, _, _ in attachments or []],
+                       "reply_to": reply_to})
         del OUTBOX[:-_OUTBOX_MAX]
         log.warning("DEV MAIL (SMTP not configured) to=%s subject=%s\n%s", to, subject, text)
         return True
     if config.BREVO_API_KEY:
-        return _send_brevo(to, subject, text, html)
+        return _send_brevo(to, subject, text, html, attachments, reply_to)
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = formataddr((config.SITE_NAME, config.MAIL_FROM))
     msg["To"] = to
     msg["Message-ID"] = make_msgid(domain=config.MAIL_FROM.split("@")[-1])
     msg.set_content(text)
+    if reply_to:
+        msg["Reply-To"] = reply_to
     if html:
         msg.add_alternative(html, subtype="html")
+    for name, data, mime in attachments or []:
+        main, _, sub = (mime or "application/octet-stream").partition("/")
+        msg.add_attachment(data, maintype=main, subtype=sub or "octet-stream", filename=name)
     try:
         if config.SMTP_PORT == 465:
             with smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, context=ssl.create_default_context(), timeout=15) as s:

@@ -41,6 +41,8 @@ def export_data(con) -> dict:
         "employer_jobs": employer_jobs,
         "employer_sources": _rows(con, f"SELECT * FROM job_sources WHERE job_id IN ({q})", emp_ids) if emp_ids else [],
         "employer_tokens": [dict(r, fp=fp_of.get(r["job_id"])) for r in _rows(con, "SELECT * FROM employer_tokens")],
+        "applications": [dict(r, fp=fp_of.get(r["job_id"])) for r in _rows(con, "SELECT * FROM applications")]
+        if _has_table(con, "applications") else [],
         # admin decisions and report counts on collected ads (the seed doesn't know about them)
         "moderation": _rows(con, "SELECT fp, status, reports FROM jobs WHERE source != 'employer' "
                                  "AND (status IN ('review', 'rejected') OR reports > 0)"),
@@ -95,6 +97,16 @@ def import_data(con, data: dict) -> dict:
                     "verified=excluded.verified, closed_at=excluded.closed_at",
                     (t["token"], jid, t["verified"], t["contact_note"], t["created_at"], t["closed_at"]))
         stats["tokens"] += 1
+    have_apps = {(r["job_id"], r["phone"]) for r in con.execute("SELECT job_id, phone FROM applications")}
+    for a in data.get("applications", []):
+        jid = id_by_fp.get(a.get("fp"))
+        if jid is None or (jid, a["phone"]) in have_apps:
+            continue
+        con.execute("INSERT INTO applications (job_id, name, phone, email, city, note, cv_text, cv_file, user_id, status, "
+                    "created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (jid, a["name"], a["phone"], a.get("email"), a.get("city"), a.get("note"), a.get("cv_text"),
+                     a.get("cv_file"), a.get("user_id"), a.get("status") or "new", a["created_at"]))
+        have_apps.add((jid, a["phone"]))
     for m in data.get("moderation", []):
         if m["fp"] in id_by_fp:
             con.execute("UPDATE jobs SET status=?, reports=MAX(reports, ?) WHERE fp=?", (m["status"], m["reports"], m["fp"]))

@@ -702,13 +702,14 @@ def employer_post(request: Request, body: dict = Body(...)):
     apply_url = da.strip_tracking(clip("apply_url", 300) or "") or None
     email = clip("email", 120)
     parsed_phones = tx.phones_tr(phone or "") if country == "tr" else tx.phones(phone or "")
-    if not title or not employer or not (phone or apply_url or email):
-        raise HTTPException(400, "لازم المسمى واسم الجهة وطريقة تقديم (رقم تلفون أو رابط أو إيميل)")
+    laqeet_apply = bool(body.get("laqeet_apply"))
+    if not title or not employer or not (phone or apply_url or email or laqeet_apply):
+        raise HTTPException(400, "لازم المسمى واسم الجهة وطريقة تقديم (رقم تلفون أو رابط أو إيميل أو التقديم عبر لقيت)")
     if apply_url and (da.is_disallowed_offline_url(apply_url) or da.is_strict_portal_wrapper(apply_url) or da.is_shortener(apply_url)):
         raise HTTPException(400, "رابط التقديم لازم يكون فورم أو موقع توظيف مباشر، مو صفحة تواصل اجتماعي أو منصة تجميع")
     if email and "@" not in email:
         raise HTTPException(400, "صيغة الإيميل غير صحيحة")
-    if not (parsed_phones or apply_url or email):
+    if not (parsed_phones or apply_url or email or laqeet_apply):
         msg = "رقم التلفون لازم يكون رقم تركي صحيح (يبدأ بـ 05)" if country == "tr" else "رقم التلفون لازم يكون رقم سوري صحيح (يبدأ بـ 09)"
         raise HTTPException(400, msg)
     deadline = clip("deadline", 10)
@@ -727,21 +728,23 @@ def employer_post(request: Request, body: dict = Body(...)):
     sec_hint = clip("sector", 16)
     if country == "tr" and sec_hint == "gov":
         sec_hint = "private"
-    job = Job(title=title, source="employer", post_url=config.PUBLIC_URL, posted_at=db.now(), employer=employer,
+    manage_token = secrets.token_urlsafe(18)
+    # A post_url of its own: with one shared URL every new post was taken for the employer's previous one and merged.
+    job = Job(title=title, source="employer", post_url=f"{config.PUBLIC_URL}/#post-{manage_token[:12]}", posted_at=db.now(),
+              employer=employer,
               cities=[city] if city in valid_cities else [], education=edu, education_from="stated" if edu else "unknown",
               kind="quick" if body.get("kind") == "quick" else "formal", deadline=deadline,
               salary=clip("salary", 60), shift=clip("shift", 60), apply_url=apply_url,
               phones=parsed_phones, whatsapp=bool(body.get("whatsapp")), email=email,
               experience=int(body["experience"]) if str(body.get("experience") or "").isdigit() else None,
               gender=body.get("gender") if body.get("gender") in ("male", "female") else None,
-              country=country,
+              country=country, laqeet_apply=laqeet_apply,
               tasks=[l.strip("-• ") for l in text.splitlines() if l.strip()][:8], raw=text)
     job.field = tx.field_from_text(title, text)
     job.sector = tx.infer_sector(False, job.field, job.employer, text, hint=sec_hint, country=country)
     da.resolve_job_apply(job, client=None)
     jid, _ = db.upsert(con, job, status="review")
     con.execute("UPDATE job_sources SET post_url=? WHERE job_id=? AND source='employer'", (f"{config.PUBLIC_URL}/#job-{jid}", jid))
-    manage_token = secrets.token_urlsafe(18)
     con.execute(
         "INSERT INTO employer_tokens (token, job_id, verified, contact_note, created_at) VALUES (?,?,?,?,?)",
         (manage_token, jid, 0, " | ".join(note_parts) if note_parts else None, db.now()),
@@ -778,7 +781,105 @@ def employer_manage_status(token: str):
         "verified": bool(row["verified"] or row["status"] == "live"),
         "closed_at": row["closed_at"],
         "public_url": f"/j/{row['job_id']}" if row["status"] == "live" else None,
+        "laqeet_apply": bool(d.get("laqeet_apply")),
+        "applications": [dict(a) for a in con.execute(
+            "SELECT id, name, phone, email, city, note, cv_text, cv_file, status, created_at FROM applications "
+            "WHERE job_id=? ORDER BY id DESC", (row["job_id"],))],
     }
+
+
+_APP_STATUSES = ("new", "shortlist", "rejected")
+
+
+@app.post("/api/employer/manage/{token}/applications/{app_id}")
+def employer_mark_application(token: str, app_id: int, body: dict = Body(...)):
+    """The employer marks an applicant: shortlist / rejected / new."""
+    st = str(body.get("status") or "")
+    if st not in _APP_STATUSES:
+        raise HTTPException(400, "حالة غير معروفة")
+    row = con.execute("SELECT job_id FROM employer_tokens WHERE token=?", ((token or "").strip(),)).fetchone()
+    if not row:
+        raise HTTPException(404, "رمز المتابعة غير صحيح")
+    cur = con.execute("UPDATE applications SET status=? WHERE id=? AND job_id=?", (st, app_id, row["job_id"]))
+    if not cur.rowcount:
+        raise HTTPException(404, "الطلب مو موجود")
+    con.commit()
+    return {"ok": True}
+
+
+_apply_limit = _RateLimit(20, 86400)
+_CV_MAX = 2 * 1024 * 1024
+_CV_TYPES = {"pdf": "application/pdf", "doc": "application/msword",
+             "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+
+
+@app.post("/api/jobs/{job_id}/apply")
+def apply_through_laqeet(job_id: int, request: Request, body: dict = Body(...)):
+    """«قدّم بلقيت»: the application goes to the employer who posted the job (their manage page, and email when they
+    gave one). The CV file is sent on by email and never stored."""
+    import base64
+
+    from . import mailer
+
+    if body.get("website"):  # honeypot
+        return {"ok": True}
+    row = con.execute("SELECT id, title, status, country, data FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row or row["status"] != "live":
+        raise HTTPException(404, "هالشغل مو متاح للتقديم هلأ")
+    d = json.loads(row["data"])
+    if not d.get("laqeet_apply"):
+        raise HTTPException(400, "هالشغل ما بيستقبل طلبات عبر لقيت، قدّم بالطريقة المكتوبة بالإعلان")
+    clip = lambda k, n=200: (str(body.get(k) or "").strip()[:n] or None)
+    name, phone, email = clip("name", 80), clip("phone", 24), clip("email", 120)
+    phones = tx.phones_tr(phone or "") if row["country"] == "tr" else tx.phones(phone or "")
+    if not phones and phone:
+        phones = tx.phones_tr(phone) or tx.phones(phone)  # a Syrian in Turkey (or the other way round)
+    if not name or len(name) < 3:
+        raise HTTPException(400, "اكتب اسمك الكامل")
+    if not phones:
+        raise HTTPException(400, "اكتب رقم تلفون صحيح ليتواصلوا معك")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "صيغة الإيميل غير صحيحة")
+    if con.execute("SELECT 1 FROM applications WHERE job_id=? AND phone=?", (job_id, phones[0])).fetchone():
+        return {"ok": True, "again": True}
+    if not _apply_limit.allow(_client_ip(request)):
+        raise HTTPException(429, "قدّمت على كتير شغلات اليوم، جرّب بكرا")
+    cv_bytes, cv_name = None, None
+    if body.get("cv_b64"):
+        ext = (clip("cv_name", 120) or "").rsplit(".", 1)[-1].lower()
+        if ext not in _CV_TYPES:
+            raise HTTPException(400, "السيرة لازم تكون PDF أو Word أو صورة")
+        try:
+            cv_bytes = base64.b64decode(str(body["cv_b64"]).split(",")[-1], validate=True)
+        except (ValueError, TypeError):
+            raise HTTPException(400, "ملف السيرة ما انقرى")
+        if len(cv_bytes) > _CV_MAX:
+            raise HTTPException(400, "ملف السيرة أكبر من 2 ميغا")
+        safe = re.sub(r"[^\w\u0600-\u06FF -]+", "", name)[:40].strip() or "cv"
+        cv_name = f"CV - {safe}.{ext}"
+    cv_text = clip("cv_text", 4000)
+    con.execute("INSERT INTO applications (job_id, name, phone, email, city, note, cv_text, cv_file, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (job_id, name, phones[0], email, clip("city", 40), clip("note", 600), cv_text, cv_name, db.now()))
+    con.commit()
+    if d.get("email"):
+        lines = [f"وصلك طلب جديد على «{row['title']}» عن طريق لقيت.", "",
+                 f"الاسم: {name}", f"التلفون: {phones[0]}"]
+        if email:
+            lines.append(f"الإيميل: {email}")
+        if clip("city", 40):
+            lines.append(f"المدينة: {clip('city', 40)}")
+        if clip("note", 600):
+            lines += ["", "رسالة منه:", clip("note", 600)]
+        if cv_text:
+            lines += ["", "السيرة:", cv_text]
+        lines += ["", "كل الطلبات على هالشغل بصفحة الإدارة تبعك بلقيت (برمز المتابعة اللي أخدته وقت نشرت).",
+                  "لا تطلب من المتقدم أي مبلغ: لقيت مجاني للكل."]
+        mailer.send(d["email"], f"طلب جديد: {row['title']} — {name}", "\n".join(lines),
+                    attachments=[(cv_name, cv_bytes, _CV_TYPES[cv_name.rsplit('.', 1)[-1]])] if cv_bytes else None,
+                    reply_to=email)
+    return {"ok": True}
 
 
 @app.post("/api/employer/manage/{token}/close")

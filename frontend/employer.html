@@ -61,6 +61,19 @@
   background:var(--surface-subtle);border:1px solid var(--line);border-radius:14px;
   padding:16px;display:flex;flex-direction:column;gap:10px;
 }
+.apps-box{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.apps-box h4{margin:0}
+.app-item{border:1px solid var(--line-strong,#ccc);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.app-item.is-ok{border-color:var(--accent)}
+.app-item.is-no{opacity:.55}
+.app-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.app-st{font-size:.75rem;padding:2px 8px;border-radius:99px;background:var(--accent-soft,#e3f3ed);color:var(--accent)}
+.app-top small{color:var(--muted);margin-inline-start:auto}
+.app-contact{font-size:.88rem}
+.app-note{margin:0;font-size:.9rem;line-height:1.6}
+.app-cv{white-space:pre-wrap;font:inherit;font-size:.85rem;margin:6px 0 0}
+.app-actions{display:flex;gap:8px}
+.app-actions .btn{padding:5px 12px;font-size:.8rem}
 .saved-tokens-list{display:flex;flex-direction:column;gap:8px}
 .saved-token-item{
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
@@ -156,6 +169,8 @@
         <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:8px"><input type="checkbox" name="whatsapp" checked> التواصل عبر واتساب</label>
         <label>أو رابط استمارة / موقع التقديم <input name="apply_url" type="url" placeholder="https://forms.gle/..."></label>
         <label>أو البريد الإلكتروني لاستلام الـ CV <input name="email" type="email" placeholder="hr@company.com"></label>
+        <label class="laqeet-apply-opt" style="flex-direction:row;align-items:flex-start;gap:8px;grid-column:1/-1"><input type="checkbox" name="laqeet_apply" checked>
+          <span><b>استقبل الطلبات عبر لقيت</b> — بيطلع زر «قدّم بلقيت»، والمتقدم بيبعت اسمه ورقمه وسيرته. بتشوف كل الطلبات بصفحة الإدارة، وإذا كتبت إيميل بتوصلك السيرة عليه كمان.</span></label>
       </div>
 
       <div class="verify-box">
@@ -295,6 +310,7 @@
     tokenResult.hidden = true;
     const body = Object.fromEntries(new FormData(f));
     body.whatsapp = f.whatsapp.checked;
+    body.laqeet_apply = f.laqeet_apply.checked;
     const r = await fetch('/api/employer/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     if (r.ok && d.manage_token) {
@@ -377,12 +393,20 @@
           ${d.cities && d.cities.length ? `<span>المدينة: <b>${esc(d.cities.join('، '))}</b></span>` : ''}
           ${d.verified ? `<span style="color:var(--accent);font-weight:700">✓ موثّق بشارة لقيت</span>` : ''}
         </div>
+        ${appsHtml(d)}
         <div class="row" style="margin-top:4px">
           ${d.public_url ? `<a class="btn ghost" href="${esc(d.public_url)}" target="_blank" rel="noopener">${icoHtml('external-link')}<span>عرض الإعلان المنشور</span></a>` : ''}
           ${canClose ? `<button type="button" class="btn" id="closeJobNowBtn" style="background:var(--exp-high);color:#fff;border-color:var(--exp-high)">${icoHtml('check-circle')}<span>إغلاق الشاغر فوراً (تم التوظيف)</span></button>` : ''}
         </div>
       </div>
     `;
+    manageOut.querySelectorAll('[data-app-status]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const r2 = await fetch(`/api/employer/manage/${encodeURIComponent(tok)}/applications/${b.dataset.appId}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.appStatus }) });
+        if (r2.ok) inspectToken(tok);
+      });
+    });
     const closeBtn = document.getElementById('closeJobNowBtn');
     if (closeBtn) {
       closeBtn.addEventListener('click', async () => {
@@ -391,6 +415,27 @@
         if (cr.ok) inspectToken(tok);
       });
     }
+  }
+
+  const APP_ST = { new: ['جديد', ''], shortlist: ['مرشّح', 'is-ok'], rejected: ['مرفوض', 'is-no'] };
+  function appsHtml(d) {
+    if (!d.laqeet_apply && !(d.applications || []).length) return '';
+    const apps = d.applications || [];
+    if (!apps.length) return '<div class="apps-box"><h4>الطلبات عبر لقيت</h4><p style="margin:0;color:var(--muted)">لسا ما في طلبات. بتطلع هون أول ما حدا يقدّم.</p></div>';
+    const waNum = (p) => String(p || '').replace(/\D/g, '').replace(/^0(?=9)/, '963').replace(/^0(?=5)/, '90');
+    return `<div class="apps-box"><h4>الطلبات عبر لقيت (${apps.length})</h4>${apps.map((a) => {
+      const [lbl, cls] = APP_ST[a.status] || APP_ST.new;
+      return `<div class="app-item ${cls}">
+        <div class="app-top"><b>${esc(a.name)}</b><span class="app-st">${lbl}</span><small>${esc((a.created_at || '').slice(0, 10))}</small></div>
+        <div class="app-contact"><a href="tel:${esc(a.phone)}" dir="ltr">${esc(a.phone)}</a> · <a href="https://wa.me/${waNum(a.phone)}" target="_blank" rel="noopener">واتساب</a>${a.email ? ` · <a href="mailto:${esc(a.email)}" dir="ltr">${esc(a.email)}</a>` : ''}${a.city ? ` · ${esc(a.city)}` : ''}</div>
+        ${a.note ? `<p class="app-note">${esc(a.note)}</p>` : ''}
+        ${a.cv_text ? `<details><summary>السيرة</summary><pre class="app-cv">${esc(a.cv_text)}</pre></details>` : ''}
+        ${a.cv_file ? `<small style="color:var(--muted)">📎 ملف السيرة انبعت على إيميلك</small>` : ''}
+        <div class="app-actions">
+          <button type="button" class="btn ghost" data-app-id="${a.id}" data-app-status="shortlist">مرشّح</button>
+          <button type="button" class="btn ghost" data-app-id="${a.id}" data-app-status="rejected">مرفوض</button>
+        </div></div>`;
+    }).join('')}</div>`;
   }
 
   document.getElementById('checkTokenBtn').addEventListener('click', () => inspectToken());

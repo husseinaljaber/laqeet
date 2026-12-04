@@ -86,6 +86,21 @@ CREATE TABLE IF NOT EXISTS employer_tokens (  -- self-service token so employers
     closed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS employer_tokens_job ON employer_tokens(job_id);
+CREATE TABLE IF NOT EXISTS applications (     -- «قدّم بلقيت»: only the employer who posted the job sees these
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    city TEXT,
+    note TEXT,
+    cv_text TEXT,
+    cv_file TEXT,                              -- file name only: the file itself goes by email, it is not stored
+    user_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'new',        -- new | shortlist | rejected
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS applications_job ON applications(job_id);
 CREATE TABLE IF NOT EXISTS events_daily (     -- anonymous daily counters: no cookie, no IP, no person, just totals
     day TEXT NOT NULL,
     event TEXT NOT NULL,          -- view | onboard | apply | source | apply_src | search | share

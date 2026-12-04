@@ -935,6 +935,86 @@
     a.click();
   }
 
+  // «قدّم بلقيت»: name, phone and CV go straight to the employer who posted the job.
+  function cvAsText(cv) {
+    const keys = [['role', 'المسمى'], ['about', 'نبذة'], ['education', 'الدراسة'], ['experience', 'الخبرة'],
+      ['skills', 'المهارات'], ['langs', 'اللغات'], ['courses', 'الدورات']];
+    return keys.map(([k, lbl]) => {
+      const v = cv[k];
+      const txt = Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? Object.values(x).filter(Boolean).join(' - ') : x)).join('\n')
+        : (v && typeof v === 'object' ? Object.values(v).join(' - ') : v);
+      return txt && String(txt).trim() ? `${lbl}: ${String(txt).trim()}` : '';
+    }).filter(Boolean).join('\n').slice(0, 3900);
+  }
+
+  function openApplyDialog(j) {
+    let cv = {};
+    try { cv = JSON.parse(localStorage.getItem('laqeet.cv') || '{}') || {}; } catch (_) {}
+    const cvText = cvAsText(cv);
+    let dlg = $('applyDialog');
+    if (!dlg) {
+      dlg = el('dialog', { id: 'applyDialog', 'aria-labelledby': 'applyTitle' });
+      document.body.append(dlg);
+    }
+    const field = (lbl, input, hint) => el('label', { class: 'apply-field' }, el('span', null, lbl), input, hint ? el('small', null, hint) : null);
+    const nameIn = el('input', { type: 'text', required: 'required', maxlength: '80', autocomplete: 'name', value: cv.name || '' });
+    const phoneIn = el('input', { type: 'tel', required: 'required', maxlength: '24', autocomplete: 'tel', dir: 'ltr', value: cv.phone || '',
+      placeholder: j.country === 'tr' ? '05xx xxx xx xx' : '09xx xxx xxx' });
+    const emailIn = el('input', { type: 'email', maxlength: '120', autocomplete: 'email', dir: 'ltr', value: cv.email || '' });
+    const cityIn = el('input', { type: 'text', maxlength: '40', value: cv.city || '' });
+    const noteIn = el('textarea', { rows: '3', maxlength: '600', placeholder: 'عرّف عن حالك بسطرين: خبرتك، ليش مناسب، أي وقت بتقدر تبلّش…' });
+    const fileIn = el('input', { type: 'file', accept: '.pdf,.doc,.docx,.jpg,.jpeg,.png' });
+    const useCv = el('input', { type: 'checkbox', checked: cvText ? 'checked' : null });
+    const honey = el('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', class: 'hp-field', 'aria-hidden': 'true' });
+    const msg = el('p', { class: 'apply-msg', role: 'status' });
+    const send = el('button', { type: 'submit', class: 'apply-send' }, ico('badge-check', 'ico-sm'), 'ابعت الطلب');
+    const form = el('form', { class: 'apply-form', method: 'dialog' },
+      el('div', { class: 'apply-head' },
+        el('h2', { id: 'applyTitle' }, 'قدّم على: ' + j.title),
+        el('button', { type: 'button', class: 'close', 'aria-label': 'إغلاق', onclick: () => dlg.close() }, ico('x'))),
+      el('p', { class: 'apply-lead' }, `طلبك بيوصل مباشرة لـ ${j.employer || 'صاحب الشغل'}. لقيت مجاني، ولا حدا لازم يطلب منك مصاري.`),
+      field('الاسم الكامل *', nameIn),
+      field('رقم التلفون (واتساب إذا في) *', phoneIn),
+      field('الإيميل', emailIn),
+      field('مدينتك', cityIn),
+      field('رسالة قصيرة', noteIn),
+      field('ملف السيرة (PDF أو Word أو صورة، لحد 2 ميغا)', fileIn),
+      cvText ? el('label', { class: 'apply-check' }, useCv, el('span', null, 'ضيف سيرتي اللي عملتها بلقيت')) : null,
+      honey, msg, send
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.textContent = '';
+      const body = { name: nameIn.value.trim(), phone: phoneIn.value.trim(), email: emailIn.value.trim(), city: cityIn.value.trim(),
+        note: noteIn.value.trim(), website: honey.value, cv_text: useCv.checked ? cvText : '' };
+      const f = fileIn.files && fileIn.files[0];
+      if (f) {
+        if (f.size > 2 * 1024 * 1024) { msg.textContent = 'ملف السيرة أكبر من 2 ميغا'; return; }
+        body.cv_name = f.name;
+        body.cv_b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      }
+      send.disabled = true;
+      try {
+        const r = await fetch(`/api/jobs/${j.id}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { msg.textContent = d.detail || 'ما زبط، جرّب كمان مرة'; return; }
+        try {
+          if (!cv.name || !cv.phone) localStorage.setItem('laqeet.cv', JSON.stringify({ ...cv, name: cv.name || body.name, phone: cv.phone || body.phone, email: cv.email || body.email }));
+        } catch (_) {}
+        setTrack(j, 'applied');
+        dlg.close();
+        toast(d.again ? 'طلبك واصل من قبل ✓' : 'انبعت طلبك لصاحب الشغل ✓');
+      } catch (_) {
+        msg.textContent = 'في مشكلة بالنت، جرّب كمان مرة';
+      } finally {
+        send.disabled = false;
+      }
+    });
+    dlg.replaceChildren(form);
+    dlg.showModal();
+    nameIn.value ? phoneIn.focus() : nameIn.focus();
+  }
+
   function portalRequiresAccount(j) {
     if (!j || !j.apply_url) return false;
     if (j.url_requires_account) return true;
@@ -943,6 +1023,10 @@
 
   function links(j, big) {
     const out = el('div', { class: 'links' });
+    if (j.laqeet_apply) {
+      out.append(el('a', { class: 'apply laqeet-apply', href: '#apply-' + j.id, 'data-trk': 'laqeet', 'data-src': j.source,
+        onclick: (e) => { e.preventDefault(); openApplyDialog(j); } }, ico('badge-check', 'ico-sm'), 'قدّم بلقيت (مباشرة)'));
+    }
     const wa = waLink(j);
     if (wa) {
       out.append(el('a', { class: 'wa', href: wa, target: '_blank', rel: 'noopener', 'data-trk': 'whatsapp', 'data-src': j.source }, ico('whatsapp', 'ico-sm'), 'راسل واتساب'));
@@ -1300,6 +1384,13 @@
 
     // Build clean single-row footer actions
     const applyActions = [];
+    if (j.laqeet_apply) {
+      applyActions.push({
+        cls: 'is-laqeet', icon: 'badge-check', label: 'قدّم بلقيت',
+        title: 'قدّم مباشرة: اسمك ورقمك وسيرتك بيوصلوا لصاحب الشغل', href: '#apply-' + j.id, trk: 'laqeet',
+        external: false, onclick: (e) => { e.preventDefault(); openApplyDialog(j); }
+      });
+    }
     const hasDirectLink = Boolean(j.apply_url && !/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(j.apply_url) && !(j.deadline && daysLeft(j.deadline) < 0));
     const wa = waLink(j);
     const phone = (j.phones || [])[0];
@@ -1362,6 +1453,7 @@
           title: primary.title,
           'data-trk': primary.trk,
           'data-src': j.source,
+          ...(primary.onclick ? { onclick: primary.onclick } : {}),
           ...(primary.external ? { target: '_blank', rel: 'noopener' } : {})
         }, ico(primary.icon, 'ico-sm'), el('span', null, primary.label))
       );
@@ -1374,6 +1466,7 @@
             'data-trk': secAct.trk,
             'data-src': j.source,
             'aria-label': secAct.title,
+            ...(secAct.onclick ? { onclick: secAct.onclick } : {}),
             ...(secAct.external ? { target: '_blank', rel: 'noopener' } : {})
           }, ico(secAct.icon, 'ico-sm'))
         );

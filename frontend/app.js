@@ -276,10 +276,12 @@
   function readBoot() {
     try {
       const b = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null');
-      return b && b.meta && b.stats ? b : null;
+      // A copy saved while the server was still loading its jobs says «0»: don't show that again.
+      return b && b.meta && b.stats && (b.stats.open_sy || b.stats.open) ? b : null;
     } catch (_) { return null; }
   }
   function saveBoot(meta, stats) {
+    if (!stats || !(stats.open_sy || stats.open)) return;
     try { localStorage.setItem(BOOT_KEY, JSON.stringify({ meta, stats, at: Date.now() })); } catch (_) {}
   }
 
@@ -3453,8 +3455,9 @@
       board_open: state.country === 'tr' ? (STATS.open_tr || 0) : (STATS.open_sy || STATS.open || 0)
     });
 
+    const hasJobs = (st) => Boolean(st && (st.open_sy || st.open));
     const applyFreshStats = (freshStats) => {
-      if (freshStats && freshStats.updated_at && freshStats.updated_at !== (STATS && STATS.updated_at)) {
+      if (hasJobs(freshStats) && (freshStats.updated_at !== (STATS && STATS.updated_at) || !hasJobs(STATS))) {
         STATS = freshStats;
         saveBoot(META, STATS);
         updateLiveLabel();
@@ -3481,8 +3484,16 @@
     const statCounts = getStatCounts();
     document.querySelectorAll('[data-count]').forEach((node) => {
       const k = node.dataset.count;
-      countUp(node, statCounts[k] != null ? statCounts[k] : 0);
+      if (statCounts[k]) countUp(node, statCounts[k]);
+      else node.textContent = '…';  // never «0» while the numbers are still on their way
     });
+    if (!hasJobs(STATS)) {
+      // The server just woke up and is still loading its jobs: ask again a few times.
+      [8000, 20000, 45000, 90000].forEach((ms) => setTimeout(async () => {
+        if (hasJobs(STATS)) return;
+        try { applyFreshStats(await get('/stats')); } catch (_) {}
+      }, ms));
+    }
     const syncTrustMetrics = (animate) => {
       const tr = (STATS && STATS.trust) || null;
       if (!tr) return;

@@ -47,3 +47,16 @@ def test_quick_options_filter_and_count(tmp_path):
         api._stats_cache.clear()
         api.con = old
         con.close()
+
+
+def test_popular_roles_facet_and_filter():
+    from app import api
+
+    rows = [{"title": t} for t in ["محاسب", "محاسبة مالية", "Accountant", "موظف مبيعات", "مندوب مبيعات", "بائعة",
+                                   "معلم مشاوي", "عاملة جلي", "مجلد كتب"]]
+    pop = {p["label"]: p["count"] for p in api._popular_roles(rows)}
+    assert pop["محاسب"] == 3 and pop["مبيعات"] == 3
+    assert "تدريس" not in pop  # «معلم مشاوي» is a craftsman, not a teacher
+    rx = dict((lbl, rx) for lbl, _, rx in api._POPULAR_RX)
+    from app.arabic import fold
+    assert rx["مطاعم وكافيهات"].search(fold("عاملة جلي")) and not rx["مطاعم وكافيهات"].search(fold("مجلد كتب"))

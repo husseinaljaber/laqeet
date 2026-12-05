@@ -1517,3 +1517,12 @@ dialog::backdrop{
 .apply-send{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:12px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .apply-send:disabled{opacity:.6}
 .hp-field{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+
+/* «الأكثر طلباً» under the home search box */
+.lp-popular{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:.85rem;color:var(--hero-muted)}
+.lp-pop-chip{display:inline-flex;gap:6px;align-items:center;padding:7px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);color:var(--hero-ink);font:inherit;font-weight:600;cursor:pointer}
+.lp-pop-chip b{font-size:.75rem;color:var(--mint);font-weight:700}
+.lp-pop-chip:hover{background:rgba(255,255,255,.12)}
+@media (max-width:640px){.lp-popular{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
+  .lp-pop-chip{flex:none}.lp-popular>span{flex:none}}

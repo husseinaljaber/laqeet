@@ -83,6 +83,7 @@
     fresh: false,
     instant: false,
     quick: '',
+    role: '',
     saved: false,
     trackerFilter: '',
     offset: 0,
@@ -1836,6 +1837,7 @@
     if (state.fresh) p.set('new', 'true');
     if (state.instant) p.set('instant', 'true');
     if (state.quick) p.set('quick', state.quick);
+    if (state.role) p.set('role', state.role);
     p.set('limit', limitOverride != null ? limitOverride : PAGE);
     p.set('offset', offsetOverride != null ? offsetOverride : state.offset);
     return p;
@@ -1845,7 +1847,7 @@
     return JSON.stringify([
       state.country, state.sector, state.edu_group, state.edu, state.lower,
       state.source, state.apply, state.exp, state.field, state.sub,
-      state.city, state.q, state.fresh, state.instant, state.quick, profile.edu, profile.exp, profile.age, profile.gender
+      state.city, state.q, state.fresh, state.instant, state.quick, state.role, profile.edu, profile.exp, profile.age, profile.gender
     ]);
   }
 
@@ -2095,6 +2097,7 @@
       ));
     };
     if (state.q) addPill('search', `بحث: «${state.q}»`, () => { state.q = ''; syncFilterUI(); refresh(); });
+    if (state.role) addPill('briefcase', state.role, () => { state.role = ''; syncFilterUI(); refresh(); });
     if (state.sector && SECTOR_UI[state.sector]) addPill(SECTOR_UI[state.sector].ico, SECTOR_UI[state.sector].label, () => { state.sector = ''; syncFilterUI(); refresh(); });
     for (const c of splitCsv(state.city)) {
       addPill('map-pin', c, () => { state.city = removeCsvItem(state.city, c); syncFilterUI(); refresh(); });
@@ -2345,6 +2348,7 @@
       updateSectorBadges(data.facets.sector);
       updateApplyBadges(data.facets.apply);
       renderQuick(data.facets.quick);
+      renderPopular(data.facets.popular);
     }
   }
 
@@ -2369,6 +2373,12 @@
 
   function updateApplyBadges(applyFacets) {
     const counts = Object.fromEntries((applyFacets || []).map((a) => [a.code, a.count]));
+    const row = $('applyRow');
+    if (row) {  // most used way first; «الكل» stays first
+      [...row.querySelectorAll('.chip[data-apply]:not([data-apply=""])')]
+        .sort((a, b) => (counts[b.dataset.apply] || 0) - (counts[a.dataset.apply] || 0))
+        .forEach((c) => row.append(c));
+    }
     document.querySelectorAll('#applyRow .chip').forEach((btn) => {
       const a = btn.dataset.apply;
       if (a && APPLY_UI[a]) {
@@ -2388,7 +2398,7 @@
     const box = $('quickRow');
     if (!box) return;
     const sel = splitCsv(state.quick);
-    const chips = (quickFacets || []).filter((f) => f.count > 0 || sel.includes(f.code)).map((f) => {
+    const chips = (quickFacets || []).filter((f) => f.count >= 5 || sel.includes(f.code)).map((f) => {
       const on = sel.includes(f.code);
       return el('button', {
         type: 'button', class: 'chip quick-chip', 'aria-pressed': String(on),
@@ -2401,6 +2411,25 @@
     });
     box.hidden = !chips.length;
     box.replaceChildren(el('span', { class: 'filter-label' }, 'كمان:'), ...chips);
+  }
+
+  // «الأكثر طلباً»: the jobs with the most open ads right now, biggest first (counted by the server).
+  function renderPopular(pop) {
+    const box = $('popularRow');
+    if (!box) return;
+    const items = (pop || []).slice(0, 10);
+    if (state.role && !items.some((x) => x.label === state.role)) items.unshift({ label: state.role, count: 0 });
+    box.hidden = !items.length;
+    box.replaceChildren(el('span', { class: 'filter-label' }, 'الأكثر طلباً:'), ...items.map((x) => el('button', {
+      type: 'button', class: 'chip quick-chip', 'aria-pressed': String(state.role === x.label),
+      onclick: () => {
+        state.role = state.role === x.label ? '' : x.label;
+        state.offset = 0;
+        track('role', x.label);
+        syncFilterUI();
+        refresh();
+      }
+    }, el('span', null, x.label), x.count ? el('b', { class: 'quick-n' }, String(x.count)) : null)));
   }
 
   function renderBars(fieldFacets) {
@@ -2470,6 +2499,7 @@
     state.fresh = false;
     state.instant = false;
     state.quick = '';
+    state.role = '';
     state.saved = false;
     state.trackerFilter = '';
     state.lower = false;
@@ -3001,7 +3031,8 @@
           edu: sp.get('edu') || '',
           edu_group: sp.get('edu_group') || '',
           field: sp.get('field') || '',
-          q: sp.get('q') || ''
+          q: sp.get('q') || '',
+          role: sp.get('role') || ''
         }, false);
       } else {
         showLanding(false);
@@ -3237,6 +3268,7 @@
     state.city = opts.city || '';
     state.source = '';
     state.q = opts.q || '';
+    state.role = opts.role || '';
     state.sort = 'relevance';
     state.terms = [];
     state.fresh = false;
@@ -3265,6 +3297,7 @@
       if (state.instant) sp.set('instant', 'true');
       if (state.sort && state.sort !== 'relevance') sp.set('sort', state.sort);
       if (state.q) sp.set('q', state.q);
+      if (state.role) sp.set('role', state.role);
       try { history.pushState({ view: 'jobs', country: state.country }, '', `${location.pathname}?${sp.toString()}`); } catch (e) {}
     }
 
@@ -3336,6 +3369,15 @@
     try {
       const data = await get(`/jobs?country=${country}&sort=recent&limit=8`);
       if (latestFor !== country) return;
+      const popBox = $('lpPopular');
+      const pop = ((data && data.facets && data.facets.popular) || []).slice(0, 8);
+      if (popBox) {
+        popBox.hidden = !pop.length;
+        popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), ...pop.map((x) => el('button', {
+          type: 'button', class: 'lp-pop-chip',
+          onclick: () => { track('role', x.label); enterBoard({ country, role: x.label }); }
+        }, x.label, el('b', null, String(x.count)))));
+      }
       const jobs = (data && data.jobs) || [];
       if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات هلّق')); return; }
       box.replaceChildren(...jobs.map((j) => {
@@ -3575,7 +3617,8 @@
         exp: sp.get('exp') || '',
         instant: sp.get('instant') === 'true',
         sort: sp.get('sort') || 'relevance',
-        q: sp.get('q') || ''
+        q: sp.get('q') || '',
+        role: sp.get('role') || ''
       }, false);
       if (hashMatch) {
         get('/jobs/' + hashMatch[1]).then(openDetail).catch(() => {});

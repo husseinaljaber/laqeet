@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=52">
+<link rel="stylesheet" href="app.css?v=53">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -84,6 +84,7 @@
                    placeholder="شو الشغل اللي بدك ياه؟ مثلاً: محاسب بحلب" aria-label="شو الشغل اللي بدك ياه؟">
             <button type="button" class="btn primary" id="lpWizSubmit"><i data-ico="search" data-ico-cls="ico-sm"></i><span>دوّر</span></button>
           </div>
+          <div class="lp-popular" id="lpPopular" aria-label="الشغل الأكثر طلباً" hidden></div>
         </div>
 
           <!-- First visit: three quick questions, then straight to the jobs that fit -->
@@ -236,6 +237,7 @@
 
       <!-- Quick options, always in view: how you want to apply, plus «new today» / «instant» / saved -->
       <div class="quick-opts" aria-label="خيارات سريعة">
+        <div class="quick-row" id="popularRow" aria-label="الشغل الأكثر طلباً" hidden></div>
         <div class="quick-row" id="applyRow" aria-label="قدّم عن طريق">
           <span class="filter-label">قدّم عن طريق:</span>
           <button class="chip" data-apply="" aria-pressed="true">الكل</button>
@@ -374,6 +376,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=52" defer></script>
+<script src="app.js?v=53" defer></script>
 </body>
 </html>

@@ -180,6 +180,53 @@ QUICK_OPTIONS = (
 )
 _QUICK_CODES = {c for c, _ in QUICK_OPTIONS}
 
+# «الأكثر طلباً»: the jobs people look for most. (chip label, what the search box gets, title patterns). Counted on
+# the current results, so the board only shows the ones that exist right now, biggest first.
+POPULAR_ROLES = (
+    ("محاسب", "محاسب", r"محاسب|accountant|accounting"),
+    ("مبيعات", "مبيعات", r"مبيعات|بائع|sales|مندوب"),
+    ("خدمة عملاء", "خدمة عملاء", r"خدمه العملاء|خدمه عملاء|خدمه الزبائن|خدمه زبائن|كول سنتر|call center|customer"),
+    ("مهندس", "مهندس", r"مهندس|engineer"),
+    ("تدريس", "مدرس", r"مدرس|مدرسة|معلمة|معلم صف|معلم مادة|معلمو|استاذ|teacher|مربية|تدريس"),
+    ("سائق", "سائق", r"سائق|سايق|driver"),
+    ("سكرتيرة وإداري", "سكرتيرة", r"سكرتيرة|سكرتير|استقبال|receptionist|secretary"),
+    ("طب وتمريض", "ممرض", r"ممرض|طبيب|صيدلان|nurse|doctor|pharmac"),
+    ("تصميم", "مصمم", r"مصمم|مصممة|تصميم|designer"),
+    ("برمجة وتقنية", "مبرمج", r"مبرمج|مطور برمجيات|مطور ويب|developer|برمجة|شبكات|software|help desk"),
+    ("مطاعم وكافيهات", "مطعم", r"شيف|طباخ|كومي|باريستا|نادل|جلي|مطعم|مطبخ|chef|barista"),
+    ("عمال إنتاج", "عمال إنتاج", r"انتاج|تعبئه|تغليف|امبلاج|خياط"),
+    ("تسويق وسوشال", "تسويق", r"تسويق|سوشال|marketing|social media"),
+    ("مدخل بيانات", "مدخل بيانات", r"مدخل بيانات|ادخال بيانات|data entry"),
+    ("ترجمة", "مترجم", r"مترجم|ترجمه|translator"),
+    ("مستودعات", "أمين مستودع", r"مستودع|warehouse|store ?keeper"),
+)
+def _fold_alts(rx: str) -> str:
+    from .arabic import fold
+    out = []
+    for a in rx.split("|"):
+        if re.search(r"[ء-ي]", a):
+            f = fold(a)
+            # whole words only (with «ال/و/لل» in front): «جلي» must not match inside «تجليد»
+            end = r"(?:ه|ين|ون|ات)?(?![ء-ي])" if len(f) <= 4 else ""  # «بائع/بائعة/بائعين»
+            out.append(r"(?<![ء-ي])(?:ال|و|لل|ب)?" + f + end)
+        else:
+            out.append(r"\b" + a + r"\b")
+    return "|".join(out)
+
+
+_POPULAR_RX = [(lbl, q, re.compile(_fold_alts(rx), re.I)) for lbl, q, rx in POPULAR_ROLES]
+
+
+def _popular_roles(rows, limit: int = 10) -> list[dict]:
+    from .arabic import fold
+    titles = [fold(r["title"] or "") for r in rows]
+    out = []
+    for lbl, q, rx in _POPULAR_RX:
+        n = sum(1 for t in titles if rx.search(t))
+        if n >= 3:
+            out.append({"label": lbl, "q": q, "count": n})
+    return sorted(out, key=lambda x: -x["count"])[:limit]
+
 
 def _quick_fields(r, cache: dict) -> dict:
     """gender / shift / tags / salary of a row, from the light columns or the full JSON."""
@@ -384,7 +431,7 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
          new: bool = False, expired: bool = False, gender: str | None = None, country: str | None = None,
          sector: str | None = None, apply: str | None = None, edu_group: str | None = None, source: str | None = None,
          exp: str | None = None, instant: bool = False, sort: str = "relevance", limit: int = Query(40, le=200), offset: int = 0,
-         smart: bool = False, shift: str | None = None, quick: str | None = None):
+         smart: bool = False, shift: str | None = None, quick: str | None = None, role: str | None = None):
     """Job search. With smart=1 the query is read like speech («محاسب بدمشق دوام جزئي»): places, degree, shift,
     experience… become filters (returned as `understood` chips) and only the rest is searched as words. A query
     that finds nothing because of a typo is retried with the suggested spelling (`corrected`)."""
@@ -434,6 +481,11 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
     sectors = Counter(r["sector"] for r in field_matched)
     sectored = [r for r in base if not sector or r["sector"] == sector]
     rows = [r for r in sectored if (not fields_sel or r["field"] in fields_sel) and (not subs_sel or r["subfield"] in subs_sel)]
+    popular = _popular_roles(rows)  # before the role filter, so the other roles keep their numbers
+    role_rx = next((rx for lbl, _, rx in _POPULAR_RX if lbl == (role or "").strip()), None)
+    if role_rx:
+        from .arabic import fold
+        rows = [r for r in rows if role_rx.search(fold(r["title"] or ""))]
     suggestion = sq.fuzzy_suggestion(con, q_clean) if (q_clean and not rows) else None
     fields = Counter(r["field"] for r in sectored)
     subs = Counter(r["subfield"] for r in sectored if r["field"] == "computer" and r["subfield"])
@@ -454,7 +506,7 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
         retry = jobs(edu=edu, lower=lower, field=field, sub=sub, city=city, kind=kind, q=suggestion, official=official,
                      new=new, expired=expired, gender=gender, country=country, sector=sector, apply=apply,
                      edu_group=edu_group, source=source, exp=exp, instant=instant, sort=sort, limit=limit,
-                     offset=offset, smart=False, shift=shift, quick=quick)
+                     offset=offset, smart=False, shift=shift, quick=quick, role=role)
         if retry["total"]:
             retry["understood"], retry["corrected"] = understood, suggestion
             return retry
@@ -465,10 +517,12 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
             "facets": {"field": [{"code": f, "label": tx.FIELD_LABEL.get(f, f), "count": n} for f, n in fields.most_common()],
                        "sub": [{"code": f, "label": CATEGORIES.get(f, f), "count": n} for f, n in subs.most_common()],
                        "sector": [{"code": s, "label": tx.SECTOR_LABEL.get(s, s), "count": sectors.get(s, 0)} for s, _ in tx.SECTORS],
-                       "apply": [{"code": a, "label": tx.APPLY_LABEL.get(a, a), "count": applies.get(a, 0)} for a, _ in tx.APPLY_TYPES if applies.get(a, 0)],
+                       "apply": sorted(({"code": a, "label": tx.APPLY_LABEL.get(a, a), "count": applies.get(a, 0)}
+                                        for a, _ in tx.APPLY_TYPES if applies.get(a, 0)), key=lambda x: -x["count"]),
+                       "popular": popular,
                        "sources": [{"code": s, "label": config.SOURCE_LABEL.get(s, s), "count": n} for s, n in sources_cnt.most_common()],
-                       "quick": [{"code": c, "label": lbl, "count": sum(1 for r in rows if _quick_match(r, c, qcache, *qargs))}
-                                 for c, lbl in QUICK_OPTIONS]}}
+                       "quick": sorted(({"code": c, "label": lbl, "count": sum(1 for r in rows if _quick_match(r, c, qcache, *qargs))}
+                                        for c, lbl in QUICK_OPTIONS), key=lambda x: -x["count"])}}
 
 
 # Only ads that passed review (or came straight from a trusted source) are public. «review» covers both employer

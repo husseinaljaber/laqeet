@@ -377,7 +377,7 @@ def scrape_jobsintr_web(client: httpx.Client, max_pages: int = 5, extra_limit: i
         def _worker(u: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -496,6 +496,11 @@ def scrape_adwhit_web(client: httpx.Client, max_pages: int = 8) -> list[Job]:
             if not _is_recent_iso(posted_at, max_days=config.FORMAL_DAYS):
                 continue
 
+            if it.get("active") is False or str(it.get("active")) == "0":
+                continue
+            # Unfunded adwhit ads show «انتهت صلاحية فرصة العمل» and no contact to the public within a day: skip them
+            if it.get("isPaid") is False:
+                continue
             preview_text = f"{it.get('title') or ''} {it.get('summary') or ''}"
             if spam.is_spam(preview_text) or spam.is_tr_citizenship_only(preview_text):
                 continue
@@ -545,6 +550,8 @@ def scrape_adwhit_web(client: httpx.Client, max_pages: int = 8) -> list[Job]:
             raw_cu = da.strip_tracking(str(jdata.get("contactUrl") or "").strip())
             if raw_cu and not da.is_disallowed_offline_url(raw_cu) and da.is_direct_form_or_ats(raw_cu):
                 ext_apply = raw_cu
+            # Most adwhit ads hide the contact: people apply on the job page with a free adwhit account
+            ext_apply = ext_apply or detail_url
 
             job = _build_tr_job(
                 title=jdata.get("title") or it.get("title") or "",
@@ -575,7 +582,7 @@ def scrape_adwhit_web(client: httpx.Client, max_pages: int = 8) -> list[Job]:
         def _worker(entry: tuple[dict, str, str]) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -773,7 +780,7 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
         def _worker(u: str) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = polite.Client(headers=_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_HEADERS, timeout=18, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)
@@ -1144,7 +1151,7 @@ def scrape_abilan_tr(client: httpx.Client, max_items: int = 140) -> list[Job]:
         def _worker(entry: tuple[dict, str, str, str, str]) -> Job | None:
             c = getattr(tl, "client", None)
             if c is None:
-                c = polite.Client(headers=_ABILAN_HEADERS, timeout=18, verify=False, follow_redirects=True)
+                c = polite.Client(headers=_ABILAN_HEADERS, timeout=18, follow_redirects=True)
                 tl.client = c
                 with lock:
                     pool_clients.append(c)

@@ -73,6 +73,7 @@ _DIRECT_FORM_OR_ATS_RE = re.compile(
     r"zfrmz\.com|script\.google\.com/macros/|form\.goldyol\.com|"
     r"jobs-in-istanbul\.com/(?:ar|en|tr)/jobs/[^/?#]+|"  # its own quick-apply form, no account needed
     r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|"  # apply with a board account
+    r"adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#]|$)|"
 
     r"apply\.hiring\.moad\.gov\.sy|moad\.gov\.sy/recruitment/(?:jobs|main)|"
     r"cloud\.[a-z0-9-]+\.gov\.sy/(?:index\.php/)?apps/forms|forms\.[a-z0-9-]+\.gov\.sy|"
@@ -118,6 +119,7 @@ ACCOUNT_PORTAL_HOST_SUBSTRS = (
     "moad.gov.sy",
     "forsa-sy.com",
     "mahereen.com",
+    "adwhit.com",
     "ssf.gov.sy",
     "powerholding-intl.com",
     "myworkdayjobs.com",
@@ -352,6 +354,7 @@ def is_file_folder_or_viewer(url: str) -> bool:
 # Aggregators whose single-job pages carry the employer's own apply link («قدّم عبر موقع الجهة»): those pages are
 # opened and unwrapped like any wrapper; their listing and company pages are still never used.
 _ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free account on the board (user's choice)
+    r"https?://(?:www\.)?adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-[^/?#]+/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$"
 )
@@ -370,7 +373,12 @@ def is_shortener(url: str) -> bool:
     return _matches_domain_set(_host(url), _SHORTENER_HOSTS)
 
 
+_ACCOUNT_BOARD_JOB_PAGE_RE = re.compile(_ACCOUNT_BOARD_JOB_RE, re.I)
+
+
 def is_strict_portal_wrapper(url: str) -> bool:
+    if _ACCOUNT_BOARD_JOB_PAGE_RE.match(url or ""):  # e.g. an adwhit job page: people apply there with an account
+        return False
     return _matches_domain_set(_host(url), _STRICT_PORTAL_HOSTS)
 
 
@@ -478,6 +486,14 @@ def _score_candidate_link(href: str, text: str, page_url: str) -> int:
     return 0
 
 
+_SCRIPT_BLOCK_RE = re.compile(r"<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>", re.S | re.I)
+
+
+def _visible_text(node) -> str:
+    return " ".join(t.strip() for t in node.find_all(string=True)
+                    if t.parent is not None and t.parent.name not in ("script", "style", "noscript", "template") and t.strip())
+
+
 def extract_apply_from_html(html_text: str, page_url: str, country: str = "sy") -> dict:
     """Pull direct form/ATS URLs, career emails, phones, and internal form signal from HTML."""
     soup = BeautifulSoup(html_text, "html.parser")
@@ -496,7 +512,8 @@ def extract_apply_from_html(html_text: str, page_url: str, country: str = "sy") 
     main_node = soup.find("article") or soup.find("main") or soup.select_one(".entry-content,.post-content,.job-description,.ck-content,.content-single") or soup
     main_text = main_node.get_text(" ", strip=True)
     # Check closed/expired banners across de-noised body & title (covers top alert banners outside <main>/<article>).
-    closed_haystack = " ".join(x for x in (page_title, main_text, soup.get_text(" ", strip=True)) if x)
+    # Only visible text: app pages (Next.js etc.) ship every UI string, «انتهت صلاحية…» included, inside <script> JSON.
+    closed_haystack = " ".join(x for x in (page_title, _visible_text(main_node), _visible_text(soup)) if x)
     closed = bool(_CLOSED_PAGE_RE.search(closed_haystack))
     phone_fn = tx.phones_tr if country == "tr" else tx.phones
 
@@ -665,7 +682,7 @@ def _resolve_url_live(url: str, client: httpx.Client, cache: dict, depth: int = 
         if is_direct_form_or_ats(final):
             if is_html or (r.status_code in (401, 403) and "html" in ct):
                 page_html = r.content.decode("utf-8", "replace") if (r.encoding or "").lower() in ("", "iso-8859-1", "latin-1") else r.text
-                if _CLOSED_PAGE_RE.search(page_html):
+                if _CLOSED_PAGE_RE.search(_SCRIPT_BLOCK_RE.sub(" ", page_html)):
                     res["closed"] = True
                     cache[cache_key] = res
                     return res

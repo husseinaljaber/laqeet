@@ -807,6 +807,13 @@ def employer_post(request: Request, body: dict = Body(...)):
     return {"ok": True, "id": jid, "manage_token": manage_token, "status": "review"}
 
 
+@app.get("/api/employer/telegram")
+def employer_telegram():
+    """Link to post a job by sending its text to our Telegram bot (none when the bot isn't set up)."""
+    ok = config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_BOT_USERNAME
+    return {"url": f"https://t.me/{config.TELEGRAM_BOT_USERNAME}?start=post" if ok else None}
+
+
 @app.get("/api/employer/manage/{token}")
 def employer_manage_status(token: str):
     """Self-service status check for an employer's submitted job using their private management code."""

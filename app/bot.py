@@ -76,8 +76,18 @@ def handle(con, tg: Telegram, update: dict) -> None:
                 if name is not None else "هالرابط انتهى. افتح التطبيق ← حسابي ← التنبيهات واكبس «اربط التلغرام» من جديد."))
             con.commit()
             return
+        if text.startswith(("/post", "/start post", "/انشر")):
+            db.set_meta(con, f"bot_post:{chat}", "await")
+            tg.call("sendMessage", chat_id=chat, text=POST_PROMPT)
+            con.commit()
+            return
+        if text and not text.startswith("/") and db.get_meta(con, f"bot_post:{chat}"):
+            post_preview(con, tg, chat, text)
+            con.commit()
+            return
         if text.startswith("/stop"):
             from . import alerts
+            db.set_meta(con, f"bot_post:{chat}", "")
             alerts.unlink_telegram(con, chat_id=chat)
             con.execute("UPDATE bot_users SET active=0 WHERE chat_id=?", (chat,))
             tg.call("sendMessage", chat_id=chat, text="وقّفنا التنبيهات. إذا بدك ترجع ابعت /start")
@@ -90,7 +100,8 @@ def handle(con, tg: Telegram, update: dict) -> None:
             if not sent:
                 tg.call("sendMessage", chat_id=chat, text="ما في شغل جديد بيناسبك هلأ. منبعتلك أول ما ينزل شي.")
         else:
-            tg.call("sendMessage", chat_id=chat, text="الأوامر: /settings لتغيّر اختياراتك، /jobs لآخر الشغل، /stop لتوقف التنبيهات.")
+            tg.call("sendMessage", chat_id=chat, text="الأوامر: /settings لتغيّر اختياراتك، /jobs لآخر الشغل، /stop لتوقف التنبيهات.\n"
+                    "عندك شغل (ورشة، محل، مكتب، شركة، منظمة)؟ ابعت /post وانشر إعلانك ببلاش.")
         con.commit()
         return
     cb = update.get("callback_query")
@@ -99,6 +110,10 @@ def handle(con, tg: Telegram, update: dict) -> None:
     chat, data, mid = cb["message"]["chat"]["id"], cb.get("data", ""), cb["message"]["message_id"]
     user = _user(con, chat)
     tg.call("answerCallbackQuery", callback_query_id=cb["id"])
+    if data in ("post:ok", "post:no"):
+        post_confirm(con, tg, chat, mid, data == "post:ok", cb.get("from") or {})
+        con.commit()
+        return
     if data.startswith("edu:"):
         edu = data[4:]
         con.execute("UPDATE bot_users SET education=?, field=NULL, cities='' WHERE chat_id=?", (edu, chat))
@@ -125,6 +140,90 @@ def handle(con, tg: Telegram, update: dict) -> None:
         tg.call("editMessageText", chat_id=chat, message_id=mid,
                 text=f"تمام ✅ ({what})\nمنبعتلك كل شغل جديد بيناسبك.\n/jobs آخر الشغل · /settings تغيير · /stop توقيف")
     con.commit()
+
+
+POST_PROMPT = ("📝 ابعتلي نص إعلان الشغل برسالة وحدة، متل ما بتكتبه بأي قروب:\n"
+               "• شو الشغل (مثلاً: مطلوب خياط، محاسب، عامل ورشة)\n"
+               "• وين (المدينة، والمنطقة إذا بدك)\n"
+               "• الراتب والدوام إذا في\n"
+               "• رقم تلفون أو واتساب للتواصل\n\n"
+               "النشر ببلاش، والإعلان بيطلع على لقيت بعد مراجعة سريعة. لتلغي ابعت /stop")
+MAX_POSTS_PER_DAY = 5
+
+
+def _post_jobs(text: str, chat: int):
+    from .extract import extract
+    country = "tr" if (tx.phones_tr(text) and not tx.phones(text)) or tx.tr_cities_from_text(text) else None
+    jobs = [j for j in extract(text, "employer_bot", f"{config.PUBLIC_URL}/#tg-{chat}", db.now(), "quick", country=country)
+            if not j.spam]
+    for j in jobs:
+        if not j.phones:
+            j.phones = tx.phones_tr(text) if j.country == "tr" else tx.phones(text)
+    return [j for j in jobs if j.phones or j.email or j.apply_url]
+
+
+def _preview_line(j) -> str:
+    where = "، ".join(j.cities) or ("تركيا" if j.country == "tr" else "سوريا")
+    contact = " · ".join(filter(None, [", ".join(j.phones[:2]), j.email or "", j.apply_url or ""]))
+    return f"• {j.title} — {where}\n  تواصل: {contact}" + (f"\n  راتب: {j.salary}" if j.salary else "")
+
+
+def post_preview(con, tg: Telegram, chat: int, text: str) -> None:
+    """Read an employer's ad, show what we understood and ask to confirm."""
+    from . import spam
+    text = text[:3000]
+    if spam.is_spam(text):
+        db.set_meta(con, f"bot_post:{chat}", "")
+        tg.call("sendMessage", chat_id=chat, text="ما فينا ننشر هالإعلان، لأنه بيشبه إعلانات الاحتيال أو المتاجرة. إذا في غلط تواصل معنا من الموقع.")
+        return
+    jobs = _post_jobs(text, chat)
+    if not jobs:
+        tg.call("sendMessage", chat_id=chat, text=(
+            "ما قدرت افهم الإعلان كامل 🙏 تأكد إنه فيه شو الشغل ورقم تلفون (يبدأ بـ 05 بتركيا أو 09 بسوريا) "
+            "أو إيميل للتواصل، وابعته كمان مرة."))
+        return
+    db.set_meta(con, f"bot_post:{chat}", json.dumps({"text": text}, ensure_ascii=False))
+    lines = "\n".join(_preview_line(j) for j in jobs[:6])
+    tg.call("sendMessage", chat_id=chat, reply_markup=_kb([[("انشر ✅", "post:ok"), ("إلغاء", "post:no")]]),
+            text=f"هيك فهمت الإعلان:\n{lines}\n\nإذا تمام اكبس «انشر». إذا في شي غلط ابعت النص مصحّح.")
+
+
+def post_confirm(con, tg: Telegram, chat: int, mid: int, ok: bool, sender: dict) -> None:
+    import secrets
+    from . import direct_apply as da
+    raw = db.get_meta(con, f"bot_post:{chat}") or ""
+    db.set_meta(con, f"bot_post:{chat}", "")
+    if not ok:
+        tg.call("editMessageText", chat_id=chat, message_id=mid, text="ألغينا. وقت ما بدك ابعت /post")
+        return
+    try:
+        text = json.loads(raw)["text"]
+    except (ValueError, KeyError, TypeError):
+        tg.call("editMessageText", chat_id=chat, message_id=mid, text="انتهت الجلسة، ابعت /post والإعلان من جديد.")
+        return
+    day = db.now()[:10]
+    used = int(db.get_meta(con, f"bot_posts:{chat}:{day}", 0) or 0)
+    if used >= MAX_POSTS_PER_DAY:
+        tg.call("editMessageText", chat_id=chat, message_id=mid, text="وصلت للحد اليومي للنشر (5 إعلانات). جرّب بكرة.")
+        return
+    jobs = _post_jobs(text, chat)
+    who = "@" + sender["username"] if sender.get("username") else None
+    tokens = []
+    for j in jobs[:6]:
+        token = secrets.token_urlsafe(18)
+        j.post_url = f"{config.PUBLIC_URL}/#tgpost-{token[:12]}"
+        j.source = "employer"
+        da.resolve_job_apply(j, client=None)
+        jid, _ = db.upsert(con, j, status="review")
+        con.execute("UPDATE job_sources SET post_url=? WHERE job_id=? AND source='employer'", (f"{config.PUBLIC_URL}/#job-{jid}", jid))
+        con.execute("INSERT INTO employer_tokens (token, job_id, verified, contact_note, created_at) VALUES (?,?,?,?,?)",
+                    (token, jid, 0, " | ".join(filter(None, ["telegram", who])), db.now()))
+        tokens.append((j.title, token))
+    db.set_meta(con, f"bot_posts:{chat}:{day}", used + 1)
+    links = "\n".join(f"• {t}: {config.PUBLIC_URL}/employer.html?token={tok}" for t, tok in tokens)
+    tg.call("editMessageText", chat_id=chat, message_id=mid, disable_web_page_preview=True, text=(
+        "وصلنا إعلانك ✅ رح يطلع على لقيت بعد مراجعة سريعة.\n"
+        f"من هالرابط بتشوف حالته والمتقدمين وبتسكّره لما تلاقي حدا (خليه عندك):\n{links}"))
 
 
 def matches(user, job: dict) -> bool:

@@ -116,6 +116,7 @@
   </div>
   <h1>عندك شاغر في سوريا أو تركيا؟ <span class="brand">انشره مجاناً</span></h1>
   <p class="sub">الإعلانات الموثّقة تحصل على شارة «صاحب عمل موثّق على لقيت» وتصل للباحثين المناسبين حسب المدينة والمؤهل، مع رمز خاص يتيح لك إغلاق الشاغر بضغطة زر فور إتمام التوظيف.</p>
+  <p class="sub" id="tgPost" hidden>أسرع؟ <a id="tgPostLink" href="#" target="_blank" rel="noopener">ابعت نص إعلانك على تلغرام</a> وبننشره عنك (مناسب للورشات والمحلات والمكاتب).</p>
   <div class="emp-tabs" role="tablist">
     <button type="button" class="emp-tab" id="tabPost" role="tab" aria-selected="true"><i data-ico="megaphone" data-ico-cls="ico-sm"></i><span>نشر شاغر جديد</span></button>
     <button type="button" class="emp-tab" id="tabManage" role="tab" aria-selected="false"><i data-ico="clipboard-check" data-ico-cls="ico-sm"></i><span>متابعة وإغلاق إعلاني</span></button>
@@ -344,6 +345,9 @@
 
   // Tab switching (Post vs Manage)
   const tabPost = document.getElementById('tabPost');
+  fetch('/api/employer/telegram').then(r => r.json()).then(d => {
+    if (d && d.url) { document.getElementById('tgPostLink').href = d.url; document.getElementById('tgPost').hidden = false; }
+  }).catch(() => {});
   const tabManage = document.getElementById('tabManage');
   const panelPost = document.getElementById('panelPost');
   const panelManage = document.getElementById('panelManage');

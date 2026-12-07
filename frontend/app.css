@@ -1526,3 +1526,62 @@ dialog::backdrop{
 .lp-pop-chip:hover{background:rgba(255,255,255,.12)}
 @media (max-width:640px){.lp-popular{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
   .lp-pop-chip{flex:none}.lp-popular>span{flex:none}}
+
+/* =====================================================================
+   Alive home (Dec 2026): live strip, «هلّق نزل» ticker, quick filters, entrances
+   ===================================================================== */
+.lp-pulse{
+  display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 14px;border-radius:999px;
+  background:rgba(45,184,138,.12);border:1px solid rgba(45,184,138,.32);color:#D6F5E8;
+  font-size:.84rem;font-weight:600;text-decoration:none;line-height:1.5;
+}
+.lp-pulse:hover{background:rgba(45,184,138,.2)}
+.lp-pulse span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-pulse-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(45,184,138,.6)}
+.lp-ticker{
+  all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;
+  padding:9px 12px;border-radius:12px;background:rgba(0,0,0,.2);border:1px dashed rgba(255,255,255,.16);
+  color:var(--hero-ink);font-size:.9rem;overflow:hidden;text-align:right;
+}
+.lp-ticker:hover{border-color:var(--mint)}
+.lp-ticker:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.lp-ticker-tag{flex:none;padding:2px 8px;border-radius:8px;background:#F5B942;color:#2A1A00;font-weight:800;font-size:.75rem}
+.lp-ticker-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lp-latest-filters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-inline:-2px}
+.lp-latest-filters::-webkit-scrollbar{display:none}
+.lp-lf{
+  all:unset;box-sizing:border-box;cursor:pointer;flex:none;padding:7px 13px;border-radius:999px;font-size:.86rem;font-weight:700;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink);transition:background .15s,border-color .15s,color .15s;
+}
+.lp-lf:hover{border-color:var(--accent)}
+.lp-lf:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lp-lf.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.lp-latest.is-loading{opacity:.55;transition:opacity .2s}
+.lp-new{
+  font-style:normal;display:inline-block;margin-inline-end:6px;padding:0 7px;border-radius:6px;vertical-align:2px;
+  background:rgba(45,184,138,.16);color:var(--accent);font-size:.72rem;font-weight:800;line-height:1.7;
+}
+.lp-counter-card b{display:block}
+
+@media (prefers-reduced-motion: no-preference){
+  .lp-pulse-dot{animation:lpDot 1.8s ease-out infinite}
+  @keyframes lpDot{70%{box-shadow:0 0 0 9px rgba(45,184,138,0)}100%{box-shadow:0 0 0 0 rgba(45,184,138,0)}}
+  .lp-simple .lp-glow-1{animation:lpFloat 14s ease-in-out infinite alternate}
+  .lp-simple .lp-glow-2{animation:lpFloat 18s ease-in-out infinite alternate-reverse}
+  @keyframes lpFloat{to{transform:translate(-60px,40px) scale(1.12)}}
+  .lp-simple .lp-hero-copy > *{animation:rise .7s var(--ease) both}
+  .lp-simple .lp-hero-copy > :nth-child(2){animation-delay:.08s}
+  .lp-simple .lp-hero-copy > :nth-child(3){animation-delay:.16s}
+  .lp-simple .lp-hero-copy > :nth-child(4){animation-delay:.24s}
+  .lp-simple .lp-hero-copy > :nth-child(5){animation-delay:.32s}
+  .lp-simple .lp-hero-copy > :nth-child(n+6){animation-delay:.4s}
+  .lp-ticker-text.in{animation:lpTick .5s var(--ease) both}
+  @keyframes lpTick{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .lp-li{animation:cardIn .45s var(--ease) both;animation-delay:calc(var(--i,0) * 55ms)}
+  .lp-counter-card{transition:transform .2s var(--ease),border-color .2s,background .2s}
+}
+@media (max-width:520px){
+  .lp-pulse{font-size:.78rem;padding:5px 12px}
+  .lp-ticker{font-size:.85rem}
+}
+.lp-simple .lp-hero-copy{position:relative;z-index:1}

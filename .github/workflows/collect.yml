@@ -1,13 +1,16 @@
 name: Collect jobs
 
-# Once a day: full collect, then commit the refreshed seed snapshot (the file a fresh server boots from).
+# Once a day: full collect. Every run that finds changes publishes the snapshot as the «seed-latest» release file.
+# The copy in git (the fallback a server uses when the release can't be fetched) is committed once a week only
+# (Sundays, or by hand): each commit adds ~11MB to git history that can never be compressed away.
 # Every 4 hours: a quick pass that starts from the newest snapshot and publishes it as the «seed-latest» release file
 # (not a commit: no Render redeploy, nothing added to git). A free Render server forgets its disk when it sleeps, so
 # on boot it fetches that file (config.SEED_URL) when it is newer than the one in the code.
 # Run it by hand from the Actions tab when you need a snapshot sooner.
 on:
   schedule:
-    - cron: "40 2 * * *"      # once a day: full deep pass
+    - cron: "40 2 * * 1-6"    # Mon–Sat: full deep pass
+    - cron: "40 2 * * 0"      # Sunday: full deep pass + commit the seed copy kept in git
     - cron: "10 3-23/4 * * *" # 07:10, 11:10, 15:10, 19:10, 23:10 UTC: quick pass, published as a release file
   workflow_dispatch:
     inputs:
@@ -85,7 +88,7 @@ jobs:
 
       - name: Collect (restores DB from seed, then scrapes Telegram channels, INGO ATS, and web portals)
         env:
-          FULL: ${{ github.event.schedule == '40 2 * * *' || inputs.full == true }}
+          FULL: ${{ startsWith(github.event.schedule, '40 2 ') || inputs.full == true }}
           RESOLVE_CACHE_FILE: data/resolve_cache.json.gz
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
@@ -100,8 +103,8 @@ jobs:
       - name: Check changes and export refreshed seed
         id: check_seed
         env:
-          FORCE_COMMIT: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '40 2 * * *' }}
-          DAILY: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '40 2 * * *' }}
+          FORCE_COMMIT: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.schedule, '40 2 ') }}
+          WEEKLY: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '40 2 * * 0' }}
         run: |
           python - <<'PY'
           import hashlib, json, os
@@ -124,7 +127,7 @@ jobs:
               out.write(f"changed={'true' if changed else 'false'}\n")
               out.write(f"live={live}\n")
               out.write(f"delta={diff_live:+d}\n")
-              out.write(f"commit={'true' if changed and os.getenv('DAILY') == 'true' else 'false'}\n")
+              out.write(f"commit={'true' if changed and os.getenv('WEEKLY') == 'true' else 'false'}\n")
           con.close()
           PY
 

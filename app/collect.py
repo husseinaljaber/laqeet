@@ -209,7 +209,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
     resolve_client = (
         None
         if offline
-        else polite.Client(timeout=httpx.Timeout(12.0, connect=6.0), verify=False, follow_redirects=True)
+        else polite.Client(timeout=httpx.Timeout(12.0, connect=6.0), follow_redirects=True)
     )
     cache_file = os.getenv("RESOLVE_CACHE_FILE")  # the daily GitHub run starts from the seed: bring yesterday's links
     if cache_file and not offline and os.path.exists(cache_file):
@@ -338,7 +338,7 @@ def verify_live_jobs(con, cache: dict | None = None, max_checks: int = 120) -> d
         u = d.get("apply_url") or ""
         c = getattr(tl, "client", None)
         if c is None:
-            c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=10.0, verify=False, follow_redirects=True)
+            c = polite.Client(headers={"User-Agent": USER_AGENT}, timeout=10.0, follow_redirects=True)
             tl.client = c
             with lock:
                 clients.append(c)

@@ -397,6 +397,7 @@
           ${d.cities && d.cities.length ? `<span>المدينة: <b>${esc(d.cities.join('، '))}</b></span>` : ''}
           ${d.verified ? `<span style="color:var(--accent);font-weight:700">✓ موثّق بشارة لقيت</span>` : ''}
         </div>
+        ${d.reject_reason ? `<p class="err" style="margin:0">سبب الرفض: ${esc(d.reject_reason)}. فيك تصلّح وتنشر من جديد.</p>` : ''}
         ${appsHtml(d)}
         <div class="row" style="margin-top:4px">
           ${d.public_url ? `<a class="btn ghost" href="${esc(d.public_url)}" target="_blank" rel="noopener">${icoHtml('external-link')}<span>عرض الإعلان المنشور</span></a>` : ''}

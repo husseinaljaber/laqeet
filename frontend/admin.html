@@ -19,6 +19,10 @@
 .dbar .t{height:8px;border-radius:6px;background:var(--line);overflow:hidden}
 .dbar .t i{display:block;height:100%;background:var(--accent)}
 .tbl td small{color:var(--muted)}
+.q-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:6px;margin:8px 0}
+.q-edit input,.q-edit select,.q-act select{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface,transparent);color:inherit;min-width:0}
+.q-act{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.q-why{color:#B42318;font-size:.85rem}
 </style></head>
 <body>
 <main class="inner page">
@@ -27,6 +31,7 @@
     <label>رمز الإدارة <input id="tok" type="password" autocomplete="off"></label>
     <div class="adm-tabs">
       <button class="btn primary" id="loadQueue">طابور المراجعة</button>
+      <button class="btn ghost" id="loadReported">البلاغات</button>
       <button class="btn ghost" id="loadHealth">صحة المصادر</button>
       <button class="btn ghost" id="loadStats">الإحصائيات</button>
       <button class="btn ghost" id="loadPartners">الشركاء</button>
@@ -37,20 +42,61 @@
 </main>
 <script>
 const tok = document.getElementById('tok'), out = document.getElementById('out');
-try { tok.value = sessionStorage.getItem('laqeet.admin') || ''; } catch (e) {}
+try { tok.value = localStorage.getItem('laqeet.admin') || ''; } catch (e) {}
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const H = () => ({'X-Admin-Token': tok.value});
-function remember() { try { sessionStorage.setItem('laqeet.admin', tok.value); } catch (e) {} }
+function remember() { try { localStorage.setItem('laqeet.admin', tok.value); } catch (e) {} }
+
+let META = null;
+async function meta() {
+  if (META) return META;
+  const r = await fetch('/api/admin/reasons', {headers: H()});
+  META = r.ok ? await r.json() : {reasons: {}, cities_sy: [], cities_tr: []};
+  return META;
+}
+const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
+function editHtml(j, m) {
+  const cities = j.country === 'tr' ? m.cities_tr : m.cities_sy, cur = (j.cities || [])[0] || '';
+  return `<div class="q-edit" data-edit="${j.id}">
+    <input name="title" value="${esc(j.title)}" placeholder="المسمى" aria-label="المسمى">
+    <input name="employer" value="${esc(j.employer || '')}" placeholder="الجهة" aria-label="الجهة">
+    <select name="city" aria-label="المدينة">${opt('', cur ? cur + ' (ما تغيّر)' : 'المدينة')}${cities.map(c => opt(c, c, false)).join('')}</select>
+    <input name="salary" value="${esc(j.salary || '')}" placeholder="الراتب" aria-label="الراتب">
+  </div>`;
+}
+function editBody(id) {
+  const box = out.querySelector(`[data-edit="${id}"]`), b = {};
+  if (!box) return b;
+  box.querySelectorAll('input,select').forEach(el => { if (el.name !== 'city' || el.value) b[el.name] = el.value; });
+  return b;
+}
+const reasonsSel = (m) => `<select data-reason aria-label="سبب الرفض">${opt('', 'سبب الرفض')}${Object.entries(m.reasons).map(([k, v]) => opt(k, v)).join('')}</select>`;
+const why = (j) => (j.report_reasons || []).length ? `<div class="q-why">البلاغات: ${esc(j.report_reasons.join('، '))}</div>` : '';
+const srcLinks = (j) => j.sources.map(s => `<a href="${esc(s.post_url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(' · ');
 
 async function loadQueue() {
   remember();
   const r = await fetch('/api/admin/queue', {headers: H()});
   if (!r.ok) { out.textContent = 'الرمز غلط أو الإدارة مو مفعّلة (ADMIN_TOKEN).'; return; }
-  const {jobs} = await r.json();
-  out.innerHTML = jobs.length ? `<div class="tbl-wrap"><table class="tbl"><tr><th>الإعلان</th><th>ليش هون</th><th></th></tr>${jobs.map(j => `<tr id="r${j.id}">
-    <td><b>${esc(j.title)}</b><br>${esc(j.employer)} · ${esc((j.cities||[]).join('، '))} · ${esc(j.phones?.join(' '))}<br><small>${esc(String(j.raw || '').slice(0, 400))}</small><br>${j.sources.map(s => `<a href="${esc(s.post_url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(' · ')}</td>
-    <td>${j.source === 'employer' ? 'صاحب عمل' : j.reports ? j.reports + ' بلاغات' : 'ثقة قليلة'}</td>
-    <td><button class="chip" data-a="approve" data-id="${j.id}">انشر</button> <button class="chip" data-a="reject" data-id="${j.id}">ارفض</button></td></tr>`).join('')}</table></div>` : 'ما في شي للمراجعة 👌';
+  const {jobs} = await r.json(), m = await meta();
+  out.innerHTML = jobs.length ? `<p class="note">${jobs.length} للمراجعة. صلّح الحقول إذا بدك قبل «انشر»، أو اختار سبب وبعدين «ارفض» (السبب بيوصل لصاحب الإعلان).</p>
+  <div class="tbl-wrap"><table class="tbl"><tr><th>الإعلان</th><th>ليش هون</th></tr>${jobs.map(j => `<tr id="r${j.id}">
+    <td><b>${esc(j.title)}</b><br>${esc(j.employer)} · ${esc((j.cities||[]).join('، '))} · ${esc(j.phones?.join(' '))}<br><small>${esc(String(j.raw || '').slice(0, 400))}</small><br>${srcLinks(j)}
+    ${editHtml(j, m)}
+    <div class="q-act"><button class="chip" data-a="approve" data-id="${j.id}">انشر ✅</button> ${reasonsSel(m)} <button class="chip" data-a="reject" data-id="${j.id}">ارفض</button></div></td>
+    <td>${j.source === 'employer' ? 'صاحب عمل' : j.reports ? j.reports + ' بلاغات' : 'ثقة قليلة'}${why(j)}</td></tr>`).join('')}</table></div>` : 'ما في شي للمراجعة 👌';
+}
+
+async function loadReported() {
+  remember();
+  const r = await fetch('/api/admin/reported', {headers: H()});
+  if (!r.ok) { out.textContent = 'الرمز غلط أو الإدارة مو مفعّلة (ADMIN_TOKEN).'; return; }
+  const {jobs, hide_at} = await r.json(), m = await meta();
+  out.innerHTML = jobs.length ? `<p class="note">إعلانات منشورة عليها بلاغات (بتنخفى لحالها عند ${hide_at}). «البلاغ غلط» بيصفّر العدد، و«ارفض» بيشيلها.</p>
+  <div class="tbl-wrap"><table class="tbl"><tr><th>الإعلان</th><th>البلاغات</th></tr>${jobs.map(j => `<tr id="r${j.id}">
+    <td><b><a href="/j/${j.id}" target="_blank" rel="noopener">${esc(j.title)}</a></b><br>${esc(j.employer || '')} · ${esc((j.cities||[]).join('، '))}<br>${srcLinks(j)}
+    <div class="q-act"><button class="chip" data-a="dismiss_reports" data-id="${j.id}">البلاغ غلط</button> ${reasonsSel(m)} <button class="chip" data-a="reject" data-id="${j.id}">ارفض</button></div></td>
+    <td><b>${j.reports}</b>${why(j)}</td></tr>`).join('')}</table></div>` : 'ما في بلاغات على إعلانات منشورة 👌';
 }
 
 const STATUS = {fail: ['hl-fail', 'أخطاء'], stale: ['hl-stale', 'ساكت'], ok: ['hl-ok', 'تمام']};
@@ -165,10 +211,19 @@ out.addEventListener('click', (e) => {
 });
 out.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]'); if (!b) return;
-  const r = await fetch('/api/admin/jobs/' + b.dataset.id, {method: 'POST', headers: {...H(), 'Content-Type': 'application/json'}, body: JSON.stringify({action: b.dataset.a})});
-  if (r.ok) document.getElementById('r' + b.dataset.id).remove();
+  const id = b.dataset.id, body = {action: b.dataset.a};
+  const row = document.getElementById('r' + id);
+  if (body.action === 'approve') body.edit = editBody(id);
+  if (body.action === 'reject') {
+    body.reason = (row && row.querySelector('[data-reason]') || {}).value || '';
+    if (!body.reason && !confirm('ترفض بدون سبب؟')) return;
+  }
+  const r = await fetch('/api/admin/jobs/' + id, {method: 'POST', headers: {...H(), 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (r.ok && row) row.remove();
+  else if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.detail || 'صار خطأ'); }
 });
 document.getElementById('loadQueue').addEventListener('click', loadQueue);
 document.getElementById('loadHealth').addEventListener('click', loadHealth);
+document.getElementById('loadReported').addEventListener('click', loadReported);
 </script>
 </body></html>

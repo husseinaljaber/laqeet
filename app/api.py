@@ -843,6 +843,7 @@ def employer_manage_status(token: str):
         "closed_at": row["closed_at"],
         "public_url": f"/j/{row['job_id']}" if row["status"] == "live" else None,
         "laqeet_apply": bool(d.get("laqeet_apply")),
+        "reject_reason": d.get("reject_reason") if row["status"] == "rejected" else None,
         "applications": [dict(a) for a in con.execute(
             "SELECT id, name, phone, email, city, note, cv_text, cv_file, status, created_at FROM applications "
             "WHERE job_id=? ORDER BY id DESC", (row["job_id"],))],
@@ -970,6 +971,12 @@ def _admin(token: str | None):
         raise HTTPException(403, "admin token")
 
 
+@app.get("/api/admin/reasons")
+def admin_reasons(x_admin_token: str | None = Header(None)):
+    _admin(x_admin_token)
+    return {"reasons": REJECT_REASONS, "cities_sy": tx.CITIES, "cities_tr": tx.TR_CITIES}
+
+
 @app.get("/api/admin/queue")
 def admin_queue(x_admin_token: str | None = Header(None)):
     _admin(x_admin_token)
@@ -978,17 +985,90 @@ def admin_queue(x_admin_token: str | None = Header(None)):
     for r in rows:
         d = db.row_to_dict(con, r)
         d["reports"] = r["reports"]
+        d["report_reasons"] = _report_reasons(r["id"])
         d["raw"] = json.loads(r["data"]).get("raw", "")[:1500]
         out.append(d)
     return {"jobs": out}
 
 
+def _report_reasons(job_id: int) -> list[str]:
+    return [x["reason"] or "بدون سبب" for x in con.execute(
+        "SELECT reason FROM reports WHERE job_id=? ORDER BY at DESC LIMIT 10", (job_id,))]
+
+
+@app.get("/api/admin/reported")
+def admin_reported(x_admin_token: str | None = Header(None)):
+    """Live ads people reported but not (yet) enough to hide them: check them before they reach the limit."""
+    _admin(x_admin_token)
+    rows = con.execute("SELECT * FROM jobs WHERE status='live' AND reports>0 ORDER BY reports DESC, id DESC LIMIT 200").fetchall()
+    out = []
+    for r in rows:
+        d = db.row_to_dict(con, r)
+        d["reports"], d["report_reasons"] = r["reports"], _report_reasons(r["id"])
+        out.append(d)
+    return {"jobs": out, "hide_at": config.REPORTS_TO_HIDE}
+
+
+REJECT_REASONS = {
+    "scam": "الإعلان بيشبه الاحتيال أو بيطلب مصاري من المتقدم",
+    "contact": "ما في طريقة تواصل واضحة أو الرقم غلط",
+    "unclear": "الإعلان مو واضح: لازم شو الشغل ووين",
+    "foreign": "الشغل برّا سوريا وتركيا",
+    "duplicate": "الإعلان منشور قبل",
+    "not_job": "مو إعلان شغل",
+}
+
+
+def _admin_edit(job_id: int, body: dict) -> None:
+    """Fix an ad's title, employer, city or salary before (or after) approving it."""
+    row = con.execute("SELECT data, country FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise HTTPException(404)
+    d = json.loads(row["data"])
+    title = str(body.get("title") or "").strip()[:120]
+    if title:
+        d["title"] = title
+    if "employer" in body:
+        d["employer"] = str(body.get("employer") or "").strip()[:120] or None
+    if "salary" in body:
+        d["salary"] = str(body.get("salary") or "").strip()[:60] or None
+    if body.get("city"):
+        city = str(body["city"]).strip()
+        valid = tx.TR_CITIES if row["country"] == "tr" else tx.CITIES
+        if city not in valid:
+            raise HTTPException(400, "مدينة مو معروفة")
+        d["cities"] = [city]
+    con.execute("UPDATE jobs SET title=?, cities=?, data=?, updated_at=? WHERE id=?",
+                (d.get("title") or "", "|".join(d.get("cities") or []), json.dumps(d, ensure_ascii=False), db.now(), job_id))
+
+
 @app.post("/api/admin/jobs/{job_id}")
 def admin_decide(job_id: int, body: dict = Body(...), x_admin_token: str | None = Header(None)):
     _admin(x_admin_token)
-    status = {"approve": "live", "reject": "rejected"}.get(body.get("action"))
+    action = body.get("action")
+    if action == "edit":
+        _admin_edit(job_id, body)
+        db.sync_fts(con, job_id)
+        con.commit()
+        _stats_cache.clear()
+        return {"ok": True}
+    if action == "dismiss_reports":  # the reports were wrong: keep the ad and clear its count
+        con.execute("UPDATE jobs SET reports=0 WHERE id=?", (job_id,))
+        con.execute("DELETE FROM reports WHERE job_id=?", (job_id,))
+        con.commit()
+        return {"ok": True}
+    status = {"approve": "live", "reject": "rejected"}.get(action)
     if not status:
         raise HTTPException(400)
+    if isinstance(body.get("edit"), dict):
+        _admin_edit(job_id, body["edit"])
+    if status == "rejected":
+        reason = REJECT_REASONS.get(str(body.get("reason") or ""))
+        row = con.execute("SELECT data FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row and reason:
+            d = json.loads(row["data"])
+            d["reject_reason"] = reason
+            con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), job_id))
     con.execute("UPDATE jobs SET status=?, reports=CASE WHEN ?='live' THEN 0 ELSE reports END, first_seen=CASE WHEN source='employer' AND ?='live' THEN ? ELSE first_seen END WHERE id=?",
                 (status, status, status, db.now(), job_id))
     if status == "live":

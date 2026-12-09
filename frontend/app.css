@@ -1585,3 +1585,68 @@ dialog::backdrop{
   .lp-ticker{font-size:.85rem}
 }
 .lp-simple .lp-hero-copy{position:relative;z-index:1}
+
+/* «السوق هلّق بأرقام» + the sources strip */
+.lp-market{max-width:44rem;margin:28px auto 0;width:100%;gap:14px}
+.lp-market h2 small{font-size:.8em;color:var(--accent);font-weight:700}
+.lp-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lp-fact{
+  all:unset;box-sizing:border-box;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:2px;
+  padding:14px 12px;border-radius:16px;background:linear-gradient(160deg,#0E241C,#123326);color:#EAF4EF;
+  border:1px solid rgba(45,184,138,.25);transition:transform .2s var(--ease),border-color .2s;
+}
+.lp-fact:hover{transform:translateY(-2px);border-color:var(--mint)}
+.lp-fact:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lp-fact b{font-family:var(--font-display);font-size:1.55rem;line-height:1.2;color:var(--mint);font-variant-numeric:tabular-nums}
+.lp-fact:nth-child(3) b{color:#F5B942}
+.lp-fact span{font-size:.8rem;color:rgba(234,244,239,.78);line-height:1.4}
+.lp-market-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lp-bars-card{min-width:0;padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
+.lp-bars-card h3{margin:0 0 10px;font-size:.98rem;font-family:var(--font-display)}
+.lp-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lp-bar{
+  all:unset;box-sizing:border-box;cursor:pointer;position:relative;width:100%;display:flex;align-items:center;gap:8px;
+  padding:7px 10px;border-radius:10px;overflow:hidden;isolation:isolate;font-size:.86rem;
+}
+.lp-bar i{position:absolute;inset-block:0;inset-inline-start:0;width:var(--w);background:rgba(45,184,138,.16);border-radius:10px;z-index:-1}
+.lp-bar:hover i{background:rgba(45,184,138,.28)}
+.lp-bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.lp-bar-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink)}
+.lp-bar b{flex:none;font-variant-numeric:tabular-nums;color:var(--accent);font-size:.84rem}
+.lp-sources{max-width:44rem;margin:24px auto 0;width:100%;display:flex;flex-direction:column;gap:10px;text-align:center}
+.lp-sources p{margin:0;color:var(--muted);font-size:.9rem}
+.lp-sources p b{color:var(--accent)}
+.lp-marquee{overflow:hidden;direction:ltr;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.lp-marquee-track{display:flex;width:max-content}
+.lp-marquee-track > div{display:flex;gap:8px;padding-inline-end:8px}
+.lp-src{flex:none;direction:rtl;padding:6px 12px;border-radius:999px;font-size:.8rem;font-weight:600;background:var(--surface);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.lp-src-tg::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#2AABEE;margin-inline-end:6px;vertical-align:2px}
+.lp-src-site::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-inline-end:6px;vertical-align:2px}
+@media (prefers-reduced-motion: no-preference){
+  .lp-market .lp-bar i{transform-origin:left center;transform:scaleX(0);transition:transform .9s var(--ease);transition-delay:calc(var(--i,0) * 70ms)}
+  [dir="rtl"] .lp-market .lp-bar i{transform-origin:right center}
+  .lp-market.seen .lp-bar i{transform:scaleX(1)}
+  .lp-market .lp-fact{opacity:0;transform:translateY(10px)}
+  .lp-market.seen .lp-fact{animation:cardIn .5s var(--ease) both;animation-delay:calc(var(--i,0) * 80ms)}
+  .lp-marquee-track{animation:lpMarq 60s linear infinite}
+  .lp-marquee:hover .lp-marquee-track{animation-play-state:paused}
+  @keyframes lpMarq{to{transform:translateX(-50%)}}
+}
+@media (prefers-reduced-motion: reduce){
+  .lp-marquee{overflow-x:auto}
+}
+@media (max-width:620px){
+  .lp-facts{grid-template-columns:1fr 1fr}
+  .lp-market-grid{grid-template-columns:1fr}
+}
+.lp-sources,.lp-market{min-width:0;overflow:hidden}
+.lp-marquee{min-width:0;max-width:100%;width:100%}
+.lp-marquee{position:relative;height:34px}
+.lp-marquee-track{position:absolute;top:0;left:0}
+@media (prefers-reduced-motion: reduce){.lp-marquee{height:auto}.lp-marquee-track{position:static}}
+@media (prefers-reduced-motion: reduce){
+  .lp-marquee{overflow:visible;mask-image:none;-webkit-mask-image:none;direction:rtl}
+  .lp-marquee-track{width:auto}
+  .lp-marquee-track > div{flex-wrap:wrap;justify-content:center;padding:0}
+  .lp-marquee-track > div + div{display:none}
+}

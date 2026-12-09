@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=55">
+<link rel="stylesheet" href="app.css?v=56">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -149,6 +149,30 @@
         <button type="button" class="lp-lf" data-lf="remote" aria-pressed="false">عن بعد</button>
       </div>
       <ul class="lp-latest" id="lpLatestList" aria-live="polite"><li class="lp-latest-wait">عم نجيب آخر الإعلانات…</li></ul>
+    </section>
+
+    <!-- The market right now, from the same numbers the server counts (/api/stats) -->
+    <section class="lp-section lp-market" id="lpMarket" aria-labelledby="lpMarketHeading" hidden>
+      <div class="lp-latest-head">
+        <h2 id="lpMarketHeading">السوق هلّق بأرقام <small id="lpMarketWhere">بسوريا</small></h2>
+        <a class="link" href="pulse.html">نبض السوق <i data-ico="arrow-left" data-ico-cls="ico-sm"></i></a>
+      </div>
+      <div class="lp-facts" id="lpFacts"></div>
+      <div class="lp-market-grid">
+        <div class="lp-bars-card">
+          <h3>أكتر المجالات طلباً</h3>
+          <ol class="lp-bars" id="lpFieldBars"></ol>
+        </div>
+        <div class="lp-bars-card">
+          <h3 id="lpCityHeading">وين الشغل؟</h3>
+          <ol class="lp-bars" id="lpCityBars"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-sources" id="lpSources" aria-labelledby="lpSourcesHeading" hidden>
+      <p id="lpSourcesHeading">منجمع الإعلانات من <b id="lpSrcCount"></b> مصدر، ومنذكر مصدر كل إعلان</p>
+      <div class="lp-marquee"><div class="lp-marquee-track" id="lpMarquee"></div></div>
     </section>
 
     <nav class="lp-mini-tools" aria-label="أدوات">
@@ -393,6 +417,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=55" defer></script>
+<script src="app.js?v=56" defer></script>
 </body>
 </html>

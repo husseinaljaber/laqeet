@@ -2870,6 +2870,7 @@
       window._wizCountry = c;
       if (ob.country !== c && $('obCity')) { ob.country = c; obRenderCities(); }
       renderLatest(c);
+      renderMarket(c);
 
       document.querySelectorAll('[data-wiz-country]').forEach((t) => {
         const active = t.dataset.wizCountry === c;
@@ -3455,6 +3456,70 @@
     }, true);
   }
 
+  // «السوق هلّق بأرقام»: big facts, the busiest fields and cities, per country. Every bar opens the board filtered.
+  let marketSeen = false;
+  function renderMarket(country) {
+    const box = $('lpMarket');
+    if (!box || !STATS) return;
+    const c = country === 'tr' ? 'tr' : 'sy';
+    const st = (STATS.by_country && STATS.by_country[c]) || (c === 'sy' ? STATS : null);
+    if (!st || !st.open) { box.hidden = true; return; }
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+    if ($('lpMarketWhere')) $('lpMarketWhere').textContent = c === 'tr' ? 'بتركيا' : 'بسوريا';
+    if ($('lpCityHeading')) $('lpCityHeading').textContent = c === 'tr' ? 'بأي ولاية؟' : 'بأي محافظة؟';
+    const facts = [
+      { n: st.six_months, l: 'إعلان بآخر ٦ أشهر', go: () => enterBoard({ country: c }) },
+      { n: st.employers, l: 'جهة نزّلت شغل', go: () => enterBoard({ country: c }) },
+      { n: st.no_degree_count, l: 'شغل بدون شهادة', go: () => enterBoard({ country: c, quick: 'nodegree' }) },
+      { n: st.ngo_count, l: 'شغل بالمنظمات', go: () => enterBoard({ country: c, sector: 'ngo' }) }
+    ].filter((f) => f.n);
+    $('lpFacts').replaceChildren(...facts.map((f, i) => el('button', {
+      type: 'button', class: 'lp-fact', style: `--i:${i}`, onclick: () => { track('lp_fact', f.l); f.go(); }
+    }, el('b', { 'data-to': String(f.n) }, marketSeen || reduce ? fmt(f.n) : '0'), el('span', null, f.l))));
+    const bars = (list, pick) => {
+      const max = Math.max(1, ...list.map((x) => x.count));
+      return list.map((x, i) => el('li', { style: `--i:${i};--w:${Math.max(4, Math.round(100 * x.count / max))}%` },
+        el('button', { type: 'button', class: 'lp-bar', onclick: () => { track('lp_bar', x.label); pick(x); } },
+          el('span', { class: 'lp-bar-l' }, x.label), el('b', null, fmt(x.count)), el('i', { 'aria-hidden': 'true' }))));
+    };
+    const fields = (st.demand || []).slice(0, 6);
+    $('lpFieldBars').replaceChildren(...bars(fields, (x) => enterBoard({ country: c, field: x.field })));
+    const cities = Object.entries(st.city_counts || {})
+      .filter(([name]) => !name.startsWith('عدة'))
+      .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, count]) => ({ label, count }));
+    $('lpCityBars').replaceChildren(...bars(cities, (x) => enterBoard({ country: c, city: x.label })));
+    box.hidden = false;
+    if (marketSeen) return;
+    const reveal = () => {
+      if (marketSeen) return;
+      marketSeen = true;
+      box.classList.add('seen');
+      box.querySelectorAll('.lp-fact b[data-to]').forEach((b) => countUp(b, Number(b.dataset.to)));
+    };
+    if (reduce || typeof IntersectionObserver === 'undefined') { reveal(); return; }
+    const io = new IntersectionObserver((ents) => {
+      if (ents.some((e) => e.isIntersecting)) { io.disconnect(); reveal(); }
+    }, { threshold: 0.2 });
+    io.observe(box);
+  }
+
+  // The moving strip of real sources: trust at a glance.
+  async function renderSources() {
+    const box = $('lpSources'), track_ = $('lpMarquee');
+    if (!box || !track_) return;
+    try {
+      const data = await get('/sources');
+      const list = ((data && data.sources) || []).filter((x) => x.open > 0 && x.label);
+      if (list.length < 6) return;
+      $('lpSrcCount').textContent = String(list.length);
+      const top = list.slice(0, 24);
+      const item = (x) => el('span', { class: `lp-src lp-src-${x.kind === 'telegram' ? 'tg' : 'site'}` }, x.label);
+      // Two copies side by side make the loop seamless; the second is hidden from screen readers.
+      track_.replaceChildren(el('div', null, ...top.map(item)), el('div', { 'aria-hidden': 'true' }, ...top.map(item)));
+      box.hidden = false;
+    } catch (_) { /* the strip is a nice-to-have */ }
+  }
+
   // The live strip at the top of the hero: real numbers from /api/stats, nothing made up.
   function renderPulse() {
     const box = $('lpPulse'), txt = $('lpPulseText');
@@ -3580,6 +3645,7 @@
         saveBoot(META, STATS);
         updateLiveLabel();
         renderPulse();
+        renderMarket(window._wizCountry || 'sy');
         const newCounts = getStatCounts();
         document.querySelectorAll('[data-count]').forEach((node) => {
           const k = node.dataset.count;
@@ -3601,6 +3667,8 @@
 
     // Counters in Landing & Board Hero + Live Trust & Transparency Telemetry
     renderPulse();
+    renderMarket(window._wizCountry || 'sy');
+    setTimeout(renderSources, 1200);
     const statCounts = getStatCounts();
     document.querySelectorAll('[data-count]').forEach((node) => {
       const k = node.dataset.count;

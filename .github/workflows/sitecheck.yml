@@ -27,8 +27,37 @@ jobs:
           done
           echo "== /app/"; curl -sS -o /dev/null --max-time 60 -w '[%{http_code}]\n' "$SITE/app/"
           echo "== /"; curl -sS -o /dev/null --max-time 60 -w '[%{http_code}]\n' "$SITE/"
-          sy=$(curl -s --max-time 60 "$SITE/api/jobs?limit=1&country=sy" | python3 -c "import json,sys; print(json.load(sys.stdin).get('total',0))" || echo 0)
-          tr=$(curl -s --max-time 60 "$SITE/api/jobs?limit=1&country=tr" | python3 -c "import json,sys; print(json.load(sys.stdin).get('total',0))" || echo 0)
-          echo "OPEN JOBS: Syria=$sy Turkey=$tr"
-          if [ "${sy:-0}" -lt 100 ]; then echo "::error::The site shows only $sy jobs in Syria"; fail=1; fi
+          # count COUNTRY: sets $n to the open-job total and $why to what the site answered. An answer that isn't the
+          # job list (an error page while the server restarts, a timeout) counts as 0, and $why says what came back.
+          count() {
+            local code
+            code=$(curl -s --max-time 60 -o /tmp/jobs.json -w '%{http_code}' "$SITE/api/jobs?limit=1&country=$1" || true)
+            read -r n why < <(python3 - "${code:-000}" <<'PY' || true
+          import json, sys
+          code = sys.argv[1]
+          try:
+              raw = open("/tmp/jobs.json", "rb").read()
+          except OSError:
+              raw = b""
+          try:
+              n = int(json.loads(raw).get("total", 0))
+              print(n, f"HTTP {code}, a job list with {n} jobs")
+          except Exception:
+              text = " ".join(raw.decode("utf-8", "replace").split())[:200] or "an empty answer"
+              print(0, f"HTTP {code}, not a job list: {text}")
+          PY
+            )
+            n=${n:-0}; why=${why:-no answer}
+          }
+          count sy; sy=$n; sy_why=$why
+          if [ "$sy" -lt 100 ]; then
+            # A free server that has just restarted can answer before its job list is rebuilt. Look again once.
+            echo "Syria shows $sy jobs ($sy_why). Waiting 60s and checking again..."
+            sleep 60
+            get /api/health | tail -c 600 || true
+            count sy; sy=$n; sy_why=$why
+          fi
+          count tr; tr=$n; tr_why=$why
+          echo "OPEN JOBS: Syria=$sy ($sy_why) Turkey=$tr ($tr_why)"
+          if [ "$sy" -lt 100 ]; then echo "::error::The site shows only $sy jobs in Syria, twice a minute apart ($sy_why)"; fail=1; fi
           exit $fail

@@ -1569,12 +1569,14 @@ dialog::backdrop{
   .lp-simple .lp-glow-1{animation:lpFloat 14s ease-in-out infinite alternate}
   .lp-simple .lp-glow-2{animation:lpFloat 18s ease-in-out infinite alternate-reverse}
   @keyframes lpFloat{to{transform:translate(-60px,40px) scale(1.12)}}
-  .lp-simple .lp-hero-copy > *{animation:rise .7s var(--ease) both}
-  .lp-simple .lp-hero-copy > :nth-child(2){animation-delay:.08s}
-  .lp-simple .lp-hero-copy > :nth-child(3){animation-delay:.16s}
-  .lp-simple .lp-hero-copy > :nth-child(4){animation-delay:.24s}
-  .lp-simple .lp-hero-copy > :nth-child(5){animation-delay:.32s}
-  .lp-simple .lp-hero-copy > :nth-child(n+6){animation-delay:.4s}
+  /* the hero settles into place but is readable from the first frame (never starts invisible) */
+  .lp-simple .lp-hero-copy > *{animation:lpLift .8s var(--ease) both}
+  .lp-simple .lp-hero-copy > :nth-child(2){animation-delay:.04s}
+  .lp-simple .lp-hero-copy > :nth-child(3){animation-delay:.08s}
+  .lp-simple .lp-hero-copy > :nth-child(4){animation-delay:.12s}
+  .lp-simple .lp-hero-copy > :nth-child(5){animation-delay:.16s}
+  .lp-simple .lp-hero-copy > :nth-child(n+6){animation-delay:.2s}
+  @keyframes lpLift{from{opacity:.55;transform:translateY(14px)}}
   .lp-ticker-text.in{animation:lpTick .5s var(--ease) both}
   @keyframes lpTick{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
   .lp-li{animation:cardIn .45s var(--ease) both;animation-delay:calc(var(--i,0) * 55ms)}
@@ -1650,3 +1652,107 @@ dialog::backdrop{
   .lp-marquee-track > div{flex-wrap:wrap;justify-content:center;padding:0}
   .lp-marquee-track > div + div{display:none}
 }
+
+/* =====================================================================
+   «السوق هلّق» live panel (Dec 11): the counters, new ads per day, the newest ads.
+   The numbers come inside the page itself, so this is full from the first frame.
+   ===================================================================== */
+.lp-live{
+  position:relative;overflow:hidden;width:100%;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:20px;text-align:right;
+  background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 24px 60px -36px rgba(0,0,0,.75);
+}
+.lp-live-head{display:flex;align-items:center;gap:8px;min-width:0}
+.lp-live-head h2{margin:0;font-family:var(--font-display);font-size:1rem;font-weight:800;color:var(--hero-ink)}
+.lp-live-ago{margin-inline-start:auto;font-size:.76rem;color:var(--hero-muted);white-space:nowrap}
+.lp-live .lp-counters{grid-template-columns:1fr 1fr;gap:8px}
+.lp-live .lp-counter-card{min-width:0;padding:12px 12px 8px}
+.lp-cc-top{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.lp-counter-card .lp-cc-top b{display:inline-block;font-size:clamp(1.55rem,6.4vw,2.05rem);letter-spacing:-.01em}
+.lp-today{
+  font-style:normal;font-size:.72rem;font-weight:800;line-height:1.6;padding:0 7px;border-radius:999px;white-space:nowrap;
+  background:rgba(45,184,138,.2);color:#C8F3E1;
+}
+.tr-accent .lp-today{background:rgba(252,165,165,.16);color:#FFDADA}
+.lp-counter-card .lp-cc-label{font-size:.8rem;color:var(--hero-muted)}
+.lp-spark{display:block;width:100%;height:30px;margin-top:6px;color:var(--mint);overflow:visible}
+.tr-accent .lp-spark{color:#FCA5A5}
+.lp-spark .a{fill:currentColor;opacity:.16}
+.lp-spark .l{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.lp-spark circle{fill:currentColor;transform-box:fill-box;transform-origin:center}
+.lp-spark .r{opacity:0}
+.lp-spark-note{margin:-2px 0 0;font-size:.74rem;color:var(--hero-muted)}
+.lp-live .lp-ticker{margin-top:2px}
+
+/* Desktop: the newest ads move slowly upwards (phones get the one-line ticker instead) */
+.lp-feed{display:none}
+.lp-feed-title{margin:0;font-size:.8rem;font-weight:800;color:var(--hero-muted)}
+.lp-feed-window{
+  position:relative;height:244px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);
+}
+.lp-feed-track{list-style:none;margin:0;padding:6px 0;display:flex;flex-direction:column;gap:6px}
+.lp-feed-item{
+  all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:1px;width:100%;min-width:0;
+  padding:9px 12px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.08);
+  transition:border-color .15s,background .15s;
+}
+.lp-feed-item:hover,.lp-feed-item:focus-visible{border-color:var(--mint);background:rgba(45,184,138,.1)}
+.lp-feed-item:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.lp-feed-item b{font-size:.9rem;font-weight:700;color:var(--hero-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-feed-item span{font-size:.76rem;color:var(--hero-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .lp-simple .lp-title .brand{
+    background:linear-gradient(100deg,var(--mint) 20%,#D9FBEC 40%,var(--mint) 60%);background-size:250% 100%;background-position:100% 0;
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+}
+
+@media (min-width:1080px){
+  /* two columns: the words and the search on the right, the live market on the left */
+  .lp-simple .lp-hero-copy{
+    max-width:76rem;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);column-gap:48px;row-gap:14px;
+    align-items:start;text-align:right;
+  }
+  .lp-simple .lp-hero-copy > *{grid-column:1}
+  .lp-simple .lp-hero-copy > .lp-live{grid-column:2;grid-row:1 / span 6}
+  .lp-simple .lp-pulse{justify-self:start}
+  .lp-simple .lp-title{font-size:clamp(2.3rem,3.4vw,3.1rem);line-height:1.2}
+  .lp-simple .lp-lead{max-width:34rem}
+  .lp-simple .lp-search-country{margin-inline:0}
+  .lp-feed:not([hidden]){display:flex;flex-direction:column;gap:8px}
+  .lp-feed-window{height:clamp(244px,42vh,380px)}
+  .lp-live .lp-ticker{display:none}
+  .lp-live{padding:18px}
+}
+
+@media (prefers-reduced-motion:no-preference){
+  .lp-spark .l{stroke-dasharray:100;stroke-dashoffset:100;animation:lpDraw 1.6s var(--ease) .15s forwards}
+  .lp-spark .a{animation:lpAreaIn 1s ease .8s both}
+  .lp-spark .d{animation:lpPop .45s var(--ease) 1.5s both}
+  .lp-spark .r{animation:lpRing 2.4s ease-out 1.9s infinite}
+  @keyframes lpDraw{to{stroke-dashoffset:0}}
+  @keyframes lpAreaIn{from{opacity:0}}
+  @keyframes lpPop{from{transform:scale(0)}}
+  @keyframes lpRing{0%{transform:scale(1);opacity:.7}100%{transform:scale(3.4);opacity:0}}
+  .lp-today:not([hidden]){animation:lpBadge .5s var(--ease) .9s both}
+  @keyframes lpBadge{from{opacity:0;transform:translateY(6px) scale(.9)}}
+  .lp-live::after{
+    content:"";position:absolute;inset:0 0 auto;height:1px;pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(45,184,138,.95),transparent);transform:translateX(100%);
+    animation:lpScan 5s ease-in-out 1s infinite;
+  }
+  @keyframes lpScan{0%{transform:translateX(100%)}60%,100%{transform:translateX(-100%)}}
+  .lp-feed-track{animation:lpFeed calc(var(--n,8) * 3.4s) linear infinite}
+  .lp-feed-window:hover .lp-feed-track,.lp-feed-window:focus-within .lp-feed-track{animation-play-state:paused}
+  @keyframes lpFeed{to{transform:translateY(calc(-50% - 3px))}}
+  .lp-simple .lp-title .brand{animation:lpShine 6s ease-in-out 1.2s infinite}
+  @keyframes lpShine{0%{background-position:100% 0}45%,100%{background-position:0 0}}
+}
+
+/* Phones at 360px: the quick-filter row scrolls sideways inside itself; it must never widen the page.
+   (The auto side margins made <main> size to its content, so give it the full width explicitly.) */
+.landing-view > main.lp-main{width:100%;min-width:0}
+.lp-main > *{min-width:0}

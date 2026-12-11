@@ -1,6 +1,7 @@
 """HTTP API and the website.  uvicorn app.api:app --port 8000"""
 from __future__ import annotations
 
+import functools
 import gc
 import hmac
 import html
@@ -12,7 +13,7 @@ import os
 import secrets
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
@@ -217,15 +218,60 @@ def _fold_alts(rx: str) -> str:
 _POPULAR_RX = [(lbl, q, re.compile(_fold_alts(rx), re.I)) for lbl, q, rx in POPULAR_ROLES]
 
 
-def _popular_roles(rows, limit: int = 10) -> list[dict]:
+@functools.lru_cache(maxsize=60000)
+def _title_roles(title: str) -> tuple[str, ...]:
+    """The «الأكثر طلباً» roles one title belongs to. Titles repeat a lot and never change, so this is remembered:
+    running ~20 patterns over every open job on every request was most of the time a job list took."""
     from .arabic import fold
-    titles = [fold(r["title"] or "") for r in rows]
-    out = []
-    for lbl, q, rx in _POPULAR_RX:
-        n = sum(1 for t in titles if rx.search(t))
-        if n >= 3:
-            out.append({"label": lbl, "q": q, "count": n})
+    t = fold(title or "")
+    return tuple(lbl for lbl, _, rx in _POPULAR_RX if rx.search(t))
+
+
+def _popular_roles(rows, limit: int = 10) -> list[dict]:
+    counts = Counter(lbl for r in rows for lbl in _title_roles(r["title"] or ""))
+    out = [{"label": lbl, "q": q, "count": counts[lbl]} for lbl, q, _ in _POPULAR_RX if counts[lbl] >= 3]
     return sorted(out, key=lambda x: -x["count"])[:limit]
+
+
+def _jobs_version() -> int:
+    """Moves whenever any job row changes (a trigger in db._migrate); -1 when it can't be read."""
+    try:
+        row = con.execute("SELECT n FROM jobs_version WHERE k=1").fetchone()
+        return int(row[0]) if row else -1
+    except Exception:
+        return -1
+
+
+def _cached_answer(ttl: float, size: int):
+    """Same question on the same jobs → the same answer, kept until a job changes, the day turns, or `ttl` passes.
+    The free server is slow: a Syria job list took ~3s to build there, every time, for every visitor."""
+    def deco(fn):
+        store: OrderedDict = OrderedDict()
+        lock = threading.Lock()
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            ver = _jobs_version()
+            if ver < 0:
+                return fn(*args, **kwargs)
+            key = (args, tuple(sorted(kwargs.items())), ver, _today())
+            now_t = time.monotonic()
+            with lock:
+                hit = store.get(key)
+                if hit and now_t - hit[0] < ttl:
+                    store.move_to_end(key)
+                    return hit[1]
+            out = fn(*args, **kwargs)
+            with lock:
+                store[key] = (now_t, out)
+                store.move_to_end(key)
+                while len(store) > size:
+                    store.popitem(last=False)
+            return out
+
+        wrapper.cache_clear = store.clear
+        return wrapper
+    return deco
 
 
 def _quick_fields(r, cache: dict) -> dict:
@@ -426,6 +472,7 @@ def suggest(q: str = "", limit: int = Query(8, le=15), short: bool = False):
 
 
 @app.get("/api/jobs")
+@_cached_answer(ttl=300, size=48)
 def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, sub: str | None = None,
          city: str | None = None, kind: str | None = None, q: str | None = None, official: bool | None = None,
          new: bool = False, expired: bool = False, gender: str | None = None, country: str | None = None,
@@ -482,10 +529,9 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
     sectored = [r for r in base if not sector or r["sector"] == sector]
     rows = [r for r in sectored if (not fields_sel or r["field"] in fields_sel) and (not subs_sel or r["subfield"] in subs_sel)]
     popular = _popular_roles(rows)  # before the role filter, so the other roles keep their numbers
-    role_rx = next((rx for lbl, _, rx in _POPULAR_RX if lbl == (role or "").strip()), None)
-    if role_rx:
-        from .arabic import fold
-        rows = [r for r in rows if role_rx.search(fold(r["title"] or ""))]
+    role_lbl = (role or "").strip()
+    if role_lbl and any(lbl == role_lbl for lbl, _, _ in _POPULAR_RX):
+        rows = [r for r in rows if role_lbl in _title_roles(r["title"] or "")]
     suggestion = sq.fuzzy_suggestion(con, q_clean) if (q_clean and not rows) else None
     fields = Counter(r["field"] for r in sectored)
     subs = Counter(r["subfield"] for r in sectored if r["field"] == "computer" and r["subfield"])
@@ -508,8 +554,7 @@ def jobs(edu: str | None = None, lower: bool = False, field: str | None = None, 
                      edu_group=edu_group, source=source, exp=exp, instant=instant, sort=sort, limit=limit,
                      offset=offset, smart=False, shift=shift, quick=quick, role=role)
         if retry["total"]:
-            retry["understood"], retry["corrected"] = understood, suggestion
-            return retry
+            return {**retry, "understood": understood, "corrected": suggestion}  # a copy: `retry` may be cached
     return {"total": len(rows), "jobs": [db.row_to_dict(con, r) for r in page_rows],
             "understood": understood, "corrected": None,
             "terms": hl_terms,
@@ -689,7 +734,13 @@ def _country_summary(country_code: str) -> dict:
         if r["education"] in ("basic", "none") or r["education"] is None:
             no_degree += 1
     today_iso = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    # New ads per day over the last 14 full days (oldest first): the little line under each counter on the home page
+    today_d = datetime.now(timezone.utc).date()
+    days = [(today_d - timedelta(days=i)).isoformat() for i in range(14, 0, -1)]
+    per_day = Counter((r["posted_at"] or "")[:10] for r in all_rows)
     return {
+        "daily": [per_day.get(d, 0) for d in days],
+        "daily_to": days[-1],
         "open": len(open_rows),
         "six_months": len(all_rows),
         "junior": sum(1 for r in open_rows if r["experience"] is not None and r["experience"] <= 2),
@@ -1177,6 +1228,7 @@ def admin_health(x_admin_token: str | None = Header(None)):
 
 
 @app.get("/api/pulse")
+@_cached_answer(ttl=900, size=24)
 def pulse(city: str | None = None, edu: str | None = None, country: str | None = None):
     """«نبض السوق»: what is asked for most, by month, field, city and education, over the last 6 months."""
     c_code = "tr" if country == "tr" else "sy"
@@ -1605,6 +1657,88 @@ def app_web(path: str, request: Request):
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return FileResponse(send, media_type=_APP_TYPES.get(f.suffix, "application/octet-stream"), headers=headers)
+
+
+# ---------------------------------------------------------------- the home page, with its numbers already inside
+# The page used to arrive empty and then ask for /api/meta, /api/stats and the newest jobs: on a slow phone or a
+# slow free server that meant seconds of «…». Now the same answers travel inside the page (a JSON block the script
+# reads), so the counters start counting and the newest jobs show at first paint.
+_index_cache: dict[str, tuple[float, str]] = {}
+
+
+def _index_template() -> str:
+    path = config.FRONTEND_DIR / "index.html"
+    mtime = path.stat().st_mtime
+    hit = _index_cache.get("index")
+    if not hit or hit[0] != mtime:
+        hit = _index_cache["index"] = (mtime, path.read_text(encoding="utf-8"))
+    return hit[1]
+
+
+def _boot_payload() -> dict:
+    latest = jobs(country="sy", sort="recent", limit=8)
+    return {
+        "v": 1,
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "meta": meta(),
+        "stats": stats(),
+        "latest": {"sy": {"jobs": latest["jobs"], "popular": latest["facets"]["popular"]}},
+        "sources": sum(1 for s in sources()["sources"] if s.get("open")),
+    }
+
+
+def _boot_script() -> str:
+    data = json.dumps(_boot_payload(), ensure_ascii=False, separators=(",", ":"))
+    # Safe inside <script>: no «</script>» and no line separators that end a JS string
+    data = data.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return f'<script type="application/json" id="laqeetBoot">{data}</script>'
+
+
+_boot_state: dict = {"key": None, "t": 0.0, "script": ""}
+_boot_lock = threading.Lock()
+_boot_busy = threading.Event()
+
+
+def _refresh_boot() -> None:
+    try:
+        key = (_jobs_version(), _today())
+        script = _boot_script()
+        with _boot_lock:
+            _boot_state.update(key=key, t=time.monotonic(), script=script)
+    except Exception:
+        log.exception("home: boot data failed")
+    finally:
+        _boot_busy.clear()
+
+
+def _home_boot_script() -> str:
+    """The data block for the page, never making the page wait for it: when the jobs changed, the last block goes
+    out now (numbers a few minutes old at most) and a fresh one is built in the background for the next visitor."""
+    key = (_jobs_version(), _today())
+    with _boot_lock:
+        cur = dict(_boot_state)
+        if cur["key"] == key and time.monotonic() - cur["t"] < 120:
+            return cur["script"]
+        start = not _boot_busy.is_set()
+        if start:
+            _boot_busy.set()
+    if start:
+        th = threading.Thread(target=_refresh_boot, daemon=True, name="home-boot")
+        th.start()
+        if not cur["script"]:
+            th.join(0.6)  # the very first page after a start: worth a short wait
+            with _boot_lock:
+                return _boot_state["script"]
+    return cur["script"]
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+def home_page():
+    page = _index_template()
+    if script := _home_boot_script():
+        page = page.replace("</body>", script + "\n</body>", 1)
+    return HTMLResponse(page)
 
 
 app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="site")

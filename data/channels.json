@@ -500,5 +500,13 @@
     "official": false,
     "country": "sy",
     "sector": "private"
+  },
+  "competitions_0": {
+    "source": "competitions_0",
+    "label": "مسابقات حكومية",
+    "kind": "formal",
+    "official": false,
+    "country": "sy",
+    "sector": "gov"
   }
 }

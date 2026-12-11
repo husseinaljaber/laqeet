@@ -16,6 +16,9 @@
   background:var(--surface);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);outline:none;
 }
 .box textarea{min-height:7.5rem;resize:vertical}
+/* a long option inside a list must never make a form wider than a small phone */
+.box{min-width:0}
+.box input,.box textarea,.box select{min-width:0;max-width:100%}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14.5rem),1fr));gap:12px}
 .hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0}
 .ok{color:var(--accent);font-weight:600}

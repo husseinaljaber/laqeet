@@ -314,11 +314,39 @@ _FOREIGN_EN_ONSITE_RE = re.compile(
 )
 
 
+_FOREIGN_PLACES = (r"(?:دولة\s+|مدينة\s+)?(?:الإمارات|الامارات|دبي|أبوظبي|ابوظبي|أبو\s*ظبي|ابو\s*ظبي|الشارقة|عجمان|السعودية|"
+                   r"السعوديه|الرياض|جدة|جده|الدمام|قطر|الدوحة|الكويت|البحرين|مسقط|سلطنة\s+عمان|لبنان|بيروت|الأردن|الاردن|"
+                   r"العراق|بغداد|أربيل|اربيل|دهوك|كردستان\s+العراق|مصر|القاهرة|ليبيا|بنغازي|السودان|ألمانيا|المانيا|هولندا|"
+                   r"السويد|النمسا|فرنسا|بريطانيا|أوروبا|اوروبا|قبرص|روسيا|اليمن)(?![ء-ي])")
+# «للعمل في دبي»، «مكان العمل: أربيل»، «السفر والإقامة في العراق»: the place of work itself is abroad. The site is
+# Syria and Turkey only for now, so these go even when a Syrian city is named too (often where the interview is).
+_FOREIGN_WORKPLACE_RE = re.compile(
+    r"(?:للعمل|العمل|مكان\s+العمل|موقع\s+العمل|مقر\s+العمل|الدوام|للسفر|السفر|والإقامة|والاقامة|الإقامة|الاقامة)"
+    r"\s*[:：\-–]?\s*(?:في\s+|ب|إلى\s+|الى\s+)?" + _FOREIGN_PLACES)
+_FOREIGN_WORKPLACE_STRONG_RE = re.compile(
+    r"(?:مكان\s+العمل|موقع\s+العمل|مقر\s+العمل|للعمل\s+في|للسفر\s+(?:إلى|الى)|السفر\s+والإقامة\s+في|السفر\s+والاقامة\s+في)"
+    r"\s*[:：\-–]?\s*" + _FOREIGN_PLACES)
+# «خبرة بالعمل في السعودية» is about the person; «توظيف موظفين للعمل في الإمارات» is a recruiter's job here.
+_ABOUT_SOMEONE_ELSE_RE = re.compile(r"(?<![ء-ي])(?:و|ب|ل|ال|بال|وال)?(?:خبرة|خبره|خبرات|توظيف|استقطاب|تعيين)(?![ء-ي])")
+
+
+def workplace_abroad(text: str, has_local_city: bool = False) -> bool:
+    """The ad says the work itself happens outside Syria and Turkey."""
+    t = unicodedata.normalize("NFKC", text or "")
+    rx = _FOREIGN_WORKPLACE_STRONG_RE if has_local_city else _FOREIGN_WORKPLACE_RE
+    for m in rx.finditer(t):
+        if not _ABOUT_SOMEONE_ELSE_RE.search(t[max(0, m.start() - 35):m.start()]):
+            return True
+    return False
+
+
 def is_foreign_non_target(text: str = "", apply_url: str | None = None, email: str | None = None, has_local_city: bool = False) -> bool:
     """Return True for clearly non-Syria/non-Turkey listings (e.g. Egypt CIB/Intersport-EG, Gulf)."""
     if email and _FOREIGN_EMAIL_TLD.search(email):
         return True
     if apply_url and _FOREIGN_URL_RE.search(apply_url):
+        return True
+    if text and workplace_abroad(text, has_local_city):
         return True
     if not has_local_city and text:
         norm_text = unicodedata.normalize("NFKC", text)

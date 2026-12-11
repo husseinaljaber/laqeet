@@ -224,6 +224,13 @@ def _migrate(con: sqlite3.Connection) -> None:
         if col not in cols:
             con.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
     con.execute("CREATE INDEX IF NOT EXISTS jobs_filter ON jobs(status, country, sector, expires_on, posted_at)")
+    # A counter that moves whenever any job row changes, from any connection (collector, bot, admin), so the
+    # site can keep its answers until the jobs really change (api._cached_answer).
+    con.execute("CREATE TABLE IF NOT EXISTS jobs_version (k INTEGER PRIMARY KEY CHECK (k = 1), n INTEGER NOT NULL)")
+    con.execute("INSERT OR IGNORE INTO jobs_version (k, n) VALUES (1, 0)")
+    for op in ("INSERT", "UPDATE", "DELETE"):
+        con.execute(f"CREATE TRIGGER IF NOT EXISTS jobs_version_{op.lower()} AFTER {op} ON jobs "
+                    "BEGIN UPDATE jobs_version SET n = n + 1 WHERE k = 1; END")
     # Auto-backfill jobs_fts once if jobs exist while FTS5 is empty or lacks aux_text column
     fts_cols = {r[1] for r in con.execute("PRAGMA table_info(jobs_fts)")}
     if "aux_text" not in fts_cols:
@@ -1205,7 +1212,7 @@ LISTING_DEADLINE_FIX = "1"
 _LISTING_END_SOURCES = {"jobinsyria": 30}  # source → the days its listings stay up (their «expiry», not a deadline)
 
 
-FOREIGN_FIX = "3"
+FOREIGN_FIX = "4"
 # Channels we stopped reading because most of their ads are for another country
 DROPPED_SOURCES = ("freejobs5",)
 

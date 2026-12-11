@@ -274,6 +274,20 @@
   }
 
   const BOOT_KEY = 'laqeet.boot.v1';
+  // The numbers and newest jobs the server put inside the page itself (app/api.py home_page): the first paint
+  // needs no request. Missing when the page came from somewhere else (old copy, another page): then we ask as before.
+  const EMBED = (() => {
+    try {
+      const node = document.getElementById('laqeetBoot');
+      const b = node ? JSON.parse(node.textContent) : null;
+      return b && b.meta && b.stats && (b.stats.open_sy || b.stats.open) ? b : null;
+    } catch (_) { return null; }
+  })();
+  const embedAge = () => {
+    const t = EMBED ? Date.parse(EMBED.at || '') : NaN;
+    return Number.isFinite(t) ? Date.now() - t : Infinity;
+  };
+  const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
   function readBoot() {
     try {
       const b = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null');
@@ -3084,11 +3098,11 @@
   }
 
   function countUp(node, to) {
-    if (reduce) { node.textContent = to; return; }
-    const t0 = performance.now(), dur = 1200;
+    if (reduce) { node.textContent = fmtN(to); return; }
+    const t0 = performance.now(), dur = 1400;
     const step = (t) => {
       const p = Math.min(1, (t - t0) / dur);
-      node.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
+      node.textContent = fmtN(Math.round(to * (1 - Math.pow(1 - p, 3))));
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -3381,12 +3395,15 @@
     const items = jobs.filter((j) => j.title).slice(0, 8);
     if (!items.length) { btn.hidden = true; return; }
     let i = 0;
+    const tag = $('lpTickerTag');
     const show = () => {
       const j = items[i % items.length];
       const where = (j.cities || [])[0] || (j.country === 'tr' ? 'تركيا' : 'سوريا');
       txt.classList.remove('in');
       void txt.offsetWidth;
       txt.textContent = `${j.title} · ${where}`;
+      // the ad's real age, never a blanket «just now»
+      if (tag) tag.textContent = isFresh(j.posted_at) && ago(j.posted_at) ? `نزل ${ago(j.posted_at)}` : (ago(j.posted_at) || 'جديد');
       txt.classList.add('in');
       btn.onclick = () => openDetail(j);
       i += 1;
@@ -3395,6 +3412,45 @@
     show();
     if (!reduce && items.length > 1) tickerTimer = setInterval(() => { if (!document.hidden) show(); }, 3600);
   }
+  // Desktop: the newest ads, newest first, scrolling slowly in a loop (paused under the mouse).
+  function startFeed(jobs) {
+    const wrap = $('lpFeedWrap'), track_ = $('lpFeed');
+    if (!wrap || !track_) return;
+    const items = jobs.filter((j) => j.title).slice(0, 8);
+    if (items.length < 3) { wrap.hidden = true; return; }
+    const row = (j, i, copy) => el('li', { style: `--i:${i}`, 'aria-hidden': copy ? 'true' : null },
+      el('button', { type: 'button', class: 'lp-feed-item', tabindex: copy ? '-1' : null, onclick: () => openDetail(j) },
+        el('b', null, j.title),
+        el('span', null, [(j.cities || [])[0] || (j.country === 'tr' ? 'تركيا' : 'سوريا'), ago(j.posted_at)].filter(Boolean).join(' · '))));
+    // two copies make the loop seamless; the second is hidden from screen readers and the keyboard
+    track_.replaceChildren(...items.map((j, i) => row(j, i, false)), ...(reduce ? [] : items.map((j, i) => row(j, i, true))));
+    track_.style.setProperty('--n', String(items.length));
+    wrap.hidden = false;
+  }
+  function renderLatestRows(box, country, filter, data) {
+    const popBox = $('lpPopular');
+    if (popBox && !filter) {
+      const pop = ((data && data.facets && data.facets.popular) || []).slice(0, 8);
+      popBox.hidden = !pop.length;
+      popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), ...pop.map((x) => el('button', {
+        type: 'button', class: 'lp-pop-chip',
+        onclick: () => { track('role', x.label); enterBoard({ country, role: x.label }); }
+      }, x.label, el('b', null, String(x.count)))));
+    }
+    const jobs = (data && data.jobs) || [];
+    if (!filter) { startTicker(jobs); startFeed(jobs); }
+    if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات بهالفلتر هلّق، جرّب غيره')); return; }
+    box.replaceChildren(...jobs.map((j, i) => {
+      const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
+      const who = cleanEmployer(j);
+      return el('li', { class: 'lp-li', style: `--i:${i}` }, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
+        el('b', null, isFresh(j.posted_at) ? el('em', { class: 'lp-new' }, 'جديد') : null, j.title || 'إعلان شغل'),
+        el('span', null, [who, where].filter(Boolean).join(' · ')),
+        el('small', null, ago(j.posted_at))
+      ));
+    }));
+  }
+  let usedEmbedLatest = false;
   async function renderLatest(country, filter = latestFilter) {
     const box = $('lpLatestList');
     const key = `${country}|${filter}`;
@@ -3408,6 +3464,13 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
+    // The page arrived with the newest Syria jobs inside: show them at once, ask the server only if that copy is old.
+    const embedded = !filter && country === 'sy' && !usedEmbedLatest && EMBED && EMBED.latest && EMBED.latest.sy;
+    if (embedded) {
+      usedEmbedLatest = true;
+      renderLatestRows(box, country, filter, { jobs: embedded.jobs, facets: { popular: embedded.popular } });
+      if (embedAge() < 10 * 60000) return;
+    }
     box.classList.add('is-loading');
     try {
       const qs = new URLSearchParams({ country, sort: 'recent', limit: '8' });
@@ -3415,31 +3478,12 @@
       const data = await get(`/jobs?${qs}`);
       if (latestFor !== key) return;
       box.classList.remove('is-loading');
-      const popBox = $('lpPopular');
-      if (popBox && !filter) {
-        const pop = ((data && data.facets && data.facets.popular) || []).slice(0, 8);
-        popBox.hidden = !pop.length;
-        popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), ...pop.map((x) => el('button', {
-          type: 'button', class: 'lp-pop-chip',
-          onclick: () => { track('role', x.label); enterBoard({ country, role: x.label }); }
-        }, x.label, el('b', null, String(x.count)))));
-      }
-      const jobs = (data && data.jobs) || [];
-      if (!filter) startTicker(jobs);
-      if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات بهالفلتر هلّق، جرّب غيره')); return; }
-      box.replaceChildren(...jobs.map((j, i) => {
-        const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
-        const who = cleanEmployer(j);
-        return el('li', { class: 'lp-li', style: `--i:${i}` }, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
-          el('b', null, isFresh(j.posted_at) ? el('em', { class: 'lp-new' }, 'جديد') : null, j.title || 'إعلان شغل'),
-          el('span', null, [who, where].filter(Boolean).join(' · ')),
-          el('small', null, ago(j.posted_at))
-        ));
-      }));
+      renderLatestRows(box, country, filter, data);
     } catch (_) {
       latestFor = '';
       box.classList.remove('is-loading');
-      box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما قدرنا نجيب الإعلانات هلّق، جرّب بعد شوي'));
+      // the copy that came inside the page is still worth showing; only an empty list gets the message
+      if (!embedded) box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما قدرنا نجيب الإعلانات هلّق، جرّب بعد شوي'));
     }
   }
   function setupLatestFilters() {
@@ -3512,6 +3556,7 @@
       const list = ((data && data.sources) || []).filter((x) => x.open > 0 && x.label);
       if (list.length < 6) return;
       $('lpSrcCount').textContent = String(list.length);
+      if (list.length !== SRC_COUNT) { SRC_COUNT = list.length; renderPulse(); }
       const top = list.slice(0, 24);
       const item = (x) => el('span', { class: `lp-src lp-src-${x.kind === 'telegram' ? 'tg' : 'site'}` }, x.label);
       // Two copies side by side make the loop seamless; the second is hidden from screen readers.
@@ -3521,18 +3566,59 @@
   }
 
   // The live strip at the top of the hero: real numbers from /api/stats, nothing made up.
+  let SRC_COUNT = (EMBED && EMBED.sources) || 0;
   function renderPulse() {
     const box = $('lpPulse'), txt = $('lpPulseText');
     if (!box || !txt || !STATS) return;
-    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+    const bc = STATS.by_country || {};
+    const today = ((bc.sy && bc.sy.today) || STATS.today || 0) + ((bc.tr && bc.tr.today) || 0);
     const parts = [];
-    if (STATS.today) parts.push(`${fmt(STATS.today)} شغل جديد اليوم`);
-    if (STATS.employers) parts.push(`${fmt(STATS.employers)} جهة عم توظّف`);
+    if (today) parts.push(`${fmtN(today)} شغل جديد اليوم`);
+    if (SRC_COUNT) parts.push(`من ${fmtN(SRC_COUNT)} مصدر`);
+    else if (STATS.employers) parts.push(`${fmtN(STATS.employers)} جهة عم توظّف`);
     if (!parts.length) { box.hidden = true; return; }
-    const t = Date.parse(STATS.updated_at || '');
-    if (Number.isFinite(t)) parts.push(`آخر تحديث ${ago(STATS.updated_at)}`);
     txt.textContent = parts.join(' · ');
     box.hidden = false;
+  }
+
+  // «السوق هلّق»: when the numbers were updated, new ads per day (a little line under each counter), new today.
+  function sparkPaths(vals, w = 120, h = 30) {
+    const max = Math.max(1, ...vals), n = vals.length;
+    const pts = vals.map((v, i) => [i * w / (n - 1), h - 3 - (v / max) * (h - 9)]);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    return { line, area: `${line} L${w} ${h} L0 ${h} Z`, last: pts[n - 1] };
+  }
+  function renderLive() {
+    if (!STATS) return;
+    const agoBox = $('lpLiveAgo');
+    if (agoBox) agoBox.textContent = Number.isFinite(Date.parse(STATS.updated_at || '')) ? `آخر تحديث ${ago(STATS.updated_at)}` : '';
+    let drew = false;
+    ['sy', 'tr'].forEach((c) => {
+      const st = STATS.by_country && STATS.by_country[c];
+      const svg = document.querySelector(`.lp-spark[data-spark="${c}"]`);
+      if (svg && st && Array.isArray(st.daily) && st.daily.length > 1 && st.daily.some(Boolean)) {
+        const vals = st.daily.map((v) => Number(v) || 0);
+        // drawn at the box's real width, so the line and the dot are never stretched
+        const w = Math.max(60, Math.round(svg.getBoundingClientRect().width || 120));
+        const k = `${vals.join(',')}@${w}`;
+        if (svg.dataset.k !== k) {
+          const p = sparkPaths(vals, w);
+          const [x, y] = [p.last[0].toFixed(1), p.last[1].toFixed(1)];
+          svg.setAttribute('viewBox', `0 0 ${w} 30`);
+          svg.innerHTML = `<path class="a" d="${p.area}"/><path class="l" d="${p.line}" pathLength="100"/>`
+            + `<circle class="r" cx="${x}" cy="${y}" r="2.6"/><circle class="d" cx="${x}" cy="${y}" r="2.6"/>`;
+          svg.dataset.k = k;
+        }
+        drew = true;
+      }
+      const t = document.querySelector(`.lp-today[data-today="${c}"]`);
+      if (t && st && st.today) {
+        t.textContent = `\u2066+${fmtN(st.today)}\u2069 جديد`;  // the «+» stays before the number in RTL
+        t.title = 'إعلانات نزلت بآخر ٢٤ ساعة';
+        t.hidden = false;
+      }
+    });
+    if ($('lpSparkNote')) $('lpSparkNote').hidden = !drew;
   }
 
   function setupOnboarding() {
@@ -3579,14 +3665,21 @@
     // The free server sleeps when nobody visits and takes up to a minute to wake. Show the last numbers this
     // device saw right away (never a row of zeros), and wait patiently for the fresh ones.
     const fetchBoot = () => Promise.all([getWithRetry('/meta', 7, 2500), getWithRetry('/stats', 7, 2500)]);
-    const boot = readBoot();
+    // The page itself usually carries the numbers (see EMBED): use them unless this device saw newer ones.
+    const saved = readBoot();
+    const embedWins = Boolean(EMBED) && (!saved || String(EMBED.stats.updated_at || '') >= String(saved.stats.updated_at || ''));
+    const boot = embedWins ? { meta: EMBED.meta, stats: EMBED.stats } : saved;
     let freshBoot = null;
     let wakeNote = null;
     try {
       if (boot) {
         [META, STATS] = [boot.meta, boot.stats];
-        freshBoot = fetchBoot();
-        freshBoot.catch(() => {});
+        if (embedWins) saveBoot(META, STATS);
+        // a copy made in the last few minutes is as fresh as an answer would be: don't wake the server for it
+        if (!(embedWins && embedAge() < 10 * 60000)) {
+          freshBoot = fetchBoot();
+          freshBoot.catch(() => {});
+        }
       } else {
         const wakeTimer = setTimeout(() => {
           wakeNote = el('div', { id: 'wakeNote', class: 'wake-note', role: 'status' },
@@ -3623,12 +3716,12 @@
     // Populate metadata & periodic live sync (every 20 min collector)
     const updateLiveLabel = () => {
       if (STATS && STATS.updated_at) {
-        const mins = (META && META.update_minutes) || 20;
         document.querySelectorAll('.updated').forEach((n) => {
           n.textContent = `محدّث ${ago(STATS.updated_at)}`;
-          n.title = `منجيب الإعلانات الجديدة كل ${mins} دقيقة`;
+          n.title = 'منجيب الإعلانات الجديدة من كل المصادر كذا مرة باليوم';
         });
       }
+      renderLive();
     };
     updateLiveLabel();
 
@@ -3649,7 +3742,7 @@
         const newCounts = getStatCounts();
         document.querySelectorAll('[data-count]').forEach((node) => {
           const k = node.dataset.count;
-          if (newCounts[k] != null) node.textContent = newCounts[k];
+          if (newCounts[k] != null) node.textContent = fmtN(newCounts[k]);
         });
         populateLandingPortals();
         updateBoardHeroStats(state.country);

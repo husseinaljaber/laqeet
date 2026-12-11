@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=56">
+<link rel="stylesheet" href="app.css?v=57">
 <script src="ui.js?v=44"></script>
 </head>
 <body>
@@ -74,7 +74,7 @@
       <div class="lp-hero-copy">
         <a class="lp-pulse" id="lpPulse" href="pulse.html" hidden><i class="lp-pulse-dot" aria-hidden="true"></i><span id="lpPulseText"></span></a>
         <h1 class="lp-title"><span class="brand">لقيت</span> شغلك بسوريا وتركيا</h1>
-        <p class="lp-lead">كل إعلانات الشغل بمكان واحد. ببلاش، وبتتحدّث كل ٢٠ دقيقة.</p>
+        <p class="lp-lead">كل إعلانات الشغل بسوريا وتركيا بمكان واحد. ببلاش، ومنذكر مصدر كل إعلان.</p>
 
         <!-- One search box: type it the way you'd say it -->
         <div class="lp-search" role="search">
@@ -90,19 +90,36 @@
           <div class="lp-popular" id="lpPopular" aria-label="الشغل الأكثر طلباً" hidden></div>
         </div>
 
-        <!-- Hook: the newest real ads, one at a time -->
-        <button type="button" class="lp-ticker" id="lpTicker" hidden aria-live="off">
-          <span class="lp-ticker-tag">هلّق نزل</span><span class="lp-ticker-text" id="lpTickerText"></span>
-        </button>
+        <!-- The market right now, from real numbers: counters, new ads per day, the newest ads (desktop: own column) -->
+        <section class="lp-live" id="lpLive" aria-labelledby="lpLiveTitle">
+          <div class="lp-live-head">
+            <i class="lp-pulse-dot" aria-hidden="true"></i>
+            <h2 id="lpLiveTitle">السوق هلّق</h2>
+            <span class="lp-live-ago" id="lpLiveAgo"></span>
+          </div>
+          <div class="lp-counters">
+            <button type="button" class="lp-counter-card hot is-focus" id="lpCounterSy" data-enter-country="sy">
+              <span class="lp-cc-top"><b data-count="open">…</b><em class="lp-today" data-today="sy" hidden></em></span>
+              <span class="lp-cc-label">شغل مفتوح بسوريا</span>
+              <svg class="lp-spark" data-spark="sy" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </button>
+            <button type="button" class="lp-counter-card tr-accent" id="lpCounterTr" data-enter-country="tr">
+              <span class="lp-cc-top"><b data-count="open_tr">…</b><em class="lp-today" data-today="tr" hidden></em></span>
+              <span class="lp-cc-label">شغل مفتوح بتركيا</span>
+              <svg class="lp-spark" data-spark="tr" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </button>
+          </div>
+          <p class="lp-spark-note" id="lpSparkNote" hidden>الخط: إعلانات جديدة كل يوم بآخر أسبوعين</p>
 
-        <div class="lp-counters">
-          <button type="button" class="lp-counter-card hot is-focus" id="lpCounterSy" data-enter-country="sy">
-            <b data-count="open">…</b><span>شغل مفتوح بسوريا</span>
+          <!-- Hook: the newest real ads. Phones: one line at a time; desktop: a slowly moving list -->
+          <button type="button" class="lp-ticker" id="lpTicker" hidden aria-live="off">
+            <span class="lp-ticker-tag" id="lpTickerTag">هلّق نزل</span><span class="lp-ticker-text" id="lpTickerText"></span>
           </button>
-          <button type="button" class="lp-counter-card tr-accent" id="lpCounterTr" data-enter-country="tr">
-            <b data-count="open_tr">…</b><span>شغل مفتوح بتركيا</span>
-          </button>
-        </div>
+          <div class="lp-feed" id="lpFeedWrap" hidden>
+            <h3 class="lp-feed-title">آخر الإعلانات</h3>
+            <div class="lp-feed-window"><ol class="lp-feed-track" id="lpFeed"></ol></div>
+          </div>
+        </section>
 
           <!-- First visit: three quick questions, then straight to the jobs that fit -->
           <div class="lp-onboard rise" style="--d:4" id="onboard" role="region" aria-labelledby="obQ">
@@ -417,6 +434,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=56" defer></script>
+<script src="app.js?v=57" defer></script>
 </body>
 </html>

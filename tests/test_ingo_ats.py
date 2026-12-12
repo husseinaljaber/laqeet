@@ -674,7 +674,7 @@ def test_pitch_generator_and_tracker_ui():
     assert "🇸🇾" not in index_html and "🇹🇷" not in index_html
     assert "🇸🇾" not in app_js and "🇹🇷" not in app_js
     assert "lower: false" in app_js
-    assert "?v=58" in index_html
+    assert "?v=59" in index_html
 
     for fn in (
         "function portalRequiresAccount(",
@@ -686,7 +686,7 @@ def test_pitch_generator_and_tracker_ui():
         "function buildCardTrackBadges(",
         "function stripUnicodeJunk(",
         "function cleanCardSummary(",
-        "function cardBadges(",
+        "function cardFacts(",
         "CARD_EDU_LABEL",
         "CARD_FIELD_LABEL",
         "tpl-subject-input",

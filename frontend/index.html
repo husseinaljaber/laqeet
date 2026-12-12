@@ -27,7 +27,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=58">
+<link rel="stylesheet" href="app.css?v=59">
 <script src="ui.js?v=45"></script>
 </head>
 <body>
@@ -124,6 +124,15 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
             <h3 class="lp-feed-title">آخر الإعلانات</h3>
             <div class="lp-feed-window"><ol class="lp-feed-track" id="lpFeed"></ol></div>
           </div>
+        </section>
+
+        <!-- Phones: the three newest jobs come before the questions (wider screens have the feed column and the list below) -->
+        <section class="lp-hero-latest" id="lpHeroLatest" aria-labelledby="lpHeroLatestHeading">
+          <div class="lp-hero-latest-head">
+            <h2 id="lpHeroLatestHeading">آخر الشغل اللي نزل</h2>
+            <button type="button" class="lp-hero-latest-all" id="lpHeroLatestAll" data-enter-country="sy">شوف الكل <i data-ico="arrow-left" data-ico-cls="ico-sm"></i></button>
+          </div>
+          <ul class="lp-hero-latest-list" id="lpHeroLatestList" aria-live="polite"><li class="lp-hl-wait" aria-hidden="true"></li><li class="lp-hl-wait" aria-hidden="true"></li><li class="lp-hl-wait" aria-hidden="true"></li></ul>
         </section>
 
           <!-- First visit: three quick questions, then straight to the jobs that fit -->
@@ -361,7 +370,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
     <div id="trackerBar" class="tracker-bar" hidden></div>
 
     <!-- Job Cards Grid -->
-    <div class="grid" id="grid"><article class="card skeleton-card" aria-hidden="true"><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-title"></div><div class="skel skel-box"></div><div class="skel skel-desc"></div><div class="skel skel-foot"></div></article><article class="card skeleton-card" aria-hidden="true"><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-title"></div><div class="skel skel-box"></div><div class="skel skel-desc"></div><div class="skel skel-foot"></div></article></div>
+    <div class="grid" id="grid"><article class="card skeleton-card" aria-hidden="true"><div class="skel skel-title"></div><div class="skel skel-title skel-title-2"></div><div class="skel skel-meta"></div><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-foot"></div></article><article class="card skeleton-card" aria-hidden="true"><div class="skel skel-title"></div><div class="skel skel-title skel-title-2"></div><div class="skel skel-meta"></div><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-foot"></div></article></div>
 
     <!-- Pagination -->
     <button class="more" id="more" hidden>عرض المزيد من الشواغر</button>
@@ -439,6 +448,6 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=58" defer></script>
+<script src="app.js?v=59" defer></script>
 </body>
 </html>

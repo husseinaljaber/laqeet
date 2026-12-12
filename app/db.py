@@ -2059,13 +2059,14 @@ def row_to_dict(con, row) -> dict:
 
     d = json.loads(row["data"])
     _enrich_from_raw(d)
-    d.pop("raw", None)
+    raw = d.pop("raw", None) or ""
     if d.get("apply_url") and da.is_disallowed_offline_url(d["apply_url"]):
         d["apply_url"] = None
         d["apply_types"] = tx.infer_apply_types(None, d.get("phones") or [], bool(d.get("whatsapp")), d.get("email"))
     d["id"] = row["id"]
     from .titles import tidy_title
-    short, emp = tidy_title(d.get("title") or "", row["source"] if "source" in row.keys() else "", d.get("employer") or "")
+    short, emp = tidy_title(d.get("title") or "", row["source"] if "source" in row.keys() else "", d.get("employer") or "",
+                            text=raw or d.get("summary") or "")  # a slogan title → the job named in the ad
     if short and short != d.get("title"):
         d["title_full"] = d.get("title")  # the full ad line stays for search, sharing and the detail sheet
         d["title"] = short

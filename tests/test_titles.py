@@ -59,3 +59,54 @@ def test_dropped_channel_jobs_are_hidden(tmp_path, monkeypatch):
                 (json.dumps({"title": "خدمة عملاء", "raw": "خدمة عملاء"}, ensure_ascii=False),))
     con.execute("DELETE FROM meta WHERE key='foreign_fix'")
     assert db.repair_foreign_ads(con) == 1
+
+
+@pytest.mark.parametrize("raw,title", [
+    ("CONSORTIUM MANAGER (INT11988)", "Consortium Manager"),
+    ("Associate Projects Officer - Daily Paid Opportunity - Grade 14 - Syria Field Office", "Associate Projects Officer"),
+    ("Electrical Engineer, Aleppo, Damascus, Homs, Syria", "Electrical Engineer"),
+    ("VA057-2026 Finance Assistant (UNHAS) (SC5) - Damascus (Readvertised)", "Finance Assistant (UNHAS)"),
+    ("Project Assistant - Al-Rastan - Talbiseh", "Project Assistant"),
+    ("Property Executive - Real Estate", "Property Executive - Real Estate"),  # a specialisation, not a place
+    ("CDDU - SYRIA", "CDDU - Syria"),  # no job in it: not cut down to «Syria»
+    ("Legal Assistant (Damascus) مساعد قانوني", "Legal Assistant"),
+    ("قابلة قانونية محافظة دير الزور", "قابلة قانونية"),
+    ("معلم لحام أرغون دمشق", "معلم لحام أرغون"),
+    ("حلاق رجالي ركن الدين", "حلاق رجالي"),
+    ("مسؤول الأمن والاتصال، الرقة، سوريا", "مسؤول الأمن والاتصال"),
+    ("مدير الاتصال المجتمعي سوريا", "مدير الاتصال المجتمعي"),
+    ("مسؤول الشؤون المالية (دمشق)", "مسؤول الشؤون المالية"),
+    ("منسق مشروع (مركز نوى)", "منسق مشروع (مركز نوى)"),
+    ("معلم حمص", "معلم حمص"),  # a cook (chickpeas), not the city
+    ("معلم عربي للعمل في مطعم", "معلم عربي للعمل في مطعم"),  # without «مطعم» it reads «Arabic teacher»
+    ("للعمل في مطعم", "للعمل في مطعم"),
+    ("موظف مؤهل لشغل وظيفة منسق مبيعات", "منسق مبيعات"),
+    ("أبحث عن مستشار تسويق يمتلك", "مستشار تسويق"),
+    ("Some Officer (CALL CENTER) موظف", "Some Officer (Call Center)"),
+])
+def test_tidy_cleanup(raw, title):
+    assert tidy_title(raw, "x")[0] == title
+
+
+def test_business_moves_to_employer_line():
+    assert tidy_title("معلم ملحمة في مطعم بمساكن برزة", "x") == ("معلم ملحمة", "مطعم بمساكن برزة")
+    assert tidy_title("موظف مبيعات هاتفية (إنكليزي بطلاقة، دوام كامل) شركة في حلب", "jobinsyria") == ("موظف مبيعات هاتفية", "")
+    assert tidy_title("فرص وظيفية في مصرف خاص(موظف تيلر / امين صندوق • موظف خدمة الزبائن)", "x") == (
+        "موظف تيلر / امين صندوق • موظف خدمة الزبائن", "مصرف خاص")
+
+
+@pytest.mark.parametrize("title,text,want", [
+    ("وظائف شاغرة", "سيكون شاغل المنصب مسؤولاً…\nتعلن المنظمة عن حاجتها لمنصب حارس (Guard) للعمل في مكتب دمشق", "حارس (Guard)"),
+    ("فرصة استشارية", "فرصة استشارية | منسق/ة أنشطة (Activity Coordinator) مكان العمل: حلب", "منسق/ة أنشطة (Activity Coordinator)"),
+    ("Job Code: HR-26-20-BA182-BARD", "#اعلان_وظيفة: مدرب/ة تصنيع المونة\nوتدعو للتقدم لشغل الوظيفة التالية:\n#المسمى_الوظيفي: مدرب/ة تصنيع المونة",
+     "مدرب/ة تصنيع المونة"),
+    ("تعلن شركتنا المتخصصة في الرخام عن فتح باب التوظيف لاستقطاب موظفة مبيعات",
+     "لاستقطاب موظفة مبيعات متميزة للانضمام إلى فريقنا", "موظفة مبيعات"),
+])
+def test_job_from_ad_text(title, text, want):
+    assert tidy_title(title, "x", "", text=text)[0] == want
+
+
+def test_list_post_keeps_its_title():
+    text = "يعلن معمل دوائي عن رفد كوادره للعمل ضمن الشواغر التالية:\n\nسكرتاريا\n• خبرة\n\nمسؤول مشتريات\n• خبرة"
+    assert tidy_title("شواغر متعددة", "x", "", text=text)[0] == "شواغر متعددة"

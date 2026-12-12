@@ -1141,13 +1141,14 @@
     for (let i = 0; i < count; i++) {
       frag.push(
         el('article', { class: 'card skeleton-card', 'aria-hidden': 'true' },
+          el('div', { class: 'skel skel-title' }),
+          el('div', { class: 'skel skel-title skel-title-2' }),
+          el('div', { class: 'skel skel-meta' }),
           el('div', { class: 'skel-row' },
+            el('div', { class: 'skel skel-pill' }),
             el('div', { class: 'skel skel-pill' }),
             el('div', { class: 'skel skel-pill' })
           ),
-          el('div', { class: 'skel skel-title' }),
-          el('div', { class: 'skel skel-box' }),
-          el('div', { class: 'skel skel-desc' }),
           el('div', { class: 'skel skel-foot' })
         )
       );
@@ -1254,34 +1255,118 @@
     return s;
   }
 
-  function cardBadges(j) {
-    // «الخبرة غير مشروطة» on most cards was noise: show experience only when the ad asks for some
-    const b = expBand(j.experience) === 'unk' ? [] : [el('span', { class: 'b exp' }, expText(j.experience))];
-    if (j.education) {
-      b.push(el('span', { class: 'b' }, ico('graduation-cap', 'ico-sm'), CARD_EDU_LABEL[j.education] || EDU_LABEL[j.education] || j.education));
+  // ---------------------------------------------------------------- the job card
+  // Made for scanning (Dec 2026): about four cards per phone screen. The title, who and where, one row of the
+  // facts that decide (how fresh, salary, degree, experience, fit) and one calm way to apply. Tapping anywhere
+  // on the card opens the details, which keep everything else: dates, the description, every way to apply.
+
+  // How fresh the ad is, or how close its deadline is when that matters more (a week or less).
+  function cardWhen(j) {
+    const fresh = Boolean(j.posted_at) && Date.now() - new Date(j.posted_at) < 864e5;
+    if (j.deadline) {
+      const d = daysLeft(j.deadline);
+      if (d < 0) return el('span', { class: 'status' }, 'انتهى التقديم');
+      if (d <= 7) {
+        const left = d === 0 ? 'آخر موعد اليوم' : d === 1 ? 'آخر موعد بكرا' : d === 2 ? 'باقي يومين' : `باقي ${d} أيام`;
+        return el('span', { class: 'status ' + (d <= 3 ? 'soon' : fresh ? 'new' : 'open'), title: 'آخر موعد للتقديم ' + formatDate(j.deadline) },
+          ico(d <= 3 ? 'hourglass' : 'calendar', 'ico-sm'), (fresh && d > 3 ? 'جديد · ' : '') + left);
+      }
     }
-    if (j.salary) {
-      b.push(el('span', { class: 'b b-sal' }, ico('coins', 'ico-sm'), formatCardSalary(j.salary)));
-    } else if (j.field && j.field !== 'other') {
-      const lbl = j.subfield ? subLabel(j.subfield) : (CARD_FIELD_LABEL[j.field] || fieldLabel(j.field));
-      b.push(el('span', { class: 'b' }, ico('briefcase', 'ico-sm'), lbl));
-    } else if (j.shift) {
-      b.push(el('span', { class: 'b' }, ico('clock', 'ico-sm'), formatCardSalary(j.shift)));
-    }
-    return b;
+    if (!j.posted_at) return null;
+    return fresh
+      ? el('span', { class: 'status new', title: 'نُشر ' + formatDate(j.posted_at) }, 'جديد · ' + ago(j.posted_at))
+      : el('span', { class: 'status open', title: 'نُشر ' + formatDate(j.posted_at) }, ico('clock', 'ico-sm'), ago(j.posted_at));
   }
 
-  // «نُشر 1 كانون الأول · آخر موعد 31 كانون الأول»: when the ad came out and until when it's open
-  function cardDates(j) {
-    const pub = arDay(j.posted_at);
-    const dl = arDay(j.deadline);
-    const exp = !dl ? arDay(j.expires_on) : '';
-    if (!pub && !dl && !exp) return null;
-    return el('div', { class: 'card-dates' },
-      pub ? el('span', null, ico('calendar', 'ico-sm'), 'نُشر ', el('b', null, pub)) : null,
-      dl ? el('span', { class: 'is-dl' }, ico('hourglass', 'ico-sm'), 'آخر موعد ', el('b', null, dl))
-        : exp ? el('span', { title: 'الإعلان ما ذكر آخر موعد، فمنشيله تلقائياً بهالتاريخ' }, ico('hourglass', 'ico-sm'), 'ينتهي تقريباً ', el('b', null, exp)) : null
-    );
+  // One row, most decisive first; whatever doesn't fit the row stays for the details (app.css clips the rest whole).
+  function cardFacts(j, m) {
+    const out = [];
+    const trk = getTrack(j.id);
+    if (trk && trk.stage !== 'saved' && !state.saved) {
+      const st = STAGE_MAP[trk.stage] || STAGE_MAP.applied;
+      const day = formatShortDay(trk.appliedAt || trk.updatedAt);
+      out.push(el('span', { class: 'b b-stage' }, ico(st.ico, 'ico-sm'), day ? `${st.label} (${day})` : st.label));
+    }
+    out.push(cardWhen(j));
+    if (j.verified_employer) {
+      out.push(el('span', { class: 'b b-verified', title: 'صاحب عمل موثّق على لقيت' }, ico('badge-check', 'ico-sm'), 'موثّق'));
+    }
+    if (j.salary) out.push(el('span', { class: 'b b-sal' }, ico('coins', 'ico-sm'), formatCardSalary(j.salary)));
+    if (m) {
+      out.push(el('span', { class: 'b b-fit fit-' + m.level, title: m.text },
+        ico(m.level === 'ok' ? 'check-circle' : 'alert', 'ico-sm'),
+        m.level === 'ok' ? 'بتناسبك' : m.level === 'maybe' ? 'بتناسبك جزئياً' : 'ما بتنطبق عليك'));
+    }
+    if (j.education) {
+      out.push(el('span', { class: 'b' }, ico('graduation-cap', 'ico-sm'), CARD_EDU_LABEL[j.education] || EDU_LABEL[j.education] || j.education));
+    }
+    // «الخبرة غير مشروطة» on most cards was noise: experience shows only when the ad asks for some
+    if (expBand(j.experience) !== 'unk') out.push(el('span', { class: 'b exp' }, expText(j.experience)));
+    if (!j.salary && j.field && j.field !== 'other') {
+      out.push(el('span', { class: 'b' }, ico('briefcase', 'ico-sm'), j.subfield ? subLabel(j.subfield) : (CARD_FIELD_LABEL[j.field] || fieldLabel(j.field))));
+    } else if (!j.salary && j.shift) {
+      out.push(el('span', { class: 'b' }, ico('clock', 'ico-sm'), formatCardSalary(j.shift)));
+    }
+    return out.filter(Boolean);
+  }
+
+  // While searching: when the words matched the ad's text but not its title, one line of that text shows why it's here.
+  function cardSnippet(j, ent, cityTxt, titleNodes) {
+    if (!state.q || !state.terms || !state.terms.length) return null;
+    if (titleNodes.some((n) => typeof n !== 'string')) return null;
+    const text = cleanCardSummary(j, ent, cityTxt);
+    const nodes = highlightNodes(text, state.terms);
+    const at = nodes.findIndex((n) => typeof n !== 'string');
+    if (at < 0) return null;
+    const pos = nodes.slice(0, at).reduce((a, n) => a + n.length, 0);
+    let line = text;
+    if (pos > 24) {
+      line = text.slice(pos - 24);
+      const sp = line.indexOf(' ');
+      if (sp >= 0 && sp < 14) line = line.slice(sp + 1);
+      line = '… ' + line;
+    }
+    return el('p', { class: 'card-snippet' }, ...highlightNodes(line, state.terms));
+  }
+
+  // The ways to apply this ad offers, the one to show on the card first.
+  function cardApplyActions(j) {
+    const out = [];
+    if (j.laqeet_apply) {
+      out.push({
+        cls: 'is-laqeet', icon: 'badge-check', label: 'قدّم بلقيت',
+        title: 'قدّم مباشرة: اسمك ورقمك وسيرتك بيوصلوا لصاحب الشغل', href: '#apply-' + j.id, trk: 'laqeet',
+        external: false, onclick: (e) => { e.preventDefault(); openApplyDialog(j); }
+      });
+    }
+    const hasDirectLink = Boolean(j.apply_url && !/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(j.apply_url) && !(j.deadline && daysLeft(j.deadline) < 0));
+    const wa = waLink(j);
+    const phone = (j.phones || [])[0];
+    if (hasDirectLink) {
+      const isForm = (j.apply_types || []).includes('form');
+      const needsAcc = portalRequiresAccount(j);
+      out.push({
+        cls: 'is-apply',
+        icon: needsAcc ? 'lock' : (isForm ? 'file-text' : 'external-link'),
+        label: needsAcc ? 'بوابة رسمية (بحساب)' : (isForm ? 'تعبئة استمارة التقديم' : 'التقديم عبر الموقع'),
+        title: needsAcc
+          ? 'رابط التقديم الرسمي على منصة الجهة المعلنة (يتطلب إنشاء حساب مجاني أو تسجيل دخول)'
+          : (isForm ? 'تعبئة استمارة التقديم المباشر' : 'التقديم المباشر عبر الموقع'),
+        href: j.apply_url,
+        trk: needsAcc ? 'portal' : (isForm ? 'form' : 'site'),
+        external: true
+      });
+    }
+    if (wa) {
+      out.push({ cls: 'is-wa', icon: 'whatsapp', label: 'راسل واتساب', title: 'التقديم عبر واتساب (مع رسالة تقديم جاهزة)', href: wa, trk: 'whatsapp', external: true });
+    }
+    if (j.email) {
+      out.push({ cls: 'is-email', icon: 'mail', label: 'إرسال CV بالإيميل', title: `إرسال CV بالإيميل مع رسالة جاهزة (${j.email})`, href: mailtoHref(j), trk: 'email', external: false });
+    }
+    if (phone && !j.whatsapp) {
+      out.push({ cls: 'is-call', icon: 'phone', label: 'اتصل ' + phone, title: `اتصال هاتفي مباشر (${phone})`, href: 'tel:' + phone, trk: 'call', external: false });
+    }
+    return out;
   }
 
   function card(j, i) {
@@ -1289,86 +1374,26 @@
     const m = fit(j);
     const style = `--edge:var(--exp-${band});--ebg:var(--exp-${band}-bg);--efg:var(--exp-${band});--i:${Math.min(i, 12)}`;
     const sec = j.sector || (j.official ? 'gov' : 'private');
-    const secMeta = SECTOR_UI[sec] || SECTOR_UI.private;
     const ent = entityMeta(j);
     const dlDay = formatDate(j.deadline);
     const cityTxt = formatCardCities(j);
-    const summaryText = cleanCardSummary(j, ent, cityTxt);
-    const desc = el('p', {
-      class: 'card-desc',
-      role: 'button',
-      tabindex: '0',
-      title: 'اضغط لعرض مواصفات الشغل والشروط كاملة',
-      onclick: () => openDetail(j),
-      onkeydown: (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openDetail(j);
-        }
-      }
-    }, ...highlightNodes(summaryText, state.terms));
-
+    const titleNodes = highlightNodes(stripUnicodeJunk(j.title), state.terms);
     const trk = getTrack(j.id);
-    const isSav = Boolean(trk && trk.stage === 'saved');
-    const isApp = Boolean(trk && trk.stage !== 'saved');
-    const appDay = isApp ? formatShortDay(trk.appliedAt || trk.updatedAt) : '';
-    const stageInfo = trk ? STAGE_MAP[trk.stage] : null;
-    const trackSlot = el('div', { class: 'card-track-slot' }, ...buildCardTrackBadges(j));
 
-    let topSaveBtn = null;
-    let footerAppliedBtn = null;
-
+    // Save: a quiet toggle in the corner; its state also shows on the facts row («قدّمت» and the like)
+    const saveBtn = el('button', { type: 'button', class: 'card-icon-btn card-save save-toggle', 'aria-label': 'حفظ الوظيفة' });
+    const facts = el('div', { class: 'card-facts' });
     const syncCardTrackUI = () => {
       const nowTrk = getTrack(j.id);
       const nowSav = Boolean(nowTrk && nowTrk.stage === 'saved');
-      const nowApp = Boolean(nowTrk && nowTrk.stage !== 'saved');
-      const nowDay = nowApp ? formatShortDay(nowTrk.appliedAt || nowTrk.updatedAt) : '';
-      if (topSaveBtn) {
-        topSaveBtn.classList.toggle('is-saved', nowSav);
-        topSaveBtn.title = nowSav ? 'محفوظة للتقديم (اضغط للإزالة)' : 'حفظ الوظيفة للتقديم لاحقاً';
-        topSaveBtn.setAttribute('aria-label', topSaveBtn.title);
-        topSaveBtn.replaceChildren(ico(nowSav ? 'bookmark-filled' : 'bookmark', 'ico-sm'));
-      }
-      if (footerAppliedBtn) {
-        footerAppliedBtn.classList.toggle('is-applied', nowApp);
-        footerAppliedBtn.replaceChildren(
-          ico('check-circle', 'ico-sm'),
-          el('span', null, nowApp ? (nowDay ? `قدّمت (${nowDay})` : 'قدّمت') : 'قدّمت')
-        );
-      }
-      if (!state.saved) {
-        trackSlot.replaceChildren(...buildCardTrackBadges(j));
-      }
+      saveBtn.classList.toggle('is-saved', nowSav);
+      saveBtn.setAttribute('aria-pressed', String(nowSav));
+      saveBtn.title = nowSav ? 'محفوظة (اضغط للإزالة)' : 'احفظها لترجعلها بعدين';
+      saveBtn.replaceChildren(ico(nowSav ? 'bookmark-filled' : 'bookmark', 'ico-sm'));
+      facts.replaceChildren(...cardFacts(j, m));
     };
-
-    topSaveBtn = el('button', {
-      type: 'button',
-      class: 'card-icon-btn save-toggle' + (isSav ? ' is-saved' : ''),
-      title: isSav ? 'محفوظة للتقديم (اضغط للإزالة)' : 'حفظ الوظيفة للتقديم لاحقاً',
-      'aria-label': isSav ? 'محفوظة للتقديم' : 'حفظ الوظيفة',
-      onclick: () => {
-        toggleSave(j);
-        syncCardTrackUI();
-      }
-    }, ico(isSav ? 'bookmark-filled' : 'bookmark', 'ico-sm'));
-
-    const topShareBtn = el('button', {
-      type: 'button',
-      class: 'card-icon-btn share-btn',
-      title: 'مشاركة ونسخ الإعلان',
-      'aria-label': 'مشاركة ونسخ الإعلان',
-      onclick: () => shareJob(j)
-    }, ico('share', 'ico-sm'));
-
-    footerAppliedBtn = el('button', {
-      type: 'button',
-      class: 'card-applied-btn applied-toggle' + (isApp ? ' is-applied' : ''),
-      title: 'تعليم الوظيفة كـ «قدّمت عليها» لحفظ تاريخ التقديم',
-      onclick: () => {
-        toggleApplied(j);
-        syncCardTrackUI();
-      }
-    }, ico('check-circle', 'ico-sm'), el('span', null, isApp ? (appDay ? `قدّمت (${appDay})` : 'قدّمت') : 'قدّمت'));
+    saveBtn.addEventListener('click', () => { toggleSave(j); syncCardTrackUI(); });
+    syncCardTrackUI();
 
     const cleanEmp = cleanEmployer(j);
     const subOrgLabel = cleanEmp || (sec === 'gov' ? 'جهة حكومية رسمية' : sec === 'ngo' ? 'منظمة إنسانية' : 'صاحب عمل / شركة خاصة');
@@ -1388,6 +1413,7 @@
           refresh();
         }
       }, ...TRACKER_STAGES.map((st) => el('option', { value: st.code, selected: trk.stage === st.code }, st.label)));
+      const stageInfo = STAGE_MAP[trk.stage];
       const dayLbl = trk.stage !== 'saved' ? formatShortDay(trk.appliedAt || trk.updatedAt) : '';
       trackerRow = el('div', { class: 'tracker-card-bar' },
         el('span', { class: 'tracker-stage-pill ' + (stageInfo ? stageInfo.cls : 'st-saved') },
@@ -1399,133 +1425,46 @@
       );
     }
 
-    // Build clean single-row footer actions
-    const applyActions = [];
-    if (j.laqeet_apply) {
-      applyActions.push({
-        cls: 'is-laqeet', icon: 'badge-check', label: 'قدّم بلقيت',
-        title: 'قدّم مباشرة: اسمك ورقمك وسيرتك بيوصلوا لصاحب الشغل', href: '#apply-' + j.id, trk: 'laqeet',
-        external: false, onclick: (e) => { e.preventDefault(); openApplyDialog(j); }
-      });
-    }
-    const hasDirectLink = Boolean(j.apply_url && !/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(j.apply_url) && !(j.deadline && daysLeft(j.deadline) < 0));
-    const wa = waLink(j);
-    const phone = (j.phones || [])[0];
-    if (hasDirectLink) {
-      const isForm = (j.apply_types || []).includes('form');
-      const needsAcc = portalRequiresAccount(j);
-      applyActions.push({
-        cls: 'is-apply',
-        icon: needsAcc ? 'lock' : (isForm ? 'file-text' : 'external-link'),
-        label: needsAcc ? 'بوابة رسمية (بحساب)' : (isForm ? 'تعبئة استمارة التقديم' : 'التقديم عبر الموقع'),
-        title: needsAcc
-          ? 'رابط التقديم الرسمي على منصة الجهة المعلنة (يتطلب إنشاء حساب مجاني أو تسجيل دخول)'
-          : (isForm ? 'تعبئة استمارة التقديم المباشر' : 'التقديم المباشر عبر الموقع'),
-        href: j.apply_url,
-        trk: needsAcc ? 'portal' : (isForm ? 'form' : 'site'),
-        external: true
-      });
-    }
-    if (wa) {
-      applyActions.push({
-        cls: 'is-wa',
-        icon: 'whatsapp',
-        label: 'راسل واتساب',
-        title: 'التقديم عبر واتساب (مع رسالة تقديم جاهزة)',
-        href: wa,
-        trk: 'whatsapp',
-        external: true
-      });
-    }
-    if (j.email) {
-      applyActions.push({
-        cls: 'is-email',
-        icon: 'mail',
-        label: 'إرسال CV بالإيميل',
-        title: `إرسال CV بالإيميل مع رسالة جاهزة (${j.email})`,
-        href: mailtoHref(j),
-        trk: 'email',
-        external: false
-      });
-    }
-    if (phone && !j.whatsapp) {
-      applyActions.push({
-        cls: 'is-call',
-        icon: 'phone',
-        label: 'اتصل ' + phone,
-        title: `اتصال هاتفي مباشر (${phone})`,
-        href: 'tel:' + phone,
-        trk: 'call',
-        external: false
-      });
-    }
-
+    // One way to apply (the details sheet has them all), the details, and share
     const footerEl = el('div', { class: 'card-footer' });
-    if (applyActions.length) {
-      const primary = applyActions[0];
-      footerEl.append(
-        el('a', {
-          class: 'card-cta-main ' + primary.cls,
-          href: primary.href,
-          title: primary.title,
-          'data-trk': primary.trk,
-          'data-src': j.source,
-          ...(primary.onclick ? { onclick: primary.onclick } : {}),
-          ...(primary.external ? { target: '_blank', rel: 'noopener' } : {})
-        }, ico(primary.icon, 'ico-sm'), el('span', null, primary.label))
-      );
-      applyActions.slice(1, 2).forEach((secAct) => {
-        footerEl.append(
-          el('a', {
-            class: 'card-cta-icon ' + secAct.cls,
-            href: secAct.href,
-            title: secAct.title,
-            'data-trk': secAct.trk,
-            'data-src': j.source,
-            'aria-label': secAct.title,
-            ...(secAct.onclick ? { onclick: secAct.onclick } : {}),
-            ...(secAct.external ? { target: '_blank', rel: 'noopener' } : {})
-          }, ico(secAct.icon, 'ico-sm'))
-        );
-      });
-      footerEl.append(
-        el('button', {
-          type: 'button',
-          class: 'card-det-btn',
-          title: 'عرض شرح العمل والمواصفات والشروط',
-          onclick: () => openDetail(j)
-        }, ico('file-text', 'ico-sm'), el('span', null, 'التفاصيل'))
-      );
-    } else {
-      footerEl.append(
-        el('button', {
-          type: 'button',
-          class: 'card-cta-main is-apply',
-          onclick: () => openDetail(j)
-        }, ico('external-link', 'ico-sm'), el('span', null, 'عرض التفاصيل والتقديم'))
-      );
+    const primary = cardApplyActions(j)[0];
+    if (primary) {
+      footerEl.append(el('a', {
+        class: 'card-cta-main ' + primary.cls,
+        href: primary.href,
+        title: primary.title,
+        'data-trk': primary.trk,
+        'data-src': j.source,
+        ...(primary.onclick ? { onclick: primary.onclick } : {}),
+        ...(primary.external ? { target: '_blank', rel: 'noopener' } : {})
+      }, ico(primary.icon, 'ico-sm'), el('span', null, primary.label)));
     }
-    // «قدّمت» lives in the details sheet; the card keeps one apply button and «التفاصيل»
+    footerEl.append(
+      el('button', {
+        type: 'button',
+        class: 'card-det-btn' + (primary ? '' : ' is-main'),
+        title: 'شرح الشغل والشروط وكل طرق التقديم',
+        onclick: () => openDetail(j)
+      }, primary ? 'التفاصيل' : 'التفاصيل وطريقة التقديم'),
+      el('button', {
+        type: 'button',
+        class: 'card-icon-btn card-share share-btn',
+        title: 'شارك الإعلان أو انسخه',
+        'aria-label': 'شارك الإعلان',
+        onclick: () => shareJob(j)
+      }, ico('share', 'ico-sm'))
+    );
 
+    // The title's button stretches over the whole card (app.css), so a tap anywhere opens the details
     return el('article', { class: 'card in', style },
-      el('div', { class: 'top' },
-        el('div', { class: 'card-top-badges' },
-          el('span', { class: 'sec-tag sec-' + sec }, ico(secMeta.ico, 'ico-sm'), secMeta.label),
-          statusOf(j)
-        ),
-        el('div', { class: 'card-top-tools' },
-          topSaveBtn,
-          topShareBtn
-        )
+      el('div', { class: 'card-head' },
+        el('h3', { class: 'card-title' }, el('button', { type: 'button', onclick: () => openDetail(j) }, ...titleNodes)),
+        saveBtn
       ),
-      trackSlot,
-      el('h3', { class: 'card-title' }, el('button', { onclick: () => openDetail(j) }, ...highlightNodes(stripUnicodeJunk(j.title), state.terms))),
       subMeta,
-      cardDates(j),
+      cardSnippet(j, ent, cityTxt, titleNodes),
+      facts,
       trackerRow,
-      desc,
-      m ? el('div', { class: 'fit ' + m.level }, el('i'), m.text) : null,
-      el('div', { class: 'badges card-specs' }, cardBadges(j)),
       footerEl
     );
   }
@@ -1596,7 +1535,7 @@
     const saveNoteBtn = el('button', {
       type: 'button',
       class: 'btn ghost',
-      style: 'padding:7px 13px;font-size:.8rem',
+      style: 'padding:7px 13px;font-size:.8125rem',
       onclick: () => {
         const existing = getTrack(j.id);
         setTrack(j, existing ? existing.stage : 'saved', noteInput.value.trim());
@@ -3444,17 +3383,28 @@
       }, x.label, el('b', null, String(x.count)))));
     }
     const jobs = (data && data.jobs) || [];
-    if (!filter) { startTicker(jobs); startFeed(jobs); }
+    if (!filter) {
+      // on phones the three newest are listed right below the ticker, so the ticker starts with the fourth
+      const listedBelow = window.matchMedia && window.matchMedia('(max-width:720px)').matches;
+      startTicker(listedBelow && jobs.length > 3 ? jobs.slice(3).concat(jobs.slice(0, 3)) : jobs);
+      startFeed(jobs);
+      // phones: the three newest, right under the market numbers and before the questions (index.html)
+      const mini = $('lpHeroLatestList');
+      if (mini && jobs.length) mini.replaceChildren(...jobs.slice(0, 3).map((j, i) => latestRow(j, i, true)));
+      if ($('lpHeroLatestAll')) $('lpHeroLatestAll').dataset.enterCountry = country;
+    }
     if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات بهالفلتر هلّق، جرّب غيره')); return; }
-    box.replaceChildren(...jobs.map((j, i) => {
-      const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
-      const who = cleanEmployer(j);
-      return el('li', { class: 'lp-li', style: `--i:${i}` }, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
-        el('b', null, isFresh(j.posted_at) ? el('em', { class: 'lp-new' }, 'جديد') : null, j.title || 'إعلان شغل'),
-        el('span', null, [who, where].filter(Boolean).join(' · ')),
-        el('small', null, ago(j.posted_at))
-      ));
-    }));
+    box.replaceChildren(...jobs.map((j, i) => latestRow(j, i)));
+  }
+  // One row of «آخر الشغل»: the title, who and where, and when (on the compact row the time joins the second line).
+  function latestRow(j, i, compact) {
+    const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
+    const who = cleanEmployer(j);
+    return el('li', { class: 'lp-li', style: `--i:${i}` }, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
+      el('b', null, isFresh(j.posted_at) ? el('em', { class: 'lp-new' }, 'جديد') : null, j.title || 'إعلان شغل'),
+      el('span', null, [who, where, compact ? ago(j.posted_at) : ''].filter(Boolean).join(' · ')),
+      compact ? null : el('small', null, ago(j.posted_at))
+    ));
   }
   // The newest ads, but not eight from one employer in a row (a ministry often posts a batch at once): at most two
   // from each employer (or source) first, then the rest. Same rule as varied_latest() in app/api.py.
@@ -3579,6 +3529,12 @@
       // Two copies side by side make the loop seamless; the second is hidden from screen readers.
       track_.replaceChildren(el('div', null, ...top.map(item)), el('div', { 'aria-hidden': 'true' }, ...top.map(item)));
       box.hidden = false;
+      // the strip only moves while it's on screen (app.css): no work, and no battery, for a strip nobody sees
+      if (typeof IntersectionObserver !== 'undefined') {
+        new IntersectionObserver((ents) => ents.forEach((en) => box.classList.toggle('in-view', en.isIntersecting))).observe(box);
+      } else {
+        box.classList.add('in-view');
+      }
     } catch (_) { /* the strip is a nice-to-have */ }
   }
 

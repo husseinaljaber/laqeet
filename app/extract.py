@@ -775,7 +775,12 @@ _EN_ROLE_NOUN = re.compile(
     r"accountant|driver|translator|interpreter|representative|advisor|worker|chef|"
     r"expert|therapist|pharmacist|chemist|doctor|surgeon|editor|writer|producer|marketer|photographer|"
     r"recruiter|auditor|cashier|barista|cook|cleaner|guard|operator|mechanic|electrician|"
-    r"carpenter|tailor)\b",
+    r"carpenter|tailor|receptionist|storekeeper|copywriter|architect|draftsman|planner|merchandiser|salesperson|"
+    r"waiter|waitress|bartender|baker|butcher|plumber|welder|painter|janitor|housekeeper|nanny|caregiver|tutor|"
+    r"lecturer|professor|instructor|facilitator|mobilizer|researcher|programmer|administrator|clerk|lawyer|dentist|"
+    r"physiotherapist|psychologist|nutritionist|surveyor|inspector|foreman|dispatcher|courier|journalist|reporter|"
+    r"videographer|animator|illustrator|strategist|hairdresser|barber|gardener|pilot|concierge|broker|teller|"
+    r"economist|statistician|caseworker|moderator|presenter)\b",
     re.I,
 )
 

@@ -3393,6 +3393,7 @@
       if (mini && jobs.length) mini.replaceChildren(...jobs.slice(0, 3).map((j, i) => latestRow(j, i, true)));
       if ($('lpHeroLatestAll')) $('lpHeroLatestAll').dataset.enterCountry = country;
     }
+    if (!box) return;
     if (!jobs.length) { box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما في إعلانات بهالفلتر هلّق، جرّب غيره')); return; }
     box.replaceChildren(...jobs.map((j, i) => latestRow(j, i)));
   }
@@ -3421,7 +3422,7 @@
   async function renderLatest(country, filter = latestFilter) {
     const box = $('lpLatestList');
     const key = `${country}|${filter}`;
-    if (!box || latestFor === key) return;
+    if (latestFor === key) return;  // the home list is gone; the same data still feeds the ticker, feed and phone list
     latestFor = key;
     latestFilter = filter;
     const extra = LATEST_FILTERS[filter] || {};
@@ -3438,16 +3439,17 @@
       renderLatestRows(box, country, filter, { jobs: embedded.jobs, facets: { popular: embedded.popular } });
       if (embedAge() < 10 * 60000) return;
     }
-    box.classList.add('is-loading');
+    if (box) box.classList.add('is-loading');
     try {
       const qs = new URLSearchParams({ country, sort: 'recent', limit: '30' });
       Object.entries(extra).forEach(([k, v]) => qs.set(k, v));
       const data = await get(`/jobs?${qs}`);
       if (latestFor !== key) return;
-      box.classList.remove('is-loading');
+      if (box) box.classList.remove('is-loading');
       renderLatestRows(box, country, filter, { ...data, jobs: variedJobs((data && data.jobs) || []) });
     } catch (_) {
       latestFor = '';
+      if (!box) return;
       box.classList.remove('is-loading');
       // the copy that came inside the page is still worth showing; only an empty list gets the message
       if (!embedded) box.replaceChildren(el('li', { class: 'lp-latest-wait' }, 'ما قدرنا نجيب الإعلانات هلّق، جرّب بعد شوي'));

@@ -58,7 +58,7 @@ _GRADE_LINE = re.compile(F(r"^\s*(?:ال)?فئه\s*(الاولي|الاول|ال
 _GRADE_WORD = {"الاولي": "1", "الاول": "1", "الثانيه": "2", "الثالثه": "3", "الرابعه": "4", "الخامسه": "5"}
 
 _NEED_LINE = re.compile(r"(?:^|\n)[^\w\n]{0,6}\*?\s*(?:(?:\d+|[٠-٩]+)[.)\-–]\s*)?(?:(?:ال)?مطلوب(?:ة|ون|ين)?|يلزمنا|نبحث\s+عن|تبحث\s+عن|يبحث\s+عن|نطلب|يطلب)\s*[:：]?\s*([^\n]*)")
-_HAJA_RX = re.compile(r"(?:حاجت(?:ها|ه)|بحاجة|رغبت(?:ها|ه))\s*(?:إلى|الى|ل|لـ|في|بـ?)?\s*(?:رفد\s+(?:كوادرها|فريقها)\s+ب(?:منصب\s+)?|تعيين|توظيف|استقطاب|ل?التعاقد\s+مع|لتعاقد\s+مع|ضم|شغل\s+وظيفة|ملء\s+الشاغر\s+التالي)?\s*[:：(]?\s*([^\n)]+)")
+_HAJA_RX = re.compile(r"(?:حاجت(?:ها|ه)|بحاجة|رغبت(?:ها|ه))\s*(?:إلى|الى|ل|لـ|في|بـ?)?\s*(?:رفد\s+(?:كوادرها|فريقها)(?:\s+[^\s:：]+){0,2}?\s+ب\s*[:：]?\s*(?:منصب\s+)?|تعيين|توظيف|استقطاب|ل?التعاقد\s+مع|لتعاقد\s+مع|ضم|شغل\s+وظيفة|ملء\s+الشاغر\s+التالي)?\s*[:：(]?\s*([^\n)]+)")
 _TITLE_PATTERNS = [
     re.compile(r"(?:(?:المسم[ىي]|المنصب|الشاغر)\s*الوظيف[يى]|المنصب)\s*[:：]\s*([^\n]+)"),
     re.compile(r"(?:^|\n)[^\w\n]{0,6}(?:المسم[ىي]\s*الوظيف[يى]|Job\s*Title)\s*(?:[:：]\s*)?\n\s*([^\n]+)", re.I),
@@ -74,6 +74,9 @@ _TITLE_PATTERNS = [
         r"\bعن\s+(?:(?:توفر|توافر)\s+)?شاغر(?:\s+وظيف[يى])?(?:\s+بمسمى)?"
         r"(?:[ \t]*[:：\-–|][ \t]*|[ \t]+(?!وظيف[يى]\b|بمسمى\b)(?![^\n]*[:：]\s*$))([^\n\"»']+)"
     ),
+    # «في عندي شاغر مميز لمديرة أو مدير مشتريات» / «يوجد لدينا شاغر لمحاسب» (not «شاغر لدى …» / «شاغر للعمل …»)
+    re.compile(r"(?:عندي|عنا|عندنا|لدينا|لدي|يوجد|يتوفر|متوفر|توجد)\s+(?:(?:لدينا|عندنا|عنا)\s+)?شاغر(?:\s+(?:مميز|جديد|وظيفي|هام|مهم))?"
+               r"\s+لـ?(?!دى|دي\b|ديها|ديه|لعمل|لتوظيف)\s*([^\n]+)"),
     re.compile(r"فرص[ةه]\s+عمل\s+لدى\s+[^\n:：]+[:：]\s*(?:\n\s*)+([^\n]+)"),
     re.compile(r"\bبمسمى\s+([^\n،,.]+)"),
     re.compile(r"شاغر[^\n]{0,60}[:：]\s*\n([^\n]+)"),
@@ -88,7 +91,7 @@ _TITLE_PATTERNS = [
     re.compile(r"رفد\s+(?:كادرها|كوادرها|فريقها|فريق عملها)\s+بـ?\s*\*?([^*\n،,.]+)"),
     re.compile(r"فرصة\s+عمل(?:\s+\S+){1,2}\s*[–\-:|]\s*([^\n|]+)"),
     re.compile(r"\b(?:يطلب|تطلب)\s*[:：]\s*([^\n]+)"),
-    re.compile(r"(?:^|\n)[^\w\n]{0,6}(?:شركة|محل|مطعم|مركز|معمل|صيدلية|مكتب|عيادة|مؤسسة|جمعية)[^\n]{2,60}\s+(?:يطلب|تطلب)\s+([^\n]+)"),
+    re.compile(r"(?:^|\n)[^\w\n]{0,6}(?:شركة|محل|مطعم|مركز|معمل|صيدلية|مكتب|عيادة|مؤسسة|جمعية)[^\n]{2,60}\s+(?:يطلب|تطلب|تبحث\s+عن|يبحث\s+عن)\s+([^\n]+)"),
 ]
 # Where a title line stops being a title.
 _TITLE_CUT = re.compile(
@@ -155,6 +158,19 @@ _MOAD_LINK = re.compile(r"bit\.ly/hiring|moad\.gov\.sy/recruitment|hiring\.moad\
 _GENERIC_PERSON = re.compile(F(r"^(شب|شاب|شباب|صبيه|صبايا|بنت|بنات|بنتين|انسه|سيده|امراه|مقيم|مقيمه|موظف|موظفه|موظفين|موظفات|عامل|عامله|عمال|عاملات|"
                                r"شخص|اشخاص|كادر|فريق|شباب وصبايا|شاب او صبيه|امراه او صبيه|صبيتين|شابين|شابان|اكتر من صبيه|انسه|انسات|فنيين|فنيون|موظفون|عاملون)$"))
 _VAGUE_PERSON_PROSE = re.compile(F(r"^(شخص|اشخاص|شب|شاب|شباب|صبيه|صبايا|انسه|انسات|بنت|بنات|كادر|فريق|مقيم|مقيمه)$"))
+# A requirement or the hours, never the job: «وشخصية قوية», «خبرة سنتين», «دوام مسائي», «شهادة علمية», a lone «للعمل»
+_NOT_ROLE_TITLE = re.compile(F(
+    r"^و\s*(?:شخصي|خبر|حسن|قدر|القدر|التزام|الالتزام|مهار|اجاد|معرف|امتلاك|اتقان|سمع|اخلاق|لباق|مظهر|يفضل|يشترط|لديه|لديها|سكن|السكن)|"
+    r"^(?:ال)?خبر[هة](?:\s|$)|^(?:ال)?دوام\s+(?:صباحي|مسائي|كامل|جزئي|ليلي)|^شهاد[هة]\s+علمي[هة]$|^للعمل$"))
+
+
+def is_broken_title(title: str) -> bool:
+    """A title that is a requirement line or just «للعمل في <city>», not the job (see _NOT_ROLE_TITLE)."""
+    t = F((title or "").strip(" *-–:•"))
+    if _NOT_ROLE_TITLE.search(t):
+        return True
+    m = re.match(r"^للعمل\s+(?:في\s+|ب)(.+)$", t)
+    return bool(m and _only_places(m.group(1)))
 
 
 def _strip_emoji(s: str) -> str:
@@ -823,6 +839,14 @@ _WORKPLACE_INTRO_RE = re.compile(
 )
 
 
+# «للعمل: مساعد أمين مستودع» / «للعمل كمحاسب» / «للعمل مندوب علمي» → drop «للعمل» (but «للعمل في مطعم» keeps the place)
+_ROLE_AFTER_LILAMAL = re.compile(
+    r"^\s*للعمل\s*(?:[:：]\s*|ك(?=[ء-ي]{3})|\s+(?=(?:مساعد|مندوب|موظف|عامل|محاسب|سائق|مدير|مسؤول|فني|مهندس|مدرس|معلم|بائع|"
+    r"كاشير|سكرتير|ممرض|طبيب|صيدلاني|مصمم|مبرمج|[أا]خصائي|منسق|مشرف|حارس|طباخ|شيف|نادل|مسوق|مترجم|خياط|كهربائي|حلاق|مربي|"
+    r"محاسب|موظفة|عاملة|مديرة|مساعدة|مندوبة|سكرتيرة|ممرضة|مدرسة|معلمة)))"
+)
+
+
 def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
     """(title, the line it came from) for a one-job post."""
     head = "\n".join(text.split("\n")[:2])
@@ -842,6 +866,7 @@ def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
             if has_haja and _WORKPLACE_INTRO_RE.match(F(raw_plain)):
                 continue  # «إعلان توظيف – مركز تعليمي في حي الفرقان» is a header, not the job title below
             raw = re.sub(r"\s(?:ذو|ذات|ذوي)\s+(?:منظر|مظهر)\s+لائق", "", raw)
+            raw = _ROLE_AFTER_LILAMAL.sub("", raw)
             raw = re.sub(
                 r"^\s*(?:شاب|شباب|صبي[ةه]|صبايا|آنس[ةه]|انسه|سيد[ةه]|شخص|موظف[ةه]?|عامل[ةه]?)\s+"
                 r"(?:لديه[ا]?|يمتلك|تمتلك|ذو|ذات)\s+(?:خبر[ةه](?:\s+\S+)?\s+)?(?:في\s+مجال|بمجال|في)\s+",
@@ -857,14 +882,15 @@ def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
             if _GENERIC_PERSON.match(F(title)) and re.search(r"للعمل|تعمل|تشتغل|يشتغل|للانضمام|لكادر", raw):
                 # «شباب للعمل في مطعم» → keep the workplace: it is what the job is.
                 title = _clean_title(re.split(r"\s(?:دوام|الدوام|العمر|من الساعة|للتواصل|يفضل|براتب|الراتب|لدينا|مجال\s+العمل)\b|[.،,]", raw)[0])[:70]
-            if _good_title(title) and not _NOISE_LINE.search(F(title)):
+            if _good_title(title) and not _NOISE_LINE.search(F(title)) and not is_broken_title(title):
                 return title, src
     for l in lines:
         if _SECTION_STOP.match(F(_strip_emoji(_bullet_body(l, True) or l))):
             break  # what follows «المهام:» / «الشروط:» is duties and requirements
         t = _cut_title(l)
         if _good_title(t) and not l.startswith("#") and not _LIST_END.search(F(t)) and not _ANNOUNCE.search(F(t)) \
-                and not re.match(r"^[^\w\n:：]{0,4}[^:：\n]{2,55}[:：]", l) and not _NOT_FALLBACK.search(F(t)) and not _only_places(t):
+                and not re.match(r"^[^\w\n:：]{0,4}[^:：\n]{2,55}[:：]", l) and not _NOT_FALLBACK.search(F(t)) and not _only_places(t) \
+                and not is_broken_title(t):
             return rewrite_freelance_title(t, text), l
     return "", ""
 

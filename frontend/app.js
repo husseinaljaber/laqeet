@@ -3378,7 +3378,7 @@
   // «آخر الشغل اللي نزل» on the home page: the newest few, one tap opens the full ad.
   // Quick filters above the list ask the same /jobs endpoint; «شوف الكل» carries the filter to the board.
   const LATEST_FILTERS = {
-    nodegree: { quick: 'nodegree' }, salary: { quick: 'salary' }, flex: { quick: 'flex' },
+    nodegree: { edu: 'none' }, salary: { quick: 'salary' }, flex: { quick: 'flex' },  // same «بدون شهادة» as the board
     remote: { quick: 'remote' }, ngo: { sector: 'ngo' }
   };
   let latestFor = '';
@@ -3450,6 +3450,17 @@
       ));
     }));
   }
+  // The newest ads, but not eight from one employer in a row (a ministry often posts a batch at once): at most two
+  // from each employer (or source) first, then the rest. Same rule as varied_latest() in app/api.py.
+  function variedJobs(jobs, n = 8) {
+    const seen = new Map(), pick = [], rest = [];
+    for (const j of jobs) {
+      const k = String(j.employer || j.source || j.id).trim();
+      const c = seen.get(k) || 0;
+      if (c < 2 && pick.length < n) { pick.push(j); seen.set(k, c + 1); } else rest.push(j);
+    }
+    return pick.concat(rest).slice(0, n);
+  }
   let usedEmbedLatest = false;
   async function renderLatest(country, filter = latestFilter) {
     const box = $('lpLatestList');
@@ -3473,12 +3484,12 @@
     }
     box.classList.add('is-loading');
     try {
-      const qs = new URLSearchParams({ country, sort: 'recent', limit: '8' });
+      const qs = new URLSearchParams({ country, sort: 'recent', limit: '30' });
       Object.entries(extra).forEach(([k, v]) => qs.set(k, v));
       const data = await get(`/jobs?${qs}`);
       if (latestFor !== key) return;
       box.classList.remove('is-loading');
-      renderLatestRows(box, country, filter, data);
+      renderLatestRows(box, country, filter, { ...data, jobs: variedJobs((data && data.jobs) || []) });
     } catch (_) {
       latestFor = '';
       box.classList.remove('is-loading');

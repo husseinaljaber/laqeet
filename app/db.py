@@ -483,6 +483,7 @@ def connect(path=None) -> sqlite3.Connection:
     repair_education(con)
     repair_listing_deadlines(con)
     repair_foreign_ads(con)
+    repair_broken_titles(con)
     return con
 
 
@@ -1107,6 +1108,10 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
                 merged["title"] = crisp[0]
         elif not merged.get("title"):
             merged["title"] = new_t or old_t
+        # A title that was a requirement line («وشخصية قوية», «خبرة من 2») gives way to a real one from a newer reading
+        from .extract import is_broken_title
+        if is_broken_title(merged.get("title") or "") and new_t and not is_broken_title(new_t):
+            merged["title"] = new_t
         # Prefer specific cities over generic country/multi-province placeholders
         generic_cities = {"غير محدد", "عدة محافظات", "عدة ولايات في تركيا"}
         old_cs = old.get("cities") or []
@@ -1244,6 +1249,51 @@ def repair_foreign_ads(con: sqlite3.Connection) -> int:
     con.commit()
     if changed:
         logging.getLogger("db").info("repair_foreign_ads: hid %d rows", changed)
+    return changed
+
+
+TITLE_FIX = "1"
+
+
+def repair_broken_titles(con: sqlite3.Connection) -> int:
+    """Read again, with the current extractor, the ads whose title is a requirement line («وشخصية قوية», «خبرة من 2»,
+    «شهادة علمية») or starts with «للعمل:», and keep the new title when it names the job. Runs once per fix version."""
+    from . import extract
+
+    done = con.execute("SELECT value FROM meta WHERE key='title_fix'").fetchone()
+    if done and done["value"] == TITLE_FIX:
+        return 0
+    changed = 0
+    rows = con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status IN ('live', 'review')").fetchall()
+    for r in rows:
+        title = r["title"] or ""
+        if not (extract.is_broken_title(title) or extract._ROLE_AFTER_LILAMAL.match(title)):
+            continue
+        d = json.loads(r["data"])
+        if not d.get("raw"):
+            continue
+        try:
+            found = extract.extract(d["raw"], source=r["source"], post_url=d.get("post_url") or "", posted_at=r["posted_at"],
+                                    default_kind=r["kind"] or "formal", country=r["country"])
+        except Exception:  # noqa: BLE001 — a post the extractor can't read keeps its old title
+            continue
+        new = (found[0].title or "").strip() if len(found) == 1 else ""
+        if not new or new == title or extract.is_broken_title(new):
+            continue
+        d["title"] = new
+        con.execute("UPDATE jobs SET title=?, data=? WHERE id=?", (new, json.dumps(d, ensure_ascii=False), r["id"]))
+        try:  # the next reading of the same post must land on this row, not make a second one
+            con.execute("UPDATE jobs SET fp=? WHERE id=?", (fingerprint(found[0]), r["id"]))
+        except sqlite3.IntegrityError:
+            pass
+        for k in dedupe_keys(found[0]):
+            con.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (k, r["id"]))
+        sync_fts(con, r["id"], d)
+        changed += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('title_fix', ?)", (TITLE_FIX,))
+    con.commit()
+    if changed:
+        logging.getLogger("db").info("repair_broken_titles: fixed %d titles", changed)
     return changed
 
 

@@ -1675,14 +1675,29 @@ def _index_template() -> str:
     return hit[1]
 
 
+def varied_latest(rows: list[dict], n: int = 8, per: int = 2) -> list[dict]:
+    """The newest ads, but not eight from one employer in a row (a ministry often posts a batch at once): at most
+    `per` from each employer (or source when there is none) first, then the rest in order. Same rule as app.js."""
+    seen: Counter = Counter()
+    pick, rest = [], []
+    for r in rows:
+        k = (r.get("employer") or r.get("source") or str(r.get("id"))).strip()
+        if seen[k] < per and len(pick) < n:
+            pick.append(r)
+            seen[k] += 1
+        else:
+            rest.append(r)
+    return (pick + rest)[:n]
+
+
 def _boot_payload() -> dict:
-    latest = jobs(country="sy", sort="recent", limit=8)
+    latest = jobs(country="sy", sort="recent", limit=30)
     return {
         "v": 1,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "meta": meta(),
         "stats": stats(),
-        "latest": {"sy": {"jobs": latest["jobs"], "popular": latest["facets"]["popular"]}},
+        "latest": {"sy": {"jobs": varied_latest(latest["jobs"]), "popular": latest["facets"]["popular"]}},
         "sources": sum(1 for s in sources()["sources"] if s.get("open")),
     }
 

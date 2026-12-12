@@ -592,7 +592,7 @@
     if (j.gender) {
       b.push(el('span', { class: 'b' }, ico('users', 'ico-sm'), j.gender === 'female' ? 'إناث فقط' : 'ذكور فقط'));
     }
-    (j.tags || []).forEach((t) => b.push(el('span', { class: 'b' }, t)));
+    (j.tags || []).filter((t) => t !== 'عبر Jooble' || j.source !== 'jooble').forEach((t) => b.push(el('span', { class: 'b' }, t)));
     return b;
   }
 
@@ -1288,6 +1288,8 @@
       out.push(el('span', { class: 'b b-stage' }, ico(st.ico, 'ico-sm'), day ? `${st.label} (${day})` : st.label));
     }
     out.push(cardWhen(j));
+    // the one aggregator listed on purpose: say so on the card, its link opens Jooble's page for the job
+    if (j.source === 'jooble') out.push(el('span', { class: 'b b-via', title: 'الإعلان جاي من موقع Jooble اللي بيجمع إعلانات من مواقع تانية' }, 'عبر Jooble'));
     if (j.verified_employer) {
       out.push(el('span', { class: 'b b-verified', title: 'صاحب عمل موثّق على لقيت' }, ico('badge-check', 'ico-sm'), 'موثّق'));
     }

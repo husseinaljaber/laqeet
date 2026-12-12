@@ -1368,7 +1368,13 @@ def fetch_all_tr_portal_jobs(
             except Exception as e:
                 log.warning("TR portal %s failed: %s", name, e)
         res_cache = cache if cache is not None else {}
-        return [j for j in jobs if da.resolve_job_apply(j, client=cli, cache=res_cache)]
+        out = [j for j in jobs if da.resolve_job_apply(j, client=cli, cache=res_cache)]
+        try:  # Jooble's links go to its own job page by design, so they skip the real-source check above
+            from .jooble import fetch_jooble_jobs
+            out.extend(fetch_jooble_jobs(cli, pages=1 if quick else 2))
+        except Exception as e:
+            log.warning("TR portal jooble failed: %s", type(e).__name__)
+        return out
     finally:
         if close_after:
             cli.close()

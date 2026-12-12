@@ -68,6 +68,8 @@ def job_posting(j: dict, url: str, employer: str, cities: list[str], edu_label: 
     """schema.org JobPosting for one open job, or None when Google's required fields are missing."""
     if not employer or not is_open(j) or not j.get("title") or not j.get("posted_at"):
         return None
+    if j.get("source") == "jooble":
+        return None  # Jooble's own listing is the original for Google; ours is a copy
     country = COUNTRY_ISO.get(j.get("country") or "sy", "SY")
     real_cities = [c for c in cities if c not in _MULTI_CITY]
     city_txt = "، ".join(cities) if cities else ("سوريا" if country == "SY" else "تركيا")

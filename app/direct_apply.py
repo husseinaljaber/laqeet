@@ -358,8 +358,11 @@ _ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free 
     r"https?://(?:www\.)?mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-[^/?#]+/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$"
 )
+# Jooble is the one aggregator we list on purpose, through its API and its own job links («عبر Jooble»)
+JOOBLE_LINK_RE = r"https?://(?:[a-z]{2}\.)?jooble\.org/(?:desc|away)/-?\d+[^\s]*"
 _AGGREGATOR_JOB_PAGE_RE = re.compile(
-    r"^(?:https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
+    r"^(?:https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$|" + JOOBLE_LINK_RE + "$|"
+    + _ACCOUNT_BOARD_JOB_RE + ")", re.I
 )
 
 

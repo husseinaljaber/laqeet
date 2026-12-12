@@ -1923,3 +1923,6 @@ dialog::backdrop{
   .hero::before{animation:drift 5s ease-out both}
   .lp-sources:not(.in-view) .lp-marquee-track{animation-play-state:paused}
 }
+
+/* «عبر Jooble»: an aggregator's ad, marked plainly */
+.b.b-via{background:var(--surface-2,#eef2f1);color:var(--muted,#5b6763);border:1px dashed currentColor}

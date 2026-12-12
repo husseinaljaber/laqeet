@@ -220,6 +220,16 @@
 
   window.LaqeetUI = { icon, iconHtml, hydrateIcons, toggleTheme, syncThemeButtons, track };
 
+  // DOMContentLoaded waits for the deferred app.js; on a slow phone that left icons (the search button's too) blank for
+  // seconds. Draw them as soon as the page is parsed; initSharedChrome still runs at DOMContentLoaded.
+  if (document.readyState === 'loading') {
+    document.addEventListener('readystatechange', function iconsEarly() {
+      if (document.readyState === 'loading') return;
+      document.removeEventListener('readystatechange', iconsEarly);
+      hydrateIcons();
+    });
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initSharedChrome);
   } else {

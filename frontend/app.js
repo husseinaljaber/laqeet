@@ -2183,6 +2183,9 @@
   // ---------------------------------------------------------------- refresh jobs
   const renderedIds = new Set();
   let requestSeq = 0;
+  // The board's data rows (#boardStats, «الأكثر طلباً», «كمان») keep a place until the first list is in (app.css, lq-board-wait).
+  function boardSettled() { document.documentElement.classList.remove('lq-board-wait'); }
+
   async function refresh(append) {
     renderExpiringSavedBanner();
     updateMarketFieldsCollapse();
@@ -2214,6 +2217,7 @@
         : (state.trackerFilter && STAGE_MAP[state.trackerFilter] ? ` · ${STAGE_MAP[state.trackerFilter].label}` : '');
       $('count').textContent = `${filtered.length} شاغر في متتبع تقديماتي${filterTitle}`;
       $('more').hidden = true;
+      boardSettled();
       return;
     }
     if ($('trackerBar')) $('trackerBar').hidden = true;
@@ -2256,6 +2260,7 @@
             }, 'إعادة تحميل الشواغر')
           )
         );
+        boardSettled();
         return;
       }
     }
@@ -2363,6 +2368,7 @@
       updateApplyBadges(data.facets.apply);
       renderQuick(data.facets.quick);
       renderPopular(data.facets.popular);
+      boardSettled();
     }
   }
 
@@ -3880,6 +3886,8 @@
     } else {
       showLanding(false);
     }
+    // The head script may have shown the board before this ran (index.html); the views' hidden flags rule from here.
+    document.documentElement.classList.remove('go-board');
   }
 
   init();

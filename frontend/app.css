@@ -1756,3 +1756,41 @@ dialog::backdrop{
    (The auto side margins made <main> size to its content, so give it the full width explicitly.) */
 .landing-view > main.lp-main{width:100%;min-width:0}
 .lp-main > *{min-width:0}
+
+/* =====================================================================
+   Steady first load (Dec 2026). On a slow phone connection app.js lands seconds after the page, and the parts
+   it fills in used to appear from nothing and push everything below them down (CLS 0.51 measured on a phone).
+   Their room is now kept, invisible, from the first paint. Heights measured at 360–1920px.
+   ===================================================================== */
+.lp-pulse[hidden]{display:inline-flex!important;visibility:hidden}
+.lp-spark-note[hidden]{display:block!important;visibility:hidden}
+.lp-today[hidden]{display:inline-block!important;visibility:hidden}
+.lp-popular[hidden]{display:flex!important;visibility:hidden;min-height:39px}  /* one row of chips on a phone */
+@media (min-width:641px){.lp-popular[hidden]{min-height:86px}}               /* two rows once they wrap */
+@media (max-width:1079.98px){.lp-ticker[hidden]{display:flex!important;visibility:hidden}}
+@media (min-width:1080px){.lp-feed[hidden]{display:flex!important;flex-direction:column;gap:8px;visibility:hidden}}
+
+/* A finger needs about 44px. The small header buttons and the «شوف الكل» / «نبض السوق» links get a bigger
+   invisible touch area; they look the same. */
+@media (pointer:coarse){
+  .nav-icon-btn,.lp-latest-head .link,.lp-pulse{position:relative}
+  .nav-icon-btn::after,.lp-latest-head .link::after,.lp-pulse::after{content:"";position:absolute;inset:-8px -2px}
+}
+/* Icon placeholders keep their size until ui.js draws them, so buttons don't widen when the icons arrive. */
+[data-ico]{display:inline-block;width:1.05em;height:1.05em;flex-shrink:0;vertical-align:middle}
+[data-ico][data-ico-cls~="ico-sm"]{width:.92em;height:.92em}
+[data-ico][data-ico-cls~="ico-lg"]{width:1.35em;height:1.35em}
+/* On a phone the «+N جديد» badge sits under the number in both cards, from the start: before, it moved down a line
+   when the counting number grew wide enough to push it. */
+@media (max-width:640px){.lp-counter-card .lp-cc-top{flex-direction:column;align-items:flex-start}}
+/* Set before the first paint by the head script for returning visitors and job links (index.html). */
+.go-board #landingView{display:none!important}
+.go-board #boardView[hidden]{display:block!important}
+/* The board's rows its data fills keep their place until the first list is in, so the cards
+   don't slide down under the reader's thumb (index.html adds lq-board-wait, refresh() takes it off). */
+.lq-board-wait #boardStats:empty{min-height:64px}
+.lq-board-wait #popularRow[hidden],.lq-board-wait #quickRow[hidden]{display:flex!important;visibility:hidden;min-height:41px}
+@media (min-width:721px){
+  .lq-board-wait #boardStats:empty{min-height:73px}
+  .lq-board-wait #popularRow[hidden],.lq-board-wait #quickRow[hidden]{min-height:84px}
+}

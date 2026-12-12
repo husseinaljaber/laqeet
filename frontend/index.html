@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>/* Returning visitors and job links open on the board (init() in app.js decides the same). Deciding here, before
+   the first paint, means a slow connection no longer shows the landing page first and then swaps it away. */
+(function(){var d=document.documentElement;d.classList.add('lq-board-wait');try{var q=new URLSearchParams(location.search),p={};try{p=JSON.parse(localStorage.getItem('laqeet.profile'))||{}}catch(e){}
+if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.get('edu_group')||q.get('exp')||q.get('q')||q.get('instant')==='true'
+||/^#job-\d+$/.test(location.hash)||(p.onboard&&q.get('view')!=='home'))d.classList.add('go-board')}catch(e){}})();</script>
 <title>لقيت · البوابة الإقليمية لفرص العمل في سوريا وتركيا</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="لقيت">
@@ -22,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=57">
-<script src="ui.js?v=44"></script>
+<link rel="stylesheet" href="app.css?v=58">
+<script src="ui.js?v=45"></script>
 </head>
 <body>
 <a class="skip" href="#board">انتقل للوظائف</a>
@@ -72,7 +77,7 @@
       <span class="lp-glow lp-glow-1" aria-hidden="true"></span>
       <span class="lp-glow lp-glow-2" aria-hidden="true"></span>
       <div class="lp-hero-copy">
-        <a class="lp-pulse" id="lpPulse" href="pulse.html" hidden><i class="lp-pulse-dot" aria-hidden="true"></i><span id="lpPulseText"></span></a>
+        <a class="lp-pulse" id="lpPulse" href="pulse.html" hidden><i class="lp-pulse-dot" aria-hidden="true"></i><span id="lpPulseText">&nbsp;</span></a>
         <h1 class="lp-title"><span class="brand">لقيت</span> شغلك بسوريا وتركيا</h1>
         <p class="lp-lead">كل إعلانات الشغل بسوريا وتركيا بمكان واحد. ببلاش، ومنذكر مصدر كل إعلان.</p>
 
@@ -99,12 +104,12 @@
           </div>
           <div class="lp-counters">
             <button type="button" class="lp-counter-card hot is-focus" id="lpCounterSy" data-enter-country="sy">
-              <span class="lp-cc-top"><b data-count="open">…</b><em class="lp-today" data-today="sy" hidden></em></span>
+              <span class="lp-cc-top"><b data-count="open">…</b><em class="lp-today" data-today="sy" hidden>+0 جديد</em></span>
               <span class="lp-cc-label">شغل مفتوح بسوريا</span>
               <svg class="lp-spark" data-spark="sy" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"></svg>
             </button>
             <button type="button" class="lp-counter-card tr-accent" id="lpCounterTr" data-enter-country="tr">
-              <span class="lp-cc-top"><b data-count="open_tr">…</b><em class="lp-today" data-today="tr" hidden></em></span>
+              <span class="lp-cc-top"><b data-count="open_tr">…</b><em class="lp-today" data-today="tr" hidden>+0 جديد</em></span>
               <span class="lp-cc-label">شغل مفتوح بتركيا</span>
               <svg class="lp-spark" data-spark="tr" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"></svg>
             </button>
@@ -129,7 +134,7 @@
               <p class="ob-hint" id="obHint">منوريك الشغل يلي بيناسبك. اختياراتك بتنحفظ على جهازك بس.</p>
             </div>
             <div class="ob-step" data-step="edu">
-              <div class="ob-chips" id="obEdu"></div>
+              <div class="ob-chips" id="obEdu"><button type="button" class="ob-chip">بدون شهادة</button><button type="button" class="ob-chip">تعليم أساسي (إعدادي)</button><button type="button" class="ob-chip">بكالوريا (ثانوي)</button><button type="button" class="ob-chip">معهد تقاني أو متوسط</button><button type="button" class="ob-chip">إجازة جامعية (بكالوريوس)</button><button type="button" class="ob-chip">ماجستير / دراسات عليا</button><button type="button" class="ob-chip">دكتوراه</button></div>
             </div>
             <div class="ob-step" data-step="field" hidden>
               <div class="ob-chips" id="obField"></div>
@@ -356,7 +361,7 @@
     <div id="trackerBar" class="tracker-bar" hidden></div>
 
     <!-- Job Cards Grid -->
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid"><article class="card skeleton-card" aria-hidden="true"><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-title"></div><div class="skel skel-box"></div><div class="skel skel-desc"></div><div class="skel skel-foot"></div></article><article class="card skeleton-card" aria-hidden="true"><div class="skel-row"><div class="skel skel-pill"></div><div class="skel skel-pill"></div></div><div class="skel skel-title"></div><div class="skel skel-box"></div><div class="skel skel-desc"></div><div class="skel skel-foot"></div></article></div>
 
     <!-- Pagination -->
     <button class="more" id="more" hidden>عرض المزيد من الشواغر</button>
@@ -434,6 +439,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=57" defer></script>
+<script src="app.js?v=58" defer></script>
 </body>
 </html>

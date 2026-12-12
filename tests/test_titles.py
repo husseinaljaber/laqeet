@@ -110,3 +110,8 @@ def test_job_from_ad_text(title, text, want):
 def test_list_post_keeps_its_title():
     text = "يعلن معمل دوائي عن رفد كوادره للعمل ضمن الشواغر التالية:\n\nسكرتاريا\n• خبرة\n\nمسؤول مشتريات\n• خبرة"
     assert tidy_title("شواغر متعددة", "x", "", text=text)[0] == "شواغر متعددة"
+
+
+def test_broken_one_word_title_uses_the_ad_opening():
+    assert tidy_title("يصل", "x", "", text="فرصه عمل للشباب والبنات · يصل الراتب إلى 8,000 ليرة")[0] == "فرصه عمل للشباب والبنات"
+    assert tidy_title("محاسب", "x", "", text="شركة كبرى تطلب · محاسب")[0] == "محاسب"

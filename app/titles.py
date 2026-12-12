@@ -667,7 +667,7 @@ def _tidy_ar(t: str, source: str, has_emp: bool = False) -> tuple[str, str]:
         if _good_role(role):
             t = role
     t = re.sub(r"(?<![ء-ي])(في|من|على)\s+\1(?![ء-ي])", r"\1", t)  # «طبيب أطفال في في مركز…»
-    t = re.sub(r"\s+(?:يمتلك|تمتلك|يتقن|تتقن|يجيد|تجيد|لديه|لديها|ذو|ذات)$", "", t)  # a title cut mid-sentence
+    t = re.sub(r"\s+(?:يمتلك|تمتلك|يتقن|تتقن|يجيد|تجيد|لديه|لديها|ذو|ذات|ذوات|ذوي)$", "", t)  # a title cut mid-sentence
     t = re.sub(r"\s+للانضمام\s+(?:إلى|الى|ل)\s+(?:فريق|كادر)\s*(?:العمل|عملها|عمله|عملنا)?(?:\s+لدي(?:ها|ه|نا))?$", "", t)
     em = _EMP_TAIL_RE.search(t)
     if em:
@@ -739,6 +739,11 @@ def tidy_title(title: str, source: str = "", employer: str = "", text: str = "")
             emp = re.split(r"\s+(?:في|ب|ضمن|مختلف|بمختلف|عن|من|على|حسب|وفق|لشغل|ل)\s", _cut_role(cm.group(2)))[0]
             emp = " ".join(emp.split()[:6])
             t, found_emp = f"{cm.group(1)} شاغر وظيفي", (emp if _words(emp) >= 2 else "")
+    # «يصل» (from «يصل الراتب إلى…»): one word that is no job → the ad's opening words («فرصه عمل للشباب والبنات»)
+    if text and t == original and re.fullmatch(r"[ء-ي]+", t) and not _AR_ROLE_START.match(t) and not _BUSINESS_RE.fullmatch(t):
+        first = _clean_line(re.split(r"\s*[·\n]\s*", text.strip(), maxsplit=1)[0])
+        if 2 <= _words(first) <= 7 and t not in first.split():
+            t = first
     if re.search(r"[ء-ي]", t) and (_EMOJI_RE.search(t) or "!" in t):
         t = _calm_slogan(t) or t
 

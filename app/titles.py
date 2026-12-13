@@ -721,6 +721,10 @@ def _tidy_ar(t: str, source: str, has_emp: bool = False) -> tuple[str, str]:
     return short.strip(" -–،,.:+/"), found_emp
 
 
+# One word left from a cut sentence («يصل» from «يصل الراتب إلى…»), not a job like «طورنجي» or «صحفي»
+_CUT_WORD_RE = re.compile(r"^(?:يصل|يحدد|يتم|متوفر|متوفرة|مميزة|مميز|بشرط|نقطة|للتوظيف|يرجى)$")
+
+
 def tidy_title(title: str, source: str = "", employer: str = "", text: str = "") -> tuple[str, str]:
     """(display title, employer found in the title or the ad text, or ""). Returns the title unchanged when unsure.
 
@@ -740,9 +744,10 @@ def tidy_title(title: str, source: str = "", employer: str = "", text: str = "")
             emp = " ".join(emp.split()[:6])
             t, found_emp = f"{cm.group(1)} شاغر وظيفي", (emp if _words(emp) >= 2 else "")
     # «يصل» (from «يصل الراتب إلى…»): one word that is no job → the ad's opening words («فرصه عمل للشباب والبنات»)
-    if text and t == original and re.fullmatch(r"[ء-ي]+", t) and not _AR_ROLE_START.match(t) and not _BUSINESS_RE.fullmatch(t):
+    if text and t == original and re.fullmatch(r"[ء-ي]+", t) and _CUT_WORD_RE.match(t):
         first = _clean_line(re.split(r"\s*[·\n]\s*", text.strip(), maxsplit=1)[0])
-        if 2 <= _words(first) <= 7 and t not in first.split():
+        if 2 <= _words(first) <= 7 and t not in first.split() and (
+                re.match(r"(?:فرص|فرصة|فرصه)\s", first) or _good_role(first)):
             t = first
     if re.search(r"[ء-ي]", t) and (_EMOJI_RE.search(t) or "!" in t):
         t = _calm_slogan(t) or t

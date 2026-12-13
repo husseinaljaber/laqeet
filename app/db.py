@@ -1813,6 +1813,16 @@ def _repair_title_and_emp(d: dict) -> tuple[str, str]:
             if re_jobs and not bad_title_re.search(re_jobs[0].title):
                 title = re_jobs[0].title
 
+    if raw and ex.is_broken_title(title):
+        # stored before the extractor learnt to skip cut-off lines («يصل», «سائقين ذوي»): read the post again,
+        # but only a one-job post, so a list's jobs don't all take the first job's name
+        try:
+            re_jobs = ex.extract(raw, d.get("source") or "telegram", d.get("post_url") or "", d.get("posted_at"))
+        except Exception:
+            re_jobs = []
+        if len(re_jobs) == 1 and not ex.is_broken_title(re_jobs[0].title):
+            title = re_jobs[0].title
+
     while _DANGLING_TAIL_RE.search(title) and len(title) > 12:
         title = _DANGLING_TAIL_RE.sub("", title).strip(" -–:،,.")
     d["title"] = title or d.get("title") or ""

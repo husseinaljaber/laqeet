@@ -115,3 +115,11 @@ def test_list_post_keeps_its_title():
 def test_broken_one_word_title_uses_the_ad_opening():
     assert tidy_title("يصل", "x", "", text="فرصه عمل للشباب والبنات · يصل الراتب إلى 8,000 ليرة")[0] == "فرصه عمل للشباب والبنات"
     assert tidy_title("محاسب", "x", "", text="شركة كبرى تطلب · محاسب")[0] == "محاسب"
+
+
+def test_extractor_skips_cut_off_title_lines():
+    from app import extract as ex
+    assert ex.is_broken_title("يصل") and ex.is_broken_title("سائقين ذوي") and ex.is_broken_title("مطعم بحلب يحتاج الى")
+    assert not ex.is_broken_title("سائق شاحنة") and not ex.is_broken_title("محاسب في دمشق")
+    post = "سائقين ذوي\nخبرة\nمطلوب سائق شاحنة من النوع فولفو للعمل في حلب\nللتواصل 0944123456"
+    assert [j.title for j in ex.extract(post, "wazafne", "https://t.me/x/1")][0] != "سائقين ذوي"

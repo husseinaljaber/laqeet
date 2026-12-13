@@ -164,9 +164,20 @@ _NOT_ROLE_TITLE = re.compile(F(
     r"^(?:ال)?خبر[هة](?:\s|$)|^(?:ال)?دوام\s+(?:صباحي|مسائي|كامل|جزئي|ليلي)|^شهاد[هة]\s+علمي[هة]$|^للعمل$"))
 
 
+# A line cut from the middle of a sentence, or a word that is no job (checked before folding: «ذوي» needs its ي)
+_CUT_TITLE = re.compile(
+    r"^(?:يصل|يحدد|متوفر|متوفرة|يتم|يرجى|الراتب|راتب|للتواصل|التواصل|للتقديم|نقطة|مميزة|مميز|بشرط|شرط|للتوظيف|التوظيف|ديسمبر|يناير|اضغط)(?:[\s\-]|$)|"
+    r"^(?:المهم|دوام|الدوام|ملاحظة)$|^syrian\s+jobb*s?$|"
+    r"^(?:ل|ب|لل|و)(?:مطعم|مطبخ|موظفين|موظفات|محل|شركة|شاب|عمال)$|"
+    r"(?:^|\s)(?:ذوي|ذوات|ذو|ذات|يحتاج\s+(?:الى|إلى)|بحاجة\s+(?:الى|إلى)|قبل|عن|في|من|على|إلى|الى|مع)$", re.I)
+
+
 def is_broken_title(title: str) -> bool:
     """A title that is a requirement line or just «للعمل في <city>», not the job (see _NOT_ROLE_TITLE)."""
-    t = F((title or "").strip(" *-–:•"))
+    raw = (title or "").strip(" *-–:•")
+    if _CUT_TITLE.search(raw):
+        return True  # «يصل» (from «يصل الراتب إلى…»), «سائقين ذوي», «مطعم بحلب يحتاج الى»
+    t = F(raw)
     if _NOT_ROLE_TITLE.search(t):
         return True
     m = re.match(r"^للعمل\s+(?:في\s+|ب)(.+)$", t)
@@ -856,6 +867,7 @@ def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
     """(title, the line it came from) for a one-job post."""
     head = "\n".join(text.split("\n")[:2])
     has_haja = bool(_HAJA_RX.search(text))
+    fallback: tuple[str, str] | None = None  # a cut-off title («سائقين ذوي»): better than losing the ad
     order = _TITLE_PATTERNS[:5] + ([_NEED_LINE] if _NEED_LINE.search(head) else []) + _TITLE_PATTERNS[5:] + [_NEED_LINE]
     for rx in order:
         for m in rx.finditer(text):
@@ -887,8 +899,11 @@ def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
             if _GENERIC_PERSON.match(F(title)) and re.search(r"للعمل|تعمل|تشتغل|يشتغل|للانضمام|لكادر", raw):
                 # «شباب للعمل في مطعم» → keep the workplace: it is what the job is.
                 title = _clean_title(re.split(r"\s(?:دوام|الدوام|العمر|من الساعة|للتواصل|يفضل|براتب|الراتب|لدينا|مجال\s+العمل)\b|[.،,]", raw)[0])[:70]
-            if _good_title(title) and not _NOISE_LINE.search(F(title)) and not is_broken_title(title):
-                return title, src
+            if _good_title(title) and not _NOISE_LINE.search(F(title)):
+                if not is_broken_title(title):
+                    return title, src
+                if not fallback and _CUT_TITLE.search(title.strip(" *-–:•")):
+                    fallback = (title, src)
     for l in lines:
         if _SECTION_STOP.match(F(_strip_emoji(_bullet_body(l, True) or l))):
             break  # what follows «المهام:» / «الشروط:» is duties and requirements
@@ -897,7 +912,9 @@ def _single_title(text: str, lines: list[str]) -> tuple[str, str]:
                 and not re.match(r"^[^\w\n:：]{0,4}[^:：\n]{2,55}[:：]", l) and not _NOT_FALLBACK.search(F(t)) and not _only_places(t) \
                 and not is_broken_title(t):
             return rewrite_freelance_title(t, text), l
-    return "", ""
+        if not fallback and _good_title(t) and _CUT_TITLE.search(t.strip(" *-–:•")):
+            fallback = (t, l)
+    return fallback or ("", "")
 
 
 # First lines that name the employer or the place, not the job («لجنة الانقاذ الدولية», «إدلب _ سرمدا»).

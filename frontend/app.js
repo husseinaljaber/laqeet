@@ -1331,6 +1331,29 @@
     return el('p', { class: 'card-snippet' }, ...highlightNodes(line, state.terms));
   }
 
+  // Two calm lines of what the work is (duties, hours, pay) under who and where; not when it only repeats the title.
+  function cardDesc(j, ent, cityTxt) {
+    const txt = cleanCardSummary(j, ent, cityTxt);
+    if (!txt || txt.length < 18 || /^اضغط على/.test(txt)) return null;
+    const norm = (s) => String(s || '').replace(/[^\u0621-\u064Aa-z0-9]+/gi, '');
+    const t = norm(j.title);
+    if (t && norm(txt).startsWith(t) && norm(txt).length - t.length < 12) return null;
+    return el('p', { class: 'card-desc' }, txt);
+  }
+
+  // A soft ripple from where the finger lands, then the details slide up: the card answers the touch.
+  function cardPress(card, e) {
+    if (e.button > 0 || e.target.closest('.card-save,.card-footer,.tracker-card-bar,select')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = card.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 1.2;
+    const dot = el('span', { class: 'card-ripple', 'aria-hidden': 'true',
+      style: `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px` });
+    card.append(dot);
+    dot.addEventListener('animationend', () => dot.remove(), { once: true });
+    setTimeout(() => dot.remove(), 900);
+  }
+
   // The ways to apply this ad offers, the one to show on the card first.
   function cardApplyActions(j) {
     const out = [];
@@ -1458,17 +1481,20 @@
     );
 
     // The title's button stretches over the whole card (app.css), so a tap anywhere opens the details
-    return el('article', { class: 'card in', style },
+    const snippet = cardSnippet(j, ent, cityTxt, titleNodes);
+    const art = el('article', { class: 'card in', style },
       el('div', { class: 'card-head' },
         el('h3', { class: 'card-title' }, el('button', { type: 'button', onclick: () => openDetail(j) }, ...titleNodes)),
         saveBtn
       ),
       subMeta,
-      cardSnippet(j, ent, cityTxt, titleNodes),
+      snippet || cardDesc(j, ent, cityTxt),
       facts,
       trackerRow,
       footerEl
     );
+    art.addEventListener('pointerdown', (e) => cardPress(art, e));
+    return art;
   }
 
   function openDetail(j) {

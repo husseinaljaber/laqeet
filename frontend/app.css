@@ -1926,3 +1926,37 @@ dialog::backdrop{
 
 /* «عبر Jooble»: an aggregator's ad, marked plainly */
 .b.b-via{background:var(--surface-2,#eef2f1);color:var(--muted,#5b6763);border:1px dashed currentColor}
+
+/* =====================================================================
+   CARD: WHAT THE WORK IS, AND A CARD THAT ANSWERS THE TOUCH (Dec 2026)
+   Two muted lines of the duties/hours/pay under who and where; a press sinks the card a little and a soft
+   ripple spreads from the finger, then the details slide up. All of it off with reduced motion.
+   ===================================================================== */
+.card{position:relative;overflow:hidden;isolation:isolate;
+  transition:transform .28s cubic-bezier(.2,.9,.3,1.25),box-shadow .28s ease,border-color .2s ease,background-color .2s ease}
+.card-desc{margin:0;min-height:0;max-height:calc(1.6em * 2);font-size:.875rem;line-height:1.6;color:var(--muted);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (hover:hover){
+  .card:hover{transform:translateY(-2px);box-shadow:0 10px 28px -12px rgba(10,60,45,.28);border-color:var(--accent-soft)}
+}
+.card:has(.card-title button:active){transform:scale(.985);box-shadow:var(--shadow-sm)}
+.card-ripple{position:absolute;border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle,var(--accent) 0%,transparent 65%);opacity:0;
+  animation:cardRipple .75s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes cardRipple{0%{transform:scale(.05);opacity:.22}100%{transform:scale(1);opacity:0}}
+.card .card-save:active,.card .card-share:active,.card .card-det-btn:active,.card .card-cta-main:active{transform:scale(.94)}
+.card .card-save,.card .card-share,.card .card-det-btn,.card .card-cta-main{transition:transform .18s cubic-bezier(.2,.9,.3,1.4),background-color .2s ease}
+.card .card-save.is-saved .ico{animation:savePop .38s cubic-bezier(.2,.9,.3,1.5)}
+@keyframes savePop{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+/* the details: each part settles in just after the sheet */
+#sheet[open] #sheetBody > *{animation:sheetPart .42s cubic-bezier(.2,.8,.3,1) both}
+#sheet[open] #sheetBody > *:nth-child(2){animation-delay:.05s}
+#sheet[open] #sheetBody > *:nth-child(3){animation-delay:.1s}
+#sheet[open] #sheetBody > *:nth-child(n+4){animation-delay:.14s}
+@keyframes sheetPart{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+dialog#sheet::backdrop{animation:fadeBg .3s ease both}
+@keyframes fadeBg{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .card,.card:hover,.card:has(.card-title button:active){transition:none;transform:none}
+  .card-ripple,#sheet[open] #sheetBody > *,.card .card-save.is-saved .ico{animation:none}
+}

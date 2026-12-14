@@ -1252,7 +1252,7 @@ def repair_foreign_ads(con: sqlite3.Connection) -> int:
     return changed
 
 
-TITLE_FIX = "1"
+TITLE_FIX = "2"
 
 
 def repair_broken_titles(con: sqlite3.Connection) -> int:
@@ -1264,12 +1264,26 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     if done and done["value"] == TITLE_FIX:
         return 0
     changed = 0
-    rows = con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status IN ('live', 'review')").fetchall()
+    rows = con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status IN ('live', 'review') ORDER BY id").fetchall()
+    fixed_posts: set[str] = set()
+    good_posts: set[str] = set()  # posts that already have a job with a real title
+    for r in rows:
+        t = r["title"] or ""
+        if not (extract.is_broken_title(t) or extract._ROLE_AFTER_LILAMAL.match(t)):
+            pu = json.loads(r["data"]).get("post_url") or ""
+            if pu:
+                good_posts.add(pu)
     for r in rows:
         title = r["title"] or ""
         if not (extract.is_broken_title(title) or extract._ROLE_AFTER_LILAMAL.match(title)):
             continue
         d = json.loads(r["data"])
+        post = d.get("post_url") or ""
+        if post and (post in fixed_posts or (post in good_posts and extract.latin_not_role(title))):
+            # one ad read as several jobs («Un bon salaire…», «Des commissions…»): its job already sits on another row
+            con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+            changed += 1
+            continue
         if not d.get("raw"):
             continue
         try:
@@ -1278,9 +1292,12 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
         except Exception:  # noqa: BLE001 — a post the extractor can't read keeps its old title
             continue
         new = (found[0].title or "").strip() if len(found) == 1 else ""
-        if not new or new == title or extract.is_broken_title(new):
+        if not new or new == title or extract.is_broken_title(new) or len(new) > 60 \
+                or re.match(r"^(?:هي|هذه|هو|هذا)\s", new):
             continue
         d["title"] = new
+        if post:
+            fixed_posts.add(post)
         con.execute("UPDATE jobs SET title=?, data=? WHERE id=?", (new, json.dumps(d, ensure_ascii=False), r["id"]))
         try:  # the next reading of the same post must land on this row, not make a second one
             con.execute("UPDATE jobs SET fp=? WHERE id=?", (fingerprint(found[0]), r["id"]))
@@ -2083,7 +2100,12 @@ def row_to_dict(con, row) -> dict:
     if emp and not d.get("employer"):
         d["employer"] = emp
     from .translate import title_ar
-    d["title_ar"] = title_ar(d.get("title") or "")  # Arabic help for English titles (None when not understood)
+    d["title_ar"] = title_ar(d.get("title") or "")  # Arabic for English/French titles (None when not understood)
+    if d["title_ar"]:  # Arabic first, the original between brackets: «مدير مشروع (Project Manager)»
+        orig = d.get("title") or ""
+        orig = orig[:1].upper() + orig[1:]
+        d["title_en"] = orig
+        d["title"] = f"{d['title_ar']} ({orig})" if len(orig) <= 42 else d["title_ar"]
     d["status"] = row["status"]
     d["expires_on"] = row["expires_on"]
     d["first_seen"] = row["first_seen"]

@@ -1,6 +1,6 @@
 /* Offline support: the app shell is cached; job lists come from the network, with the last copy as a fallback
    (useful on slow or cut connections). */
-const SHELL = 'laqeet-shell-v66', DATA = 'laqeet-data-v66';
+const SHELL = 'laqeet-shell-v67', DATA = 'laqeet-data-v67';
 const FILES = ['./', 'index.html', 'app.css', 'ui.js', 'account.js', 'app.js', 'cv.html', 'page.css', 'pulse.html', 'employer.html', 'scam.html', 'sources.html', 'turkey-work.html', 'about.html', 'offline.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 // Keep only the newest API answers so the phone's storage doesn't fill up with every filter ever tried.

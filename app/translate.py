@@ -36,7 +36,13 @@ ROLES = {
     "caregiver": "مقدم رعاية", "paramedic": "مسعف", "researcher": "باحث", "economist": "اقتصادي",
     "statistician": "إحصائي", "planner": "مخطط", "investigator": "محقق", "recruiter": "مسؤول توظيف",
     "generalist": "عام", "officers": "موظفين", "managers": "مدراء", "workers": "عمال", "mobilizer": "محشّد",
-    "mobilizers": "محشّدين", "promoter": "مروّج", "promoters": "مروّجين",
+    "mobilizers": "محشّدين", "promoter": "مروّج", "promoters": "مروّجين", "strategist": "مخطط استراتيجي",
+    "partner": "شريك", "attendant": "عامل", "physiotherapist": "معالج فيزيائي", "co-coordinator": "منسق مشارك",
+    "agents": "موظفين", "modeler": "مصمم نماذج", "specialists": "أخصائيين", "assistants": "مساعدين",
+    "consultants": "استشاريين", "technicians": "فنيين", "teachers": "مدرسين", "cooks": "طباخين", "waiters": "نادلين",
+    "cashiers": "كاشيرية", "guards": "حراس", "cleaners": "عمال نظافة", "operators": "مشغلين", "trainers": "مدربين",
+    "translators": "مترجمين", "designers": "مصممين", "developers": "مطورين", "representatives": "ممثلين",
+    "coordinators": "منسقين", "supervisors": "مشرفين", "salesman": "مندوب مبيعات", "saleswoman": "مندوبة مبيعات",
 }
 
 # What the job is about (nouns, indefinite).
@@ -99,6 +105,14 @@ NOUNS = {
     "textile": "نسيج", "textiles": "نسيج", "garment": "ألبسة", "fashion": "أزياء", "beauty": "تجميل",
     "elderly": "مسنين", "disabilities": "إعاقة", "refugee": "لاجئين", "refugees": "لاجئين", "idp": "نازحين",
     "idps": "نازحين", "displacement": "نزوح", "mine's": "ألغام", "demining": "إزالة ألغام", "clearance": "إزالة",
+    "laundry": "مغسلة", "interior": "ديكور", "automation": "أتمتة", "facility": "مرافق", "secretariat": "سكرتاريا",
+    "culture": "ثقافة", "pr": "علاقات عامة", "people": "أفراد", "task": "مهام", "building": "مبنى", "stakeholder": "أصحاب مصلحة",
+    "dentistry": "طب أسنان", "tourism": "سياحة", "travel": "سفر", "airline": "طيران", "aviation": "طيران",
+    "export's": "تصدير", "logistic": "لوجستيات", "purchasing": "مشتريات", "purchase": "مشتريات", "office's": "مكتب",
+    "e-mail": "بريد", "email": "بريد", "instagram": "إنستغرام", "tiktok": "تيك توك", "ads": "إعلانات",
+    "advertising": "إعلان", "photography": "تصوير", "videography": "تصوير فيديو", "editing": "مونتاج",
+    "montage": "مونتاج", "motion": "موشن", "copywriting": "كتابة محتوى", "store's'": "مستودع", "showroom": "صالة عرض",
+    "clinic": "عيادة", "hospital": "مشفى", "school's": "مدرسة", "kindergarten": "روضة", "nursery": "حضانة",
 }
 
 # Describe the job (placed after the nouns in Arabic).
@@ -116,6 +130,8 @@ ADJS = {
     "accounting": "محاسبي", "customer-service": "خدمة عملاء", "full-stack": "فول ستاك", "frontend": "واجهات",
     "backend": "خلفي", "senior-level": "أول", "entry-level": "مبتدئ", "professional": "محترف",
     "non-technical": "غير تقني", "expat": "أجنبي", "experienced": "خبير", "skilled": "ماهر", "certified": "معتمد",
+    "ground": "أرضي", "cyber": "سيبراني", "corporate": "للشركات", "functional": "وظيفي", "sub-national": "فرعي",
+    "arabic-speaking": "يتحدث العربية", "bilingual": "ثنائي اللغة", "assistant's": "مساعد", "dental": "أسنان",
 }
 
 # Before the job: «Deputy Manager» → «نائب مدير».
@@ -176,11 +192,12 @@ SKIP = {"for", "of", "the", "a", "an", "in", "at", "to", "with", "on", "based", 
 CONJ = {"and", "&", "/"}
 
 _SPLIT = re.compile(r"\s+[-–—|]\s+|\s*[()\[\]]\s*|\s*[,،]\s*")
-_WORD = re.compile(r"[a-z]+(?:[-'][a-z]+)*|&|/")
+_WORD = re.compile(r"[A-Za-z]+(?:[-'][A-Za-z]+)*|&|/")
 
 
 def _items(text: str):
-    words = _WORD.findall(text.lower())
+    orig = _WORD.findall(re.sub(r"[A-Za-z]+", lambda m: m.group(0), text))
+    words = [w.lower() for w in orig]
     out, i = [], 0
     while i < len(words):
         for n in (3, 2):
@@ -209,6 +226,8 @@ def _items(text: str):
                 out.append(("place", PLACES[w]))
             elif w in ("al", "el", "ez", "zor", "ezzor", "zour", "ezour"):
                 continue  # pieces of place names («Deir Ez Zor»)
+            elif re.fullmatch(r"[A-Z]{2,6}", orig[i - 1]):
+                out.append(("noun", orig[i - 1]))  # an acronym stays as written: «ALS», «BIM», «SEO»
             else:
                 return None  # an unknown word: don't guess
     return out
@@ -272,6 +291,39 @@ def _place(text: str) -> str | None:
     return None
 
 
+# French titles (ads for francophones in Istanbul): French already puts the job first, then what describes it.
+FR_WORDS = {
+    "conseiller": "مستشار", "conseillers": "مستشارين", "conseillère": "مستشارة", "conseillères": "مستشارات",
+    "commercial": "مندوب مبيعات", "commerciaux": "مندوبي مبيعات", "commerciale": "مندوبة مبيعات",
+    "vendeur": "بائع", "vendeuse": "بائعة", "vendeurs": "باعة", "développeur": "مطور", "ingénieur": "مهندس",
+    "comptable": "محاسب", "chauffeur": "سائق", "traducteur": "مترجم", "traductrice": "مترجمة", "interprète": "مترجم فوري",
+    "infirmier": "ممرض", "infirmière": "ممرضة", "médecin": "طبيب", "serveur": "نادل", "serveuse": "نادلة",
+    "cuisinier": "طباخ", "réceptionniste": "موظف استقبال", "secrétaire": "سكرتير", "responsable": "مسؤول",
+    "agent": "موظف", "agents": "موظفين", "technicien": "فني", "directeur": "مدير", "directrice": "مديرة",
+    "gestionnaire": "مدير", "assistant": "مساعد", "assistante": "مساعدة", "coordinateur": "منسق",
+    "téléconseiller": "موظف مركز اتصال", "téléconseillers": "موظفي مركز اتصال", "représentant": "ممثل",
+    "médical": "طبي", "médicaux": "طبيين", "médicale": "طبية", "clientèle": "عملاء", "client": "عملاء", "ventes": "مبيعات",
+    "vente": "مبيعات", "service": "خدمة", "marketing": "تسويق", "tourisme": "سياحة", "santé": "صحة",
+    "francophone": "يتحدث الفرنسية", "francophones": "يتحدثون الفرنسية", "français": "فرنسي", "dentaire": "أسنان",
+    "esthétique": "تجميل", "immobilier": "عقارات", "senior": "أول", "junior": "مبتدئ", "commerciales": "مبيعات",
+}
+_FR_SKIP = {"de", "du", "des", "en", "la", "le", "les", "d", "l", "et", "à", "au", "aux"}
+
+
+def _french(t: str) -> str | None:
+    words = re.findall(r"[a-zàâçéèêëîïôûùüÿœæ]+", t.lower())
+    if not words or not any(w in FR_WORDS and w not in ("médical", "médicaux", "médicale", "senior", "junior") for w in words):
+        return None
+    out = []
+    for w in words:
+        if w in _FR_SKIP:
+            continue
+        if w not in FR_WORDS:
+            return None
+        out.append(FR_WORDS[w])
+    return " ".join(out) or None
+
+
 @lru_cache(maxsize=20000)
 def title_ar(title: str) -> str | None:
     """Arabic for a title written in English, or None if it isn't (fully) understood or already Arabic."""
@@ -283,7 +335,7 @@ def title_ar(title: str) -> str | None:
         return None
     main = _segment(pieces[0])
     if not main:
-        return None
+        return _french(t) if re.search(r"[àâçéèêëîïôûùüÿœ]|\b(?:conseill|commerci|vendeu|responsable)", t.lower()) else None
     extra = []
     for p in pieces[1:]:
         ar = _place(p) or _segment(p) or _only_adjs(p)

@@ -86,6 +86,8 @@ _TITLE_PATTERNS = [
     re.compile(r"(?:فرصة\s+عمل|فرصة|شاغر)\s*(?:[–\-:|]\s*)([^\n]+)"),
     re.compile(r"(?:we\s+are\s+hiring|we['’]?re\s+hiring|\bhiring)\s*[:：\-–|]\s*([^\n]+)", re.I),
     re.compile(r"\b(?:is hiring|looking for)\s+(?:an?\s+)?([^\n]+)", re.I),
+    # «Une clinique … recherche des conseillers médicaux maîtrisant parfaitement le français»
+    re.compile(r"\brecherche\s+(?:des|un|une|d[’'])\s*([^\n,.]+?)(?:\s+(?:maîtrisant|parlant|pour|afin|avec|ayant|qui|capables?)\b|[,.\n]|$)", re.I),
     re.compile(r"\bبصف[ةه]\s+([^\n،,.]+)"),
     re.compile(r"\bلوظيف[ةه]\s+([^\n،,.]+)"),
     re.compile(r"رفد\s+(?:كادرها|كوادرها|فريقها|فريق عملها)\s+بـ?\s*\*?([^*\n،,.]+)"),
@@ -167,7 +169,7 @@ _NOT_ROLE_TITLE = re.compile(F(
 # A line cut from the middle of a sentence, or a word that is no job (checked before folding: «ذوي» needs its ي)
 _CUT_TITLE = re.compile(
     r"^(?:يصل|يحدد|متوفر|متوفرة|يتم|يرجى|الراتب|راتب|للتواصل|التواصل|للتقديم|نقطة|مميزة|مميز|بشرط|شرط|للتوظيف|التوظيف|ديسمبر|يناير|اضغط)(?:[\s\-]|$)|"
-    r"^(?:المهم|دوام|الدوام|ملاحظة)$|^syrian\s+jobb*s?$|"
+    r"^(?:المهم|دوام|الدوام|ملاحظة|أصحاب|اصحاب)$|^syrian\s+jobb*s?$|"
     r"^(?:ل|ب|لل|و)(?:مطعم|مطبخ|موظفين|موظفات|محل|شركة|شاب|عمال)$|"
     r"(?:^|\s)(?:ذوي|ذوات|ذو|ذات|يحتاج\s+(?:الى|إلى)|بحاجة\s+(?:الى|إلى)|قبل|عن|في|من|على|إلى|الى|مع)$", re.I)
 
@@ -175,6 +177,8 @@ _CUT_TITLE = re.compile(
 def is_broken_title(title: str) -> bool:
     """A title that is a requirement line or just «للعمل في <city>», not the job (see _NOT_ROLE_TITLE)."""
     raw = (title or "").strip(" *-–:•")
+    if latin_not_role(raw):
+        return True  # «Un bon salaire mensuel…», «Define KPIs for each platform»
     if _CUT_TITLE.search(raw):
         return True  # «يصل» (from «يصل الراتب إلى…»), «سائقين ذوي», «مطعم بحلب يحتاج الى»
     t = F(raw)
@@ -791,9 +795,42 @@ _EN_ROLE_NOUN = re.compile(
     r"lecturer|professor|instructor|facilitator|mobilizer|researcher|programmer|administrator|clerk|lawyer|dentist|"
     r"physiotherapist|psychologist|nutritionist|surveyor|inspector|foreman|dispatcher|courier|journalist|reporter|"
     r"videographer|animator|illustrator|strategist|hairdresser|barber|gardener|pilot|concierge|broker|teller|"
-    r"economist|statistician|caseworker|moderator|presenter)\b",
+    r"economist|statistician|caseworker|moderator|presenter|executive|associate|partner|attendant|strategist|"
+    r"modeler|apprentice|helper|employee|agent|staff|representative|chief|officer|offr|consultancy)s?\b",
     re.I,
 )
+
+
+# Job names in French and Turkish (ads for francophones and Turkish listings).
+_FR_TR_ROLE_NOUN = re.compile(
+    r"\b(?:conseill[eè]re?s?|commerciale?s?|vendeu(?:r|se)s?|d[ée]veloppeu(?:r|se)s?|ing[ée]nieu(?:r|e)s?|comptables?|chauffeurs?|"
+    r"traduct(?:eur|rice)s?|interpr[eè]tes?|infirmi[eè]re?s?|m[ée]decins?|serveu(?:r|se)s?|cuisini[eè]re?s?|r[ée]ceptionnistes?|"
+    r"secr[ée]taires?|responsables?|charg[ée]e?s?|agents?|techniciens?|technicienne|directeu(?:r|rice)s?|gestionnaires?|"
+    r"repr[ée]sentant(?:e)?s?|op[ée]rat(?:eur|rice)s?|assistante?s?|coordinat(?:eur|rice)s?|t[ée]l[ée]conseill[eè]re?s?|"
+    r"personel|eleman(?:lar[ıi])?|uzman(?:[ıi])?|m[üu]d[üu]r[üu]?|sorumlu(?:su)?|temsilci(?:si)?|dan[ıi][sş]man(?:[ıi])?|"
+    r"m[üu]hendis(?:i)?|muhasebeci|garson|a[sş][cç][ıi]|[sş]of[öo]r|tercüman|terc[üu]man|sekreter|[öo][gğ]retmen|"
+    r"hem[sş]ire|kasiyer|teknisyen|operat[öo]r|usta(?:s[ıi])?|kurye|sat[ıi][sş]\s+temsilcisi)\b",
+    re.I,
+)
+# A Latin-script line that is a sentence about the job, never its name («Un bon salaire mensuel, à déterminer…»,
+# «Define KPIs for each platform», «Job Code: HR-26», «Bachelor s degree in pharmacy»).
+_LATIN_NOT_TITLE = re.compile(
+    r"^(?:un|une|des|le|la|les|l|au|aux|du|de|d|notre|nous|vous|pour|avec|dans|sur|excellente?|bonne?|une?\s+bon)\b|"
+    r"\b(?:à|d[’']une?|est|sont|lors|seulement|élevées?|payées?|rejoindre)\b|"
+    r"^(?:define|handle|record|track|build|drive|identify|analy[sz]e|negotiate|generate|oversee|lead\s+the|work\s+with|"
+    r"job\s+code|application\s+(?:deadline|documents)|full\s+announcement|bachelor|master|academic|certificates?|"
+    r"we\s+are|we['’]re|our|you\s+will|join\s+our|contribute|university|degree|minimum|fluent|excellent|good|commitment|strong|ability|knowledge|experience|proven)\b|"
+    r"\bis\s+(?:growing|hiring|looking|an?|the|\w+ly)\b|\bcommitted\b|\bdegree\s+in\b",
+    re.I,
+)
+
+
+def latin_not_role(t: str) -> bool:
+    """A title in Latin script that names no job and reads as a sentence or a section line."""
+    t = (t or "").strip(" *-–:•")
+    if not t or re.search(r"[ء-ي]", t) or _EN_ROLE_NOUN.search(t) or _FR_TR_ROLE_NOUN.search(t):
+        return False
+    return bool(_LATIN_NOT_TITLE.search(t)) or (len(t.split()) >= 6 and "," in t)
 
 
 def _good_title(t: str) -> bool:
@@ -802,6 +839,8 @@ def _good_title(t: str) -> bool:
             or _GENERIC_PERSON.match(F(t)) or _only_places(t) or t in tx.CITIES or t == "عدة محافظات" or re.search(r"\.(com|net|org)\b", t):
         return False
     if not re.search(r"[ء-ي]", t):
+        if latin_not_role(t):
+            return False
         if _STRICT_LATIN_NON_JOB.search(t):
             return False
         if _LATIN_SENTENCE.search(t) and not _EN_ROLE_NOUN.search(t):

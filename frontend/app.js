@@ -562,9 +562,8 @@
   }
 
   function visibleSources(j) {
-    const sec = j.sector || (j.official ? 'gov' : 'private');
-    if (sec !== 'gov' && sec !== 'ngo') return [];
-    return (j.sources || []).filter((s) => Boolean(s && s.official_public));
+    // every ad says where it came from: the channel or site that posted it
+    return (j.sources || []).filter((s) => Boolean(s && s.label && s.post_url));
   }
 
   function badges(j) {
@@ -1306,9 +1305,8 @@
     if (expBand(j.experience) !== 'unk') out.push(el('span', { class: 'b exp' }, expText(j.experience)));
     if (!j.salary && j.field && j.field !== 'other') {
       out.push(el('span', { class: 'b' }, ico('briefcase', 'ico-sm'), j.subfield ? subLabel(j.subfield) : (CARD_FIELD_LABEL[j.field] || fieldLabel(j.field))));
-    } else if (!j.salary && j.shift) {
-      out.push(el('span', { class: 'b' }, ico('clock', 'ico-sm'), formatCardSalary(j.shift)));
     }
+    if (j.shift) out.push(el('span', { class: 'b' }, ico('clock', 'ico-sm'), formatCardSalary(j.shift)));
     return out.filter(Boolean);
   }
 
@@ -1450,6 +1448,12 @@
       );
     }
 
+    // Where the ad came from, said plainly on every card
+    const srcs = visibleSources(j);
+    const srcLabel = srcs.length ? srcs[0].label : '';
+    const srcLine = srcLabel ? el('p', { class: 'card-src', title: srcs.map((x) => x.label).join('، ') },
+      ico('megaphone', 'ico-sm'), el('span', { class: 'trunc-txt' }, 'المصدر: ' + srcLabel + (srcs.length > 1 ? ` و${srcs.length - 1} غيرها` : ''))) : null;
+
     // One way to apply (the details sheet has them all), the details, and share
     const footerEl = el('div', { class: 'card-footer' });
     const primary = cardApplyActions(j)[0];
@@ -1490,6 +1494,7 @@
       subMeta,
       snippet || cardDesc(j, ent, cityTxt),
       facts,
+      srcLine,
       trackerRow,
       footerEl
     );

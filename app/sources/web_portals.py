@@ -3065,6 +3065,127 @@ def scrape_forsa_sy(client: httpx.Client, max_items: int = 600, seen: set[str] |
     return jobs
 
 
+# job.sy («SyriaJOB», since 2006): the big organisations' board. Every vacancy has a number that only goes up, so the
+# newest are found by probing past the last known one; each page names the job, employer, city, field and dates, and
+# its requirements are a PDF. People apply there with a free job.sy account.
+_JOBSY_FLOOR = 52860
+_JOBSY_VIEW = "https://www.job.sy/company/vacancy/view.php?id={}"
+_JOBSY_CITY = {
+    "damascus": "دمشق", "rural damascus": "ريف دمشق", "aleppo": "حلب", "homs": "حمص", "hamah": "حماة", "hama": "حماة",
+    "lattakia": "اللاذقية", "latakia": "اللاذقية", "tartous": "طرطوس", "tartus": "طرطوس", "idleb": "إدلب", "idlib": "إدلب",
+    "rakka": "الرقة", "raqqa": "الرقة", "der al zour": "دير الزور", "deir ez-zor": "دير الزور", "deir ezzor": "دير الزور",
+    "hassakeh": "الحسكة", "hasakah": "الحسكة", "qamishli": "القامشلي", "daraa": "درعا", "sweida": "السويداء",
+    "suwayda": "السويداء", "quneitra": "القنيطرة", "der alzour": "دير الزور", "deir alzour": "دير الزور",
+    "deir ez zor": "دير الزور", "deir-ez-zor": "دير الزور", "al-hasakah": "الحسكة", "hasaka": "الحسكة", "hassake": "الحسكة",
+    "al qamishli": "القامشلي", "qamishly": "القامشلي", "raqqah": "الرقة", "al-raqqa": "الرقة", "manbij": "منبج",
+    "kobani": "عين العرب", "afrin": "عفرين", "azaz": "اعزاز", "tabqa": "الطبقة", "homs governorate": "حمص",
+    "damascus countryside": "ريف دمشق", "rif dimashq": "ريف دمشق", "rif damascus": "ريف دمشق", "as-suwayda": "السويداء",
+    "dara'a": "درعا", "dar'a": "درعا", "al-mayadin": "الميادين", "mayadin": "الميادين", "albukamal": "البوكمال",
+}
+
+
+def _jobsy_cell(page: str, caption: str) -> str | None:
+    m = re.search(r"captionClass2'>\s*" + re.escape(caption) + r"\s*</div><div id='tableCell'[^>]*>(.*?)</div>", page, re.S)
+    if not m:
+        return None
+    return html.unescape(re.sub(r"<[^>]+>", " ", m.group(1))).strip() or None
+
+
+def _jobsy_date(raw: str | None) -> str | None:
+    try:
+        return datetime.strptime((raw or "").strip(), "%b %d, %Y").date().isoformat()
+    except ValueError:
+        return None
+
+
+def _jobsy_page(client: httpx.Client, jid: int) -> str | None:
+    r = client.get(_JOBSY_VIEW.format(jid), timeout=20)
+    if r.status_code != 200 or "captionClass2'>" not in r.text:
+        return None
+    return r.text if _jobsy_cell(r.text, "Job Title") else None
+
+
+def scrape_jobsy(client: httpx.Client, window: int = 260, floor: int = _JOBSY_FLOOR) -> list[Job]:
+    """The newest job.sy vacancies: find the top number, then read the last `window` numbers (about ten days)."""
+    top = floor
+    probe = floor
+    while probe < floor + 5000:  # step up in jumps while any of three neighbours exists
+        if any(_jobsy_page(client, probe + d) for d in (0, 1, 2)):
+            top = probe
+            probe += 40
+        else:
+            break
+    misses, jid = 0, top + 1
+    while misses < 8:  # walk past the last jump to the very newest number
+        if _jobsy_page(client, jid):
+            top, misses = jid, 0
+        else:
+            misses += 1
+        jid += 1
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    jobs: list[Job] = []
+    for jid in range(top, max(top - window, 0), -1):
+        try:
+            page = _jobsy_page(client, jid)
+            if not page:
+                continue
+            country = (_jobsy_cell(page, "Country") or "").lower()
+            if country and country != "syria":
+                continue
+            expiry = _jobsy_date(_jobsy_cell(page, "Expiry Date"))
+            if expiry and expiry < today_str:
+                continue
+            title = ex.normalize_title_display(_jobsy_cell(page, "Job Title") or "", keep_matlob=True).strip(" -_.")
+            title = re.sub(r"\s*-\s*Re-?announced\.?$|^\s*Re-?(?:advertised|announced)\s*[:\-–]\s*", "", title, flags=re.I).strip()
+            if len(title) < 3:
+                continue
+            employer = _jobsy_cell(page, "To work for")
+            city_en = (_jobsy_cell(page, "City") or "").strip()
+            cities = [c for c in dict.fromkeys(_JOBSY_CITY.get(x.strip().lower()) for x in re.split(r"[/,&|]|\s+-\s+|\band\b", city_en)) if c] \
+                or tx.cities_from_text(city_en) or tx.cities_from_text(title) \
+                or (["عدة محافظات"] if re.search(r"several|multiple|all\s+governorates|various|syria", city_en, re.I) else [])
+            city = "، ".join(cities)
+            field_en = _jobsy_cell(page, "Field of Work") or ""
+            jtype = _jobsy_cell(page, "Job Type") or ""
+            about = _jobsy_cell(page, "About us") or ""
+            posted = _jobsy_date(_jobsy_cell(page, "Posted On"))
+            url = _JOBSY_VIEW.format(jid)
+            pdf = re.search(r"href='\.\./\.\./file/download\.php\?path=([0-9A-Za-z_.-]+\.pdf)'", page)
+            details = f"https://www.job.sy/file/download.php?path={pdf.group(1)}" if pdf else url
+            body = "\n".join(p for p in (
+                f"المسمى الوظيفي: {title}",
+                f"الجهة: {employer}" if employer else "",
+                f"مكان العمل: {city or city_en}" if (city or city_en) else "",
+                f"مجال العمل: {field_en}" if field_en else "",
+                f"نوع الدوام: {'دوام كامل' if 'full' in jtype.lower() else 'دوام جزئي' if 'part' in jtype.lower() else jtype}" if jtype else "",
+                about[:600],
+            ) if p)
+            extracted = ex.extract(body, "jobsy", url, (posted + "T08:00:00+00:00") if posted else None, "formal", [url], country="sy")
+            if not extracted:
+                continue
+            j = extracted[0]
+            if ex._good_title(title):
+                j.title = title[:120]
+            if employer:
+                j.employer = employer
+            if cities:
+                j.cities = cities
+            j.apply_url = url
+            j.details_url = details
+            j.deadline = expiry or j.deadline
+            j.sector = "ngo" if re.search(r"humanitarian|ngo|relief|aid|council|foundation|organization|unicef|wfp|msf|frontières|corps|international|world|iom|undp|unhcr|unfpa", f"{field_en} {employer}", re.I) else (j.sector or "private")
+            if j.sector == "ngo" and (not j.field or j.field == "other"):
+                j.field = "ngo"
+            j.apply_types = tx.infer_apply_types(j.apply_url, j.phones, j.whatsapp, j.email)
+            if "job.sy" not in " ".join(j.tags or []):
+                j.tags = list(j.tags or []) + ["job.sy"]
+            if not j.spam:
+                jobs.append(j)
+        except Exception as e:  # noqa: BLE001 — one page that fails to read is skipped
+            log.debug("job.sy %s failed: %s", jid, e)
+    return jobs
+
+
 def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> None:
     """Resolve pending wrapper/shortener URLs concurrently into cache for large batches."""
     today_str = datetime.now(timezone.utc).date().isoformat()
@@ -3127,6 +3248,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_jobsyria,
         scrape_tawzeefportal,
         (lambda c: scrape_forsa_sy(c, max_items=60 if quick else 600)),
+        (lambda c: scrape_jobsy(c, window=60 if quick else 260)),
         scrape_nsjobs_web,
         (lambda c: scrape_jobinsyria(c, max_pages=4 if quick else 28)),
         scrape_srd,

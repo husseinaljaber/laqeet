@@ -72,7 +72,7 @@ _DIRECT_FORM_OR_ATS_RE = re.compile(
     r"(?:form\.)?jotform\.com|typeform\.com|airtable\.com/(?:app|shr)|tally\.so|surveymonkey\.com|"
     r"zfrmz\.com|script\.google\.com/macros/|form\.goldyol\.com|"
     r"jobs-in-istanbul\.com/(?:ar|en|tr)/jobs/[^/?#]+|"  # its own quick-apply form, no account needed
-    r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|"  # apply with a board account
+    r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|job\.sy/company/vacancy/view\.php\?id=\d+|"  # apply with a board account
     r"adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#]|$)|"
 
     r"apply\.hiring\.moad\.gov\.sy|moad\.gov\.sy/recruitment/(?:jobs|main)|"
@@ -118,6 +118,7 @@ _NON_JOB_LANDING_RE = re.compile(
 ACCOUNT_PORTAL_HOST_SUBSTRS = (
     "moad.gov.sy",
     "forsa-sy.com",
+    "job.sy",
     "mahereen.com",
     "adwhit.com",
     "ssf.gov.sy",
@@ -356,7 +357,8 @@ def is_file_folder_or_viewer(url: str) -> bool:
 _ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free account on the board (user's choice)
     r"https?://(?:www\.)?adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-[^/?#]+/?(?:[?#].*)?$|"
-    r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$"
+    r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$|"
+    r"https?://(?:www\.)?job\.sy/company/vacancy/view\.php\?id=\d+$"
 )
 # Jooble is the one aggregator we list on purpose, through its API and its own job links («عبر Jooble»)
 JOOBLE_LINK_RE = r"https?://(?:[a-z]{2}\.)?jooble\.org/(?:desc|away)/-?\d+[^\s]*"

@@ -3403,7 +3403,12 @@
     if (popBox && !filter) {
       const pop = ((data && data.facets && data.facets.popular) || []).slice(0, 8);
       popBox.hidden = !pop.length;
-      popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), ...pop.map((x) => el('button', {
+      // «شغل عن بعد» first: remote jobs open to people in this country (any city)
+      const remoteChip = el('button', {
+        type: 'button', class: 'lp-pop-chip lp-pop-remote',
+        onclick: () => { track('role', 'remote'); enterBoard({ country, quick: 'remote' }); }
+      }, 'شغل عن بعد');
+      popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), remoteChip, ...pop.map((x) => el('button', {
         type: 'button', class: 'lp-pop-chip',
         onclick: () => { track('role', x.label); enterBoard({ country, role: x.label }); }
       }, x.label, el('b', null, String(x.count)))));
@@ -3425,7 +3430,7 @@
   }
   // One row of «آخر الشغل»: the title, who and where, and when (on the compact row the time joins the second line).
   function latestRow(j, i, compact) {
-    const where = (j.cities || []).slice(0, 2).join('، ') || (j.country === 'tr' ? 'تركيا' : 'سوريا');
+    const where = (j.cities || []).slice(0, 2).join('، ') || (j.remote ? 'عن بعد' : (j.country === 'tr' ? 'تركيا' : 'سوريا'));
     const who = cleanEmployer(j);
     return el('li', { class: 'lp-li', style: `--i:${i}` }, el('button', { type: 'button', class: 'lp-latest-item', onclick: () => openDetail(j) },
       el('b', null, isFresh(j.posted_at) ? el('em', { class: 'lp-new' }, 'جديد') : null, j.title || 'إعلان شغل'),

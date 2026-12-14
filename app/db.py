@@ -594,6 +594,9 @@ def _norm_url(u: str | None) -> str:
     return re.sub(r"^https?://(?:www\.)?", "", u)
 
 
+REMOTE_SOURCES = frozenset({"himalayas", "jobicy"})  # app/sources/remote_jobs.py
+
+
 def fingerprint(job: Job) -> str:
     """Normalized title + city + who (employer, else first phone) + deadline or posting week."""
     when = job.deadline
@@ -601,7 +604,9 @@ def fingerprint(job: Job) -> str:
         d = datetime.fromisoformat(job.posted_at.replace("Z", "+00:00")).date()
         when = "w%d-%02d" % d.isocalendar()[:2]
     who = "gov" if job.official and job.deadline else (_norm(job.employer)[:20] or (_norm_phone(job.phones[0], job.country) if job.phones else ""))
-    return "|".join([_title_key(job.title), _norm(job.cities[0] if job.cities else ""), who, when or ""])
+    key = "|".join([_title_key(job.title), _norm(job.cities[0] if job.cities else ""), who, when or ""])
+    # A worldwide remote job is listed in both countries: one row each
+    return f"{job.country}|remote|{key}" if job.source in REMOTE_SOURCES else key
 
 
 _ROLE_STEM = {
@@ -1020,7 +1025,7 @@ def _apply_str(job: Job) -> str:
     return "|" + "|".join(job.apply_types) + "|" if job.apply_types else ""
 
 
-_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", 
+_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", "himalayas", "jobicy",
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",
@@ -2130,7 +2135,10 @@ def row_to_dict(con, row) -> dict:
         orig = d.get("title") or ""
         orig = orig[:1].upper() + orig[1:]
         d["title_en"] = orig
-        d["title"] = f"{d['title_ar']} ({orig})" if len(orig) <= 42 else d["title_ar"]
+        # A long title is only partly translated («Senior Director, Emergency Cash Fundraising» → «مدير أول»), so the
+        # original always follows, cut at a word when it is very long
+        short_orig = orig if len(orig) <= 60 else orig[:58].rsplit(" ", 1)[0].rstrip(",-–/&") + "…"
+        d["title"] = f"{d['title_ar']} ({short_orig})"
     d["status"] = row["status"]
     d["expires_on"] = row["expires_on"]
     d["first_seen"] = row["first_seen"]

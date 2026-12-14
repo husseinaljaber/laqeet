@@ -64,12 +64,16 @@ def _description_html(j: dict, cities: str, edu_label: str) -> str:
     return "".join(parts)
 
 
+# Sources whose terms (or common sense) keep their jobs out of Google for Jobs and the sitemap
+NOT_FOR_SEARCH_ENGINES = ("jooble", "himalayas", "jobicy")
+
+
 def job_posting(j: dict, url: str, employer: str, cities: list[str], edu_label: str) -> dict | None:
     """schema.org JobPosting for one open job, or None when Google's required fields are missing."""
     if not employer or not is_open(j) or not j.get("title") or not j.get("posted_at"):
         return None
-    if j.get("source") == "jooble":
-        return None  # Jooble's own listing is the original for Google; ours is a copy
+    if j.get("source") in NOT_FOR_SEARCH_ENGINES:
+        return None  # their own listing is the original for Google; ours is a copy (and their API terms say so)
     country = COUNTRY_ISO.get(j.get("country") or "sy", "SY")
     real_cities = [c for c in cities if c not in _MULTI_CITY]
     city_txt = "، ".join(cities) if cities else ("سوريا" if country == "SY" else "تركيا")
@@ -119,8 +123,9 @@ def sitemap_xml(con, base: str) -> str:
     since = (datetime.now(timezone.utc) - timedelta(days=config.HISTORY_DAYS)).isoformat()
     rows = con.execute(
         "SELECT id, updated_at FROM jobs WHERE status='live' AND expires_on>=? "
-        "AND (deadline IS NULL OR deadline='' OR deadline>=?) AND posted_at>=? ORDER BY posted_at DESC LIMIT ?",
-        (today, today, since, SITEMAP_LIMIT),
+        "AND (deadline IS NULL OR deadline='' OR deadline>=?) AND posted_at>=? "
+        f"AND source NOT IN ({','.join('?' * len(NOT_FOR_SEARCH_ENGINES))}) ORDER BY posted_at DESC LIMIT ?",
+        (today, today, since, *NOT_FOR_SEARCH_ENGINES, SITEMAP_LIMIT),
     ).fetchall()
     urls = [(f"{base}/", today), (f"{base}/?view=jobs", today), (f"{base}/pulse.html", today),
             (f"{base}/scam.html", None), (f"{base}/cv.html", None), (f"{base}/employer.html", None),

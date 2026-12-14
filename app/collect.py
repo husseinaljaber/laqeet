@@ -31,10 +31,14 @@ from .sources.ingo_ats import fetch_all_ingo_ats_jobs
 from .sources.moad_pdf import Card, fix_lost_tails, parse_pdf
 from .sources.reliefweb import fetch_reliefweb_jobs
 from .sources.turkey_portals import fetch_all_tr_portal_jobs
+from .sources.remote_jobs import fetch_remote_jobs
+
 from .sources.web_portals import fetch_all_web_portal_jobs
 from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 
 log = logging.getLogger("collect")
+# Jobs from APIs whose terms say to use the job link exactly as given (these boards also block link checkers)
+LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy"})
 
 
 class PoliteClient(polite.Client):
@@ -248,6 +252,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
                 ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick)),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
+                ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
             ):
                 try:
                     batch = fn(resolve_client, cache=resolve_cache)
@@ -256,7 +261,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     ready = [
                         j
                         for j in batch
-                        if db.expires_on(j) >= today and da.resolve_job_apply(j, client=resolve_client, cache=resolve_cache)
+                        if db.expires_on(j) >= today and (
+                            j.source in LINK_AS_GIVEN or da.resolve_job_apply(j, client=resolve_client, cache=resolve_cache))
                     ]
                     new_count = 0
                     for j in ready:
@@ -316,6 +322,8 @@ def verify_live_jobs(con, cache: dict | None = None, max_checks: int = 120) -> d
         except Exception:
             continue
         u = d.get("apply_url") or ""
+        if d.get("source") in LINK_AS_GIVEN:
+            continue  # the board's own job link, kept as their API terms ask; the row expires on its own date
         if not u or u.startswith("https://wa.me/") or u.startswith("http://wa.me/"):
             continue
         if da.is_shortener(u) or da.is_wrapper_portal(u) or da.is_disallowed_offline_url(u) or not da.is_direct_form_or_ats(u):

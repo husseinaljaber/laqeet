@@ -1518,6 +1518,7 @@ dialog::backdrop{
   background:rgba(255,255,255,.06);color:var(--hero-ink);font:inherit;font-weight:600;cursor:pointer}
 .lp-pop-chip b{font-size:.8125rem;color:var(--mint);font-weight:700}
 .lp-pop-chip:hover{background:rgba(255,255,255,.12)}
+.lp-pop-remote{border-color:var(--mint);color:var(--hero-ink);font-weight:700}
 @media (max-width:640px){.lp-popular{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
   .lp-pop-chip{flex:none}.lp-popular>span{flex:none}}
 

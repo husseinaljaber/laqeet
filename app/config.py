@@ -74,6 +74,8 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "tawzeefportal": "بوابة التوظيف (Tawzeef Portal)",
     "abilan_tr": "بوابة وظائف المنظمات في تركيا (AB-İlan)",
     "jooble": "Jooble (موقع بيجمع إعلانات من مواقع تانية)",
+    "himalayas": "Himalayas (شغل عن بعد)",
+    "jobicy": "Jobicy (شغل عن بعد)",
     "powerholding": "مجموعة باور إنترناشيونال القابضة (Power Holding)",
     "jobsyria_net": "شبكة وظائف سوريا (JobSyria.net)",
     "ihsanrd": "منظمة إحسان للإغاثة والتنمية (IhsanRD)",

@@ -1,0 +1,250 @@
+"""Remote jobs («عن بعد») open to people living in Syria or Turkey, from the free public APIs of Himalayas and Jobicy.
+
+Both APIs let other sites show their jobs on these terms, which Laqeet follows:
+- the apply button opens the job's own link from the feed, unchanged;
+- the job's page on the board is linked as its source (the details sheet shows it);
+- the jobs are never passed on (no JobPosting structured data, no sitemap entry: see app/seo.py);
+- expired jobs go (each one carries its expiry date).
+
+Only jobs a person in Syria/Turkey can take: worldwide ones (shown in both countries) and ones open to Turkey (shown
+in Turkey). Jobs restricted to other countries, and ones written in languages our readers don't read, are skipped.
+"""
+from __future__ import annotations
+
+import html
+import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from .. import direct_apply as da, taxonomy as tx
+from ..models import Job
+
+log = logging.getLogger("remote_jobs")
+
+REMOTE_TAG = "عن بعد"
+MAX_AGE_DAYS = 21
+HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
+JOBICY_API = "https://jobicy.com/api/v2/remote-jobs"
+UA = {"User-Agent": "LaqeetJobs/1.0 (+https://laqeet.onrender.com/sources.html)"}
+
+HIMALAYAS_JOB_RE = da.HIMALAYAS_JOB_RE
+JOBICY_JOB_RE = da.JOBICY_JOB_RE
+SOURCES = ("himalayas", "jobicy")
+
+_TAG_RE = re.compile(r"<[^>]+>")
+# Ads our readers can't use: adult chat work, internal referral programs, unpaid «volunteer» posts.
+_JUNK_RE = re.compile(r"\b18\+|onlyfans|fan\s*chat|adult|internal\s+referral|referral\s+only|unpaid|volunteer\b", re.I)
+# «Anywhere» jobs that still need a US base or a US state licence
+_US_ONLY_RE = re.compile(
+    r"\b(?:US|U\.S\.|USA)[- ](?:based|only|residents?|citizens?)\b|must (?:be (?:based|located)|reside|live) in the "
+    r"(?:US|U\.S\.|USA|United States)|\b(?:LPC|LCSW|LCDC|LMFT|RN license)\b|\blicen[sc]ed in [A-Z][a-z]+\b|"
+    r"\bsecurity clearance\b|\bW-2\b", re.I)
+_EN_WORDS = {"the", "and", "to", "of", "you", "we", "with", "for", "our", "a", "in", "is", "are", "will", "your"}
+_TR_WORDS = {"ve", "ile", "için", "bir", "olarak", "deneyim", "aranıyor", "arıyoruz", "çalışma"}
+_OTHER_WORDS = {  # German, Spanish, Portuguese, French, Italian, Polish…
+    "und", "der", "die", "das", "mit", "für", "wir", "sie", "ist", "bei", "auf", "zu",
+    "el", "los", "las", "con", "para", "una", "por", "del", "como", "y", "que", "en",
+    "com", "uma", "não", "você", "os", "da", "do", "das", "dos", "na", "no", "em", "e",
+    "les", "des", "et", "vous", "nous", "est", "pour", "une", "dans", "sur", "au",
+    "il", "di", "che", "per", "della", "siamo", "w", "i", "na", "się", "jest",
+}
+_OTHER_TITLE_RE = re.compile(r"\(m/[wf]/d\)|\(w/m/d\)|\(h/f\)|\(f/h\)|[ãõñßäöü]|\bvagas?\b|\bempleo\b|\bstelle\b", re.I)
+
+
+def _text(s: str | None) -> str:
+    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub(" ", s or ""))).strip()
+
+
+def readable(title: str, text: str) -> bool:
+    """English (or Turkish) ads only: a German or Portuguese ad is no use to our readers."""
+    if _OTHER_TITLE_RE.search(title):
+        return False
+    words = re.findall(r"[a-zçğıöşüâêîôûàéèíóúãõñäß]+", (title + " " + text[:600]).lower())
+    en = sum(w in _EN_WORDS for w in words)
+    trk = sum(w in _TR_WORDS for w in words)
+    other = sum(w in _OTHER_WORDS for w in words)
+    return max(en, trk) >= 2 and max(en, trk) >= other
+
+
+def _when(v) -> datetime | None:
+    try:
+        if isinstance(v, (int, float)):
+            return datetime.fromtimestamp(v, tz=timezone.utc)
+        if isinstance(v, str) and v:
+            dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        pass
+    return None
+
+
+def _salary(lo, hi, cur: str | None, period: str | None) -> str | None:
+    if not lo and not hi:
+        return None
+    per = {"annual": "بالسنة", "year": "بالسنة", "yearly": "بالسنة", "monthly": "بالشهر", "month": "بالشهر",
+           "hourly": "بالساعة", "hour": "بالساعة", "weekly": "بالأسبوع"}.get((period or "").lower(), "")
+    amt = f"{int(lo):,}–{int(hi):,}" if lo and hi and lo != hi else f"{int(lo or hi):,}"
+    return " ".join(x for x in (amt, cur or "", per) if x)
+
+
+def _shift(kind: str) -> str | None:
+    k = (kind or "").lower()
+    if "part" in k:
+        return "دوام جزئي"
+    if "full" in k:
+        return "دوام كامل"
+    if "contract" in k or "freelance" in k:
+        return "عقد / عمل حر"
+    if "intern" in k:
+        return "تدريب"
+    return None
+
+
+def _make(*, source: str, title: str, url: str, apply_url: str, posted: datetime, expires: datetime | None,
+          company: str | None, excerpt: str, where: str, kind: str, salary: str | None, categories: str,
+          country: str) -> Job:
+    body = "\n".join(x for x in (
+        f"{title} (Remote)", company and f"Company: {company}", f"Open to: {where}", excerpt) if x)
+    field = tx.field_from_text(f"{title} {categories}", excerpt[:400])
+    deadline = expires.date().isoformat() if expires else None
+    return Job(
+        title=title,
+        source=source,
+        post_url=url,
+        posted_at=posted.isoformat(),
+        employer=company,
+        cities=[],
+        education=tx.education_from_text(body),
+        field=field,
+        salary=salary,
+        shift=_shift(kind),
+        deadline=deadline,
+        kind="formal",
+        apply_url=apply_url,
+        details_url=url,
+        country=country,
+        sector="private",
+        apply_types=["site"],
+        tags=[REMOTE_TAG],
+        confidence=0.9,
+        raw=body[:2400],
+    )
+
+
+def _countries(open_to: list[str]) -> list[str]:
+    """Which of our two countries a job open to these places belongs in ([] when neither)."""
+    low = [p.lower() for p in open_to]
+    if not low or any(p in ("worldwide", "anywhere") for p in low):
+        return ["sy", "tr"]
+    out = []
+    if any("syria" in p for p in low):
+        out.append("sy")
+    if any(p in ("turkey", "türkiye", "turkiye") for p in low):
+        out.append("tr")
+    return out
+
+
+def himalayas_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for it in items:
+        title = _text(it.get("title"))[:140]
+        link = (it.get("applicationLink") or "").strip()
+        url = (it.get("guid") or link).strip()
+        if not title or not re.fullmatch(HIMALAYAS_JOB_RE, url, re.I) or not link.startswith("https://"):
+            continue
+        posted, expires = _when(it.get("pubDate")), _when(it.get("expiryDate"))
+        if not posted or posted < now - timedelta(days=MAX_AGE_DAYS) or (expires and expires < now):
+            continue
+        excerpt = _text(it.get("excerpt"))[:700]
+        if _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
+            continue
+        places = [p for p in (it.get("locationRestrictions") or []) if isinstance(p, str)]
+        where = "Worldwide" if not places else ", ".join(places[:6])
+        for country in _countries(places):
+            out.append(_make(
+                source="himalayas", title=title, url=url, apply_url=link, posted=posted, expires=expires,
+                company=_text(it.get("companyName"))[:100] or None, excerpt=excerpt, where=where,
+                kind=it.get("employmentType") or "",
+                salary=_salary(it.get("minSalary"), it.get("maxSalary"), it.get("currency"), it.get("salaryPeriod")),
+                categories=" ".join(c.replace("-", " ") for c in (it.get("categories") or [])[:4]),
+                country=country))
+    return out
+
+
+def jobicy_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for it in items:
+        title = _text(it.get("jobTitle"))[:140]
+        url = (it.get("url") or "").strip()
+        if not title or not re.fullmatch(JOBICY_JOB_RE, url, re.I):
+            continue
+        posted, expires = _when(it.get("pubDate")), _when(it.get("expiryDate"))
+        if not posted or posted < now - timedelta(days=MAX_AGE_DAYS) or (expires and expires < now):
+            continue
+        excerpt = _text(it.get("jobExcerpt"))[:700]
+        if _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
+            continue
+        geo = _text(it.get("jobGeo"))
+        places = [p.strip() for p in re.split(r"[,;]", geo) if p.strip()]
+        countries = _countries(places)
+        if not countries and any(p.lower() in ("emea", "europe & middle east", "middle east", "mena") for p in places):
+            countries = ["tr"]  # «EMEA» hires usually need a European-time-zone base: Turkey yes, Syria rarely
+        kind = " ".join(it.get("jobType") or [])
+        for country in countries:
+            out.append(_make(
+                source="jobicy", title=title, url=url, apply_url=url, posted=posted, expires=expires,
+                company=_text(it.get("companyName"))[:100] or None, excerpt=excerpt, where=geo or "Anywhere",
+                kind=kind,
+                salary=_salary(it.get("salaryMin") or it.get("annualSalaryMin"), it.get("salaryMax") or it.get("annualSalaryMax"),
+                               it.get("salaryCurrency"), it.get("salaryPeriod") or ("annual" if it.get("annualSalaryMin") else None)),
+                categories=" ".join(it.get("jobIndustry") or []),
+                country=country))
+    return out
+
+
+def fetch_remote_jobs(client: httpx.Client, quick: bool = False) -> list[Job]:
+    """A few polite requests per run: the newest jobs open to Turkey/worldwide from each board.
+
+    Himalayas allows about two pages per few hours without a key; a free key (HIMALAYAS_API_KEY in the server's
+    environment, from himalayas.app/api) lifts that, and then more pages are read."""
+    jobs: list[Job] = []
+    key = os.environ.get("HIMALAYAS_API_KEY", "").strip()
+    pages = (3 if quick else 12) if key else 2
+    headers = {**UA, **({"Authorization": f"Bearer {key}"} if key else {})}
+    items: list[dict] = []
+    for page in range(1, pages + 1):
+        try:
+            r = client.get(HIMALAYAS_SEARCH, params={"country": "Turkey", "page": page}, headers=headers, timeout=25)
+            if r.status_code == 429:
+                log.info("himalayas: rate limit after %d pages", page - 1)
+                break
+            r.raise_for_status()
+            batch = (r.json() or {}).get("jobs") or []
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("himalayas page %d failed: %s", page, type(e).__name__)
+            break
+        items.extend(batch)
+        if len(batch) < 20:
+            break
+    him = himalayas_jobs(items)
+    log.info("himalayas: %d items → %d jobs", len(items), len(him))
+    jobs.extend(him)
+    jitems: list[dict] = []
+    for geo in ("anywhere", "turkiye", "emea"):
+        try:
+            r = client.get(JOBICY_API, params={"count": 50, "geo": geo}, headers=UA, timeout=25)
+            r.raise_for_status()
+            jitems.extend((r.json() or {}).get("jobs") or [])
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("jobicy %s failed: %s", geo, type(e).__name__)
+    seen: set[str] = set()
+    uniq = [it for it in jitems if it.get("url") and not (it["url"] in seen or seen.add(it["url"]))]
+    jb = jobicy_jobs(uniq)
+    log.info("jobicy: %d items → %d jobs", len(uniq), len(jb))
+    jobs.extend(jb)
+    return jobs

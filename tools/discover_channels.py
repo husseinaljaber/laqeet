@@ -187,6 +187,7 @@ def main() -> int:
     ap.add_argument("--min-mentions", type=int, default=1)
     ap.add_argument("--limit", type=int, default=60, help="score at most this many candidates")
     ap.add_argument("--out", default="channel_report.json")
+    ap.add_argument("--pages", type=int, default=3, help="snowball: pages of history to read per channel (20 posts each)")
     args = ap.parse_args()
 
     known = {c.lower() for c in config.CHANNELS}
@@ -196,7 +197,7 @@ def main() -> int:
     cands: collections.Counter = collections.Counter({c: 99 for a in args.channels if (c := clean_name(a))})
     if args.snowball:
         print("snowball: reading our channels for forwards and mentions…", file=sys.stderr)
-        cands.update({k: v for k, v in snowball(client, known).items() if v >= args.min_mentions})
+        cands.update({k: v for k, v in snowball(client, known, pages=args.pages).items() if v >= args.min_mentions})
     cands = collections.Counter({k: v for k, v in cands.items() if k.lower() not in known})
     results = []
     for name, mentions in cands.most_common(args.limit):

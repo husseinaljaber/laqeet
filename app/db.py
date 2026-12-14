@@ -484,6 +484,7 @@ def connect(path=None) -> sqlite3.Connection:
     repair_listing_deadlines(con)
     repair_foreign_ads(con)
     repair_broken_titles(con)
+    repair_fields(con)
     return con
 
 
@@ -1311,6 +1312,30 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     con.commit()
     if changed:
         logging.getLogger("db").info("repair_broken_titles: fixed %d titles", changed)
+    return changed
+
+
+FIELD_FIX = "1"
+
+
+def repair_fields(con: sqlite3.Connection) -> int:
+    """Medical specialists («أخصائي (الطب النفسي)») were filed under «غير ذلك» or «محاسبة ومالية»: read the field
+    again from the title when the title clearly names one. Runs once per fix version."""
+    from . import taxonomy as tx
+    done = con.execute("SELECT value FROM meta WHERE key='field_fix'").fetchone()
+    if done and done["value"] == FIELD_FIX:
+        return 0
+    changed = 0
+    for r in con.execute("SELECT id, title, field, data FROM jobs WHERE status IN ('live', 'review') AND field IN ('other', 'business')").fetchall():
+        f = tx.field_from_text(r["title"] or "", "")
+        if f != "health" or f == r["field"]:
+            continue
+        d = json.loads(r["data"])
+        d["field"], d["subfield"] = f, None
+        con.execute("UPDATE jobs SET field=?, subfield=NULL, data=? WHERE id=?", (f, json.dumps(d, ensure_ascii=False), r["id"]))
+        changed += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('field_fix', ?)", (FIELD_FIX,))
+    con.commit()
     return changed
 
 

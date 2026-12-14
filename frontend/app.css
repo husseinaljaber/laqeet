@@ -1961,7 +1961,3 @@ dialog#sheet::backdrop{animation:fadeBg .3s ease both}
   .card-ripple,#sheet[open] #sheetBody > *,.card .card-save.is-saved .ico{animation:none}
 }
 
-/* CARD: where the ad came from */
-.card-src{display:flex;align-items:center;gap:6px;margin:0;font-size:.8125rem;color:var(--muted);min-width:0}
-.card-src .ico-sm{flex:none;opacity:.75}
-.card-src .trunc-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

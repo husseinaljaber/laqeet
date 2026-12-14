@@ -1448,12 +1448,6 @@
       );
     }
 
-    // Where the ad came from, said plainly on every card
-    const srcs = visibleSources(j);
-    const srcLabel = srcs.length ? srcs[0].label : '';
-    const srcLine = srcLabel ? el('p', { class: 'card-src', title: srcs.map((x) => x.label).join('، ') },
-      ico('megaphone', 'ico-sm'), el('span', { class: 'trunc-txt' }, 'المصدر: ' + srcLabel + (srcs.length > 1 ? ` و${srcs.length - 1} غيرها` : ''))) : null;
-
     // One way to apply (the details sheet has them all), the details, and share
     const footerEl = el('div', { class: 'card-footer' });
     const primary = cardApplyActions(j)[0];
@@ -1494,7 +1488,6 @@
       subMeta,
       snippet || cardDesc(j, ent, cityTxt),
       facts,
-      srcLine,
       trackerRow,
       footerEl
     );

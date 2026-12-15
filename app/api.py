@@ -345,8 +345,10 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
     if country == "remote":
         sql.append(_REMOTE_SQL)
     else:
-        sql.append("AND country=?")
+        # the Syria and Turkey tabs are jobs in that country; worldwide remote-board jobs live in the «عن بعد» tab
+        sql.append("AND country=? AND source NOT IN (%s)" % ",".join("?" * len(db.REMOTE_SOURCES)))
         args.append("tr" if country == "tr" else "sy")
+        args.extend(sorted(db.REMOTE_SOURCES))
     if sector in ("gov", "ngo", "private"):
         sql.append("AND sector=?")
         args.append(sector)
@@ -730,6 +732,7 @@ def _country_summary(country_code: str) -> dict:
     emp_count = con.execute(
         "SELECT COUNT(DISTINCT json_extract(data, '$.employer')) FROM jobs "
         "WHERE status IN ('live', 'expired') AND posted_at >= ? AND country=? "
+        "AND source NOT IN ('himalayas', 'jobicy', 'weworkremotely', 'workingnomads', 'remotive') "
         "AND json_extract(data, '$.employer') IS NOT NULL AND json_extract(data, '$.employer') != ''",
         (_since(), country_code),
     ).fetchone()[0]

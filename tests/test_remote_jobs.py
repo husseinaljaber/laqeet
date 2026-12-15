@@ -143,3 +143,19 @@ def test_online_income_pitch_is_spam():
     real = ("مطلوب مطور ويب للعمل عن بعد لدى شركة تقنية في دمشق\nخبرة سنتين في React\nالراتب 400$\n"
             "للتقديم: hr@example.com")
     assert not spam.is_spam(real)
+
+
+def test_country_tabs_leave_out_remote_boards(tmp_path, monkeypatch):
+    from app import api, db as dbm
+    from app.models import Job
+    con = dbm.connect(str(tmp_path / "t.db"))
+    monkeypatch.setattr(api, "con", con)
+    now = "2026-12-14T10:00:00+00:00"
+    for src, title in (("weworkremotely", "Backend Engineer"), ("salamjobs", "محاسب")):
+        dbm.upsert(con, Job(title=title, source=src, post_url=f"https://example.com/{src}", posted_at=now,
+                            country="tr", cities=["إسطنبول"] if src == "salamjobs" else [],
+                            tags=["عن بعد"] if src != "salamjobs" else [], apply_url="https://example.com/a"))
+    con.commit()
+    monkeypatch.setattr(api, "_since", lambda: "2026-01-01")
+    monkeypatch.setattr(api, "_today", lambda: "2026-12-14")
+    assert {r["source"] for r in api._query(country="tr")} == {"salamjobs"}

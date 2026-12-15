@@ -132,3 +132,14 @@ def test_remote_desk_schemes_dropped_and_mode_parens_trimmed():
     assert clean_title("Short-Form Content Editor (Remote, Worldwide)") == "Short-Form Content Editor"
     assert clean_title("Partnerships Manager (EMEA, Remote)") == "Partnerships Manager (EMEA)"
     assert clean_title("Senior Fullstack Developer (React.js / Node.js)") == "Senior Fullstack Developer (React.js / Node.js)"
+
+
+def test_online_income_pitch_is_spam():
+    from app import spam
+    pitch = ("#اونلاين\nفرصة عمل مميزة | مناسبة للطلاب والجميع\nهل تبحث عن فرصة لاستثمار وقت فراغك وتحقيق دخل إضافي؟\n"
+             "طبيعة العمل: من 3 إلى 4 ساعات يوميا.\n✔️ لا يشترط وجود خبرة سابقة.\n✔️ شرح وتدريب على طبيعة العمل.\n"
+             "للتقديم: https://forms.gle/abc")
+    assert spam.is_spam(pitch)
+    real = ("مطلوب مطور ويب للعمل عن بعد لدى شركة تقنية في دمشق\nخبرة سنتين في React\nالراتب 400$\n"
+            "للتقديم: hr@example.com")
+    assert not spam.is_spam(real)

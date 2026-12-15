@@ -1333,7 +1333,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "2"
+QUALITY_FIX = "3"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:

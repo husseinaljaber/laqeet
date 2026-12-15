@@ -49,7 +49,24 @@ _MLM_PITCH_RE = re.compile(fold(
 _SELF_AD_RE = re.compile(fold(
     r"انا متاح(?:ه)? للعمل|متاح(?:ه)? للعمل (?:عن بعد )?بشكل فوري|(?:^|\n)\s*اقدم (?:خدمات|خدماتي)|الخدمات التي اقدمها|خدماتي[:\s]|"
     r"ابحث عن فرص(?:ه)? عمل و?تعاون|اسعاري|جاهز(?:ه)? (?:للبدء|للعمل) فورا"), re.I)
+# «Work online 3 hours a day, no experience, for students, extra income»: no employer, no job, a recruiting funnel
+_ONLINE_PITCH = [re.compile(fold(x), re.I) for x in (
+    r"دخل (?:اضافي|اسبوعي|يومي)|تحقيق دخل|مصدر دخل|ارباح (?:يوميه|اسبوعيه)",
+    r"لا (?:يشترط|تشترط|يتطلب) (?:وجود )?خبره|بدون خبره|بخبره او بدون",
+    r"(?:مناسب[هة]?|لطلاب) (?:لل)?(?:طلاب|مبتدئين|الجامعات|جميع)|للطلاب والجميع|الى جانب (?:الدراسه|العمل الاساسي)",
+    r"(?:\d|[٠-٩])\s*(?:الى|إلى|لـ|ل|-)?\s*(?:\d|[٠-٩])?\s*ساعات (?:عمل )?يوميا|وقت فراغك",
+    r"دروب\s*ش[وي]بينغ|dropshipping|نسبه حسب النشاط",
+    r"شرح وتدريب|تدريب (?:ومتابعه|وتاهيل) (?:مستمر|ضمن الفريق)",
+)]
+_ONLINE_WORD_RE = re.compile(fold(r"اونلاين|عن بعد|عبر الانترنت|من المنزل|من البيت"), re.I)
+
+
+def _online_income_pitch(t: str) -> bool:
+    return bool(_ONLINE_WORD_RE.search(t)) and sum(1 for rx in _ONLINE_PITCH if rx.search(t)) >= 3
+
+
 _EXTRA = (
+    (3, "دعوة «شغل أونلاين بدون خبرة ودخل إضافي» بدون جهة ولا وظيفة محددة", _online_income_pitch),
     (3, "يبدو كإعلان تسويق شبكي (بيع مباشر وبناء فريق ودخل إضافي) وليس وظيفة",
      lambda t: bool(_MLM_BRAND_RE.search(t) or (_MLM_TRADE_RE.search(t) and _MLM_PITCH_RE.search(t)))),
     (3, "شخص عم يعرض خدماته ويدوّر على شغل، مو جهة عم توظّف", lambda t: bool(_SELF_AD_RE.search(t))),

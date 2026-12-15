@@ -47,7 +47,8 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _JUNK_RE = re.compile(r"\b18\+|onlyfans|fan\s*chat|adult|internal\s+referral|referral\s+only|unpaid|volunteer\b", re.I)
 # Pay-to-trade «prop firm» listings and titles locked to one country or a US clearance: nobody in Syria or Turkey can take them
 _JUNK_TITLE_RE = re.compile(
-    r"\btrader\b.*(?:firm|funded|coaching|profit\s+share)|(?:firm|funded)[\s-]+(?:capital|account).*coaching|"
+    r"\btrader\b.*(?:firm|funded|coaching|profit\s+share)|\bprofit[\s-]+share\b|monthly\s+allowance|\byour\s+own\b|"
+    r"^(?:start|launch|build)\s+your\b|(?:firm|funded)[\s-]+(?:capital|account).*coaching|"
     r"\(\s*[A-Z][a-z]+\s+only\s*\)|\bTS/SCI\b|\|\s*(?:UK|US|USA|Canada)\s*\|", re.I)
 _TITLE_NOISE_RE = re.compile(
     r"\s*[\(\[]\s*(?:(?:full|part)[\s-]?time\s*,\s*)?(?:remote|worldwide|anywhere|global|remote\s*/\s*global|"
@@ -57,10 +58,24 @@ _TITLE_NOISE_RE = re.compile(
     r"\s*[-–]\s*\$[\d.,]+\s*[kK]?.*$", re.I)
 
 
+_MODE_WORD_RE = re.compile(r"^(?:remote|worldwide|anywhere|global|(?:full|part|flex)[\s-]?time|contract|async)$", re.I)
+
+
+def _strip_mode_parens(t: str) -> str:
+    """«(Remote, Worldwide)» goes, «(EMEA, Remote)» → «(EMEA)»: keep only what says something about the job."""
+    def fix(m: re.Match) -> str:
+        parts = [p.strip() for p in re.split(r"[,/|]", m.group(1)) if p.strip()]
+        keep = [p for p in parts if not _MODE_WORD_RE.match(p)]
+        if len(keep) == len(parts):
+            return m.group(0)
+        return f" ({', '.join(keep)})" if keep else ""
+    return re.sub(r"\s*\(([^()]*)\)", fix, t)
+
+
 def clean_title(title: str) -> str:
     """«Video Editor (Full Time, Remote)» → «Video Editor»: the tab already says it is remote; pay goes in its own field."""
     prev = None
-    t = title
+    t = _strip_mode_parens(title)
     while prev != t:
         prev, t = t, _TITLE_NOISE_RE.sub("", t).strip(" -–|,")
     return t or title

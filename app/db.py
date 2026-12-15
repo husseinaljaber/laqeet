@@ -1262,7 +1262,7 @@ def repair_foreign_ads(con: sqlite3.Connection) -> int:
     return changed
 
 
-TITLE_FIX = "3"
+TITLE_FIX = "4"
 
 
 def repair_broken_titles(con: sqlite3.Connection) -> int:
@@ -1333,7 +1333,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "1"
+QUALITY_FIX = "2"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:

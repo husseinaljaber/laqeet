@@ -124,3 +124,11 @@ def test_hashtag_job_announcement_gives_the_title():
     found = extract.extract(raw, source="nahda", post_url="", posted_at="2026-12-10T00:00:00+00:00",
                             default_kind="formal", country="sy")
     assert found and found[0].title == "مدرب/ة صيانة الموبايل"
+
+
+def test_remote_desk_schemes_dropped_and_mode_parens_trimmed():
+    from app.sources.remote_jobs import clean_title, _JUNK_TITLE_RE
+    assert _JUNK_TITLE_RE.search("Your own truck dispatch desk: monthly allowance from day one + profit share")
+    assert clean_title("Short-Form Content Editor (Remote, Worldwide)") == "Short-Form Content Editor"
+    assert clean_title("Partnerships Manager (EMEA, Remote)") == "Partnerships Manager (EMEA)"
+    assert clean_title("Senior Fullstack Developer (React.js / Node.js)") == "Senior Fullstack Developer (React.js / Node.js)"

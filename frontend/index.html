@@ -27,7 +27,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=65">
+<link rel="stylesheet" href="app.css?v=66">
 <script src="ui.js?v=45"></script>
 </head>
 <body>
@@ -86,6 +86,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
           <div class="lp-search-country" role="tablist" aria-label="البلد">
             <button type="button" role="tab" class="lp-wiz-tab active" data-wiz-country="sy" aria-selected="true">سوريا</button>
             <button type="button" role="tab" class="lp-wiz-tab" data-wiz-country="tr" aria-selected="false">تركيا</button>
+            <button type="button" role="tab" class="lp-wiz-tab lp-wiz-remote" data-wiz-country="remote" aria-selected="false">عن بعد</button>
           </div>
           <div class="lp-search-row">
             <input id="lpWizQ" type="search" autocomplete="off" enterkeyhint="search"
@@ -225,6 +226,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
           <div class="board-country-switch" role="tablist" aria-label="اختيار سوق البلد">
             <button type="button" role="tab" class="board-country-btn active" data-board-country="sy" aria-selected="true">وظائف سوريا</button>
             <button type="button" role="tab" class="board-country-btn" data-board-country="tr" aria-selected="false">وظائف تركيا</button>
+            <button type="button" role="tab" class="board-country-btn" data-board-country="remote" aria-selected="false">عن بعد</button>
           </div>
           <span class="live"><i></i><span class="updated">محدّث لحظياً</span></span>
         </div>
@@ -433,6 +435,6 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="account.js?v=44" defer></script>
-<script src="app.js?v=65" defer></script>
+<script src="app.js?v=66" defer></script>
 </body>
 </html>

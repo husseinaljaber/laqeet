@@ -2313,11 +2313,12 @@
     const nlCities = (data.understood || []).filter((u) => u.kind === 'city').map((u) => u.label);
     const selCities = nlCities.length ? nlCities : splitCsv(state.city);
     const nlCountry = nlCountryOf(data);
-    const countryDefaultLabel = (nlCountry || state.country) === 'tr' ? 'في كل تركيا' : 'في كل سوريا';
+    const scopeCountry = nlCountry || state.country;
+    const countryDefaultLabel = scopeCountry === 'remote' ? 'عن بعد' : scopeCountry === 'tr' ? 'في كل تركيا' : 'في كل سوريا';
     const whereLabel = selCities.length ? `في ${selCities.join(' و ')}` : countryDefaultLabel;
     $('count').textContent = `${data.total} فرصة عمل مفتوحة ${whereLabel}` + (data.total > shown ? ` · معروض ${shown}` : '');
     if ($('boardOpenLabel')) {
-      $('boardOpenLabel').textContent = state.country === 'tr' ? 'فرصة مفتوحة في تركيا' : 'إعلان مفتوح في سوريا';
+      $('boardOpenLabel').textContent = state.country === 'remote' ? 'فرصة عن بعد' : state.country === 'tr' ? 'فرصة مفتوحة في تركيا' : 'إعلان مفتوح في سوريا';
     }
     const boardOpenNode = document.querySelector('[data-count="board_open"]');
     if (boardOpenNode && !state.city && !state.field && !state.edu && !state.edu_group && !state.q && !state.sector && !state.apply && !state.exp) {
@@ -2342,7 +2343,7 @@
     const total = (sectorFacets || []).reduce((a, b) => a + b.count, 0);
     const selCities = splitCsv(state.city);
     const selFields = splitCsv(state.field);
-    const countryScope = state.country === 'tr' ? 'كل تركيا' : 'كل سوريا';
+    const countryScope = state.country === 'remote' ? 'عن بعد' : state.country === 'tr' ? 'كل تركيا' : 'كل سوريا';
     const scopeParts = [selCities.length ? selCities.slice(0, 2).join('، ') + (selCities.length > 2 ? ` (+${selCities.length - 2})` : '') : countryScope];
     if (selFields.length) {
       scopeParts.push(selFields.slice(0, 2).map(fieldLabel).join('، ') + (selFields.length > 2 ? ` (+${selFields.length - 2})` : ''));
@@ -2960,7 +2961,10 @@
     window._syncLandingCountry = syncLandingCountry;
 
     document.querySelectorAll('[data-wiz-country]').forEach((tab) => {
-      tab.addEventListener('click', () => syncLandingCountry(tab.dataset.wizCountry || 'sy'));
+      tab.addEventListener('click', () => {
+        if (tab.dataset.wizCountry === 'remote') { track('view', 'remote'); enterBoard({ country: 'remote' }); return; }
+        syncLandingCountry(tab.dataset.wizCountry || 'sy');
+      });
     });
     document.querySelectorAll('[data-gw-country]').forEach((tab) => {
       tab.addEventListener('click', () => syncLandingCountry(tab.dataset.gwCountry || 'sy'));
@@ -3107,16 +3111,23 @@
     });
 
     // Update Board Header & Country Switcher UI
+    // «عن بعد» has no cities: the city filter is hidden there
+    const isRemote = countryCode === 'remote';
+    const cityBox = document.querySelector('.msel[data-for="city"]');
+    if (cityBox) cityBox.hidden = isRemote;
+    if (isRemote) state.city = '';
     document.querySelectorAll('[data-board-country]').forEach((b) => {
-      const active = b.dataset.boardCountry === (isTr ? 'tr' : 'sy');
+      const active = b.dataset.boardCountry === (isRemote ? 'remote' : isTr ? 'tr' : 'sy');
       b.classList.toggle('active', active);
       b.setAttribute('aria-selected', String(active));
     });
     if ($('boardCountryTitle')) {
-      $('boardCountryTitle').textContent = isTr ? 'في تركيا' : 'في سوريا';
+      $('boardCountryTitle').textContent = isRemote ? 'عن بعد' : isTr ? 'في تركيا' : 'في سوريا';
     }
     if ($('boardHeroSub')) {
-      $('boardHeroSub').textContent = isTr
+      $('boardHeroSub').textContent = isRemote
+        ? 'شغل من البيت مفتوح للناس بسوريا وتركيا: شركات عالمية ومحلية، دوام كامل أو جزئي أو عمل حر، والتقديم عبر الإنترنت.'
+        : isTr
         ? 'فرص العمل في تركيا للسوريين والعرب والكفاءات: المنظمات الدولية، الشركات التركية والعربية، المصانع والورش، والعمل عن بُعد مع وسيلة التقديم المباشرة.'
         : 'فرص العمل في سوريا بمكان واحد. شواغر الوزارات، المنظمات الدولية والمحلية، والشركات والمصانع. فلترة حسب مؤهلك ومدينتك وطريقة التقديم، مع دمج المكرر وفلترة المشبوه.';
     }
@@ -3141,6 +3152,16 @@
   }
 
   function updateBoardHeroStats(countryCode) {
+    if (countryCode === 'remote') {
+      const n = (STATS && STATS.open_remote) || 0;
+      const openNode = $('boardHeroCounters') && $('boardHeroCounters').querySelector('[data-count="board_open"]');
+      if (openNode) openNode.textContent = String(n);
+      if ($('boardOpenLabel')) $('boardOpenLabel').textContent = 'فرصة عن بعد';
+      if ($('boardStats')) {
+        $('boardStats').replaceChildren(el('div', { class: 'bstat static' }, el('b', null, Number(n).toLocaleString('en')), el('span', null, 'شغل عن بعد مفتوح')));
+      }
+      return;
+    }
     const c = countryCode === 'tr' ? 'tr' : 'sy';
     const cs = getCountryStats(c);
     const box = $('boardHeroCounters');
@@ -3242,7 +3263,7 @@
 
   function enterBoard(opts = {}, pushHistory = true) {
     if (state.view !== 'board') track('view', 'board');
-    const nextCountry = opts.country === 'tr' ? 'tr' : 'sy';
+    const nextCountry = opts.country === 'tr' || opts.country === 'remote' ? opts.country : 'sy';
     state.view = 'board';
     state.country = nextCountry;
     state.sector = opts.sector || '';
@@ -3403,12 +3424,7 @@
     if (popBox && !filter) {
       const pop = ((data && data.facets && data.facets.popular) || []).slice(0, 8);
       popBox.hidden = !pop.length;
-      // «شغل عن بعد» first: remote jobs open to people in this country (any city)
-      const remoteChip = el('button', {
-        type: 'button', class: 'lp-pop-chip lp-pop-remote',
-        onclick: () => { track('role', 'remote'); enterBoard({ country, quick: 'remote' }); }
-      }, 'شغل عن بعد');
-      popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), remoteChip, ...pop.map((x) => el('button', {
+      popBox.replaceChildren(el('span', null, 'الأكثر طلباً:'), ...pop.map((x) => el('button', {
         type: 'button', class: 'lp-pop-chip',
         onclick: () => { track('role', x.label); enterBoard({ country, role: x.label }); }
       }, x.label, el('b', null, String(x.count)))));
@@ -3734,7 +3750,7 @@
     const getStatCounts = () => ({
       open: STATS.open_sy || STATS.open || 0,
       open_tr: STATS.open_tr || 0,
-      board_open: state.country === 'tr' ? (STATS.open_tr || 0) : (STATS.open_sy || STATS.open || 0)
+      board_open: state.country === 'remote' ? (STATS.open_remote || 0) : state.country === 'tr' ? (STATS.open_tr || 0) : (STATS.open_sy || STATS.open || 0)
     });
 
     const hasJobs = (st) => Boolean(st && (st.open_sy || st.open));

@@ -52,3 +52,17 @@ def test_kept_out_of_google():
     assert "himalayas" in seo.NOT_FOR_SEARCH_ENGINES and "jobicy" in seo.NOT_FOR_SEARCH_ENGINES
     j = {"source": "himalayas", "title": "x", "posted_at": "2026-12-13", "status": "live"}
     assert seo.job_posting(j, "u", "Acme", [], "") is None
+
+
+def test_remote_tab_query_skips_the_turkey_copy(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
+    from app import db as dbm
+    api = importlib.import_module("app.api")
+    con = dbm.connect(str(tmp_path / "t.db"))
+    for j in himalayas_jobs([_him("Data Analyst", []), _him("Sales Rep", ["Turkey"])], now=datetime.now(timezone.utc) - timedelta(days=1)):
+        dbm.upsert(con, j)
+    con.commit()
+    monkeypatch.setattr(api, "con", con)
+    rows = api._query(country="remote")
+    assert sorted(r["title"] for r in rows) == ["Data Analyst", "Sales Rep"]

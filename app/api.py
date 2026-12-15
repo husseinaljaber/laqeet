@@ -318,6 +318,14 @@ _SHIFT_SQL = {
 }
 
 
+# «عن بعد» as its own tab beside Syria and Turkey: remote ads from both countries. A worldwide job from the remote
+# boards is stored once per country (app/sources/remote_jobs.py), so its Turkey copy is left out here.
+_REMOTE_SQL = (
+    "AND json_extract(data, '$.tags') LIKE '%عن بعد%' AND NOT (country='tr' AND source IN ('himalayas', 'jobicy') "
+    "AND (data LIKE '%Open to: Worldwide%' OR data LIKE '%Open to: Anywhere%'))"
+)
+
+
 def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=None, official=None,
            expired=False, status="live", since_days=None, gender=None, country=None, sector=None, apply=None,
            edu_group=None, source=None, exp=None, instant: bool = False, sort: str = "relevance", light: bool = False,
@@ -334,8 +342,11 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
         today_s = _today()
         sql.append("AND expires_on >= ? AND (deadline IS NULL OR deadline='' OR deadline >= ?)")
         args.extend([today_s, today_s])
-    sql.append("AND country=?")
-    args.append("tr" if country == "tr" else "sy")
+    if country == "remote":
+        sql.append(_REMOTE_SQL)
+    else:
+        sql.append("AND country=?")
+        args.append("tr" if country == "tr" else "sy")
     if sector in ("gov", "ngo", "private"):
         sql.append("AND sector=?")
         args.append(sector)
@@ -778,6 +789,10 @@ def stats(country: str | None = None):
             **active,
             "open_sy": sy_sum["open"],
             "open_tr": tr_sum["open"],
+            "open_remote": con.execute(
+                "SELECT COUNT(*) FROM jobs WHERE status='live' AND posted_at >= ? AND expires_on >= ? "
+                "AND (deadline IS NULL OR deadline='' OR deadline >= ?) " + _REMOTE_SQL,
+                (_since(), _today(), _today())).fetchone()[0],
             "city_counts_tr": tr_sum["city_counts"],
             "by_country": {"sy": sy_sum, "tr": tr_sum},
             "trust": db.trust_metrics(con),

@@ -613,9 +613,25 @@ def shift(text: str) -> str | None:
 _REMOTE_RE = re.compile(fold(r"عن بعد|عن بُعد|اونلاين|من المنزل|من البيت|\bremote\b"), re.I)
 
 
-def job_tags(text: str) -> list[str]:
-    t = fold(text)
-    return ["عن بعد"] if _REMOTE_RE.search(t) else []
+# «عن بعد» only when the work itself is remote: in the headline, or a «نظام/طبيعة/مكان العمل: عن بعد» line.
+# «مقابلة أونلاين»، «التقديم أونلاين»، «تدريب عن بعد» or an on-site job that mentions online tools are not remote work.
+_REMOTE_WORK_RE = re.compile(fold(
+    r"(?:العمل|للعمل|عمل|نظام العمل|طبيعه العمل|طبيعه الدوام|مكان العمل|موقع العمل|طريقه العمل|نوع العمل|نوع الدوام|"
+    r"الدوام|دوام|وظيفه|فرصه عمل|فرص عمل|شاغر|نمط العمل)\s*[:：\-–]?\s*\(?\s*(?:بالكامل\s+)?(?:عن بعد|عن بُعد|اونلاين|اون لاين|من المنزل|من البيت)|"
+    r"(?:متاح|مرن|متاحه|امكانيه العمل|او|/|\[)\s*(?:عن بعد|عن بُعد|اونلاين|اون لاين)|"
+    r"(?:عن بعد|اونلاين) بالكامل|بالكامل عن بعد|\bfully\s+remote\b|\bremote\b(?!\s+interview)|\bwork\s+from\s+home\b|\buzaktan\b"), re.I)
+_NOT_REMOTE_RE = re.compile(fold(r"(?:ليس|ليست|لا يوجد|غير)\s+(?:عن بعد|اونلاين)"), re.I)
+_ONSITE_HEAD_RE = re.compile(fold(r"حضوري|\bon[\s-]?site\b|\bofiste\b"), re.I)
+
+
+def job_tags(text: str, title: str = "") -> list[str]:
+    head = fold(title or next((ln for ln in (text or "").splitlines() if ln.strip()), ""))
+    if _ONSITE_HEAD_RE.search(head):
+        return []
+    body = _NOT_REMOTE_RE.sub(" ", fold(text))
+    if _REMOTE_RE.search(head) or _REMOTE_WORK_RE.search(body):
+        return ["عن بعد"]
+    return []
 
 
 # ---------------------------------------------------------------- sectors & apply methods

@@ -16,6 +16,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 import httpx
 from . import polite
@@ -282,6 +283,10 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     stats["live_audit"] = verify_live_jobs(con, cache=resolve_cache, max_checks=checks)
                 except Exception as e:
                     log.warning("live_audit failed: %s", e)
+                try:
+                    stats["board_links"] = check_board_links(con, max_checks=60 if quick else 150)
+                except Exception as e:
+                    log.warning("board_links failed: %s", e)
         if not offline:
             saved = db.save_resolve_cache(con, resolve_cache, remembered)
             log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
@@ -302,6 +307,54 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
         con.close()
         gc.collect()
     return stats
+
+
+_LISTING_PATH_RE = re.compile(r"^/(?:(?:remote-)?jobs/?)?$")
+
+
+def check_board_links(con, max_checks: int = 150) -> dict:
+    """Open the job page of each remote-board job once a day: a page that is gone (404/410), or that now sends people
+    to the board's job list, means the job closed, so it leaves the site instead of sending someone to a dead link.
+    A refusal (403, 429) or no answer says nothing about the job and leaves it as it is."""
+    now_dt = datetime.now(timezone.utc)
+    stale = (now_dt - timedelta(hours=24)).isoformat(timespec="seconds")
+    targets = []
+    for r in con.execute("SELECT id, source, data FROM jobs WHERE status='live' AND source IN (%s)"
+                         % ",".join("?" * len(db.REMOTE_SOURCES)), tuple(db.REMOTE_SOURCES)).fetchall():
+        d = json.loads(r["data"])
+        u = d.get("post_url") or ""
+        if u.startswith("https://") and (d.get("link_checked_at") or "") < stale:
+            targets.append((r["id"], u, d))
+    targets = targets[:max_checks]
+    if not targets:
+        return {"checked": 0, "closed": 0}
+
+    def _status(u: str) -> tuple[int, str]:
+        try:
+            with polite.Client(headers={"User-Agent": USER_AGENT}, timeout=12.0, follow_redirects=True) as c:
+                with c.stream("GET", u) as resp:
+                    return resp.status_code, str(resp.url)
+        except Exception:  # noqa: BLE001 — no answer is not a closed job
+            return 0, ""
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda t: _status(t[1]), targets))
+    today = now_dt.date().isoformat()
+    ver = now_dt.isoformat(timespec="seconds")
+    closed = 0
+    for (jid, u, d), (code, final) in zip(targets, results):
+        gone = code in (404, 410) or (code == 200 and polite.host_of(final) == polite.host_of(u)
+                                      and _LISTING_PATH_RE.match(urlsplit(final).path or "/") is not None)
+        if gone:
+            con.execute("UPDATE jobs SET status='expired', expires_on=min(coalesce(expires_on, ?), ?), updated_at=? WHERE id=?",
+                        (today, today, db.now(), jid))
+            closed += 1
+        elif code:
+            d["link_checked_at"] = ver
+            con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), jid))
+    con.commit()
+    log.info("board links: %d checked, %d closed", len(targets), closed)
+    return {"checked": len(targets), "closed": closed}
 
 
 def verify_live_jobs(con, cache: dict | None = None, max_checks: int = 120) -> dict:

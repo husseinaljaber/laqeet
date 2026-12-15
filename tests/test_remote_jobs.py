@@ -94,3 +94,33 @@ def test_feed_boards():
                          "category": "Writing", "job_type": "contract"}], now=NOW)
     assert len(rm) == 2 and rm[0].shift == "عقد / عمل حر"
     assert category_field("Back-End Programming") == "computer" and category_field("Design") == "media"
+
+
+def test_remote_titles_are_cleaned_and_trading_junk_dropped():
+    from app.sources.remote_jobs import clean_title, _JUNK_TITLE_RE
+    assert clean_title("Video Editor (Full Time, Remote)") == "Video Editor"
+    assert clean_title("Marketing Manager - Remote - Full Time") == "Marketing Manager"
+    assert clean_title("AI Drama Video Editor - $2.5K–$3K/mo Base (Full-Time, Remote)") == "AI Drama Video Editor"
+    assert clean_title("Remote Office Assistant") == "Office Assistant"
+    assert clean_title("Senior Backend Developer (Python)") == "Senior Backend Developer (Python)"
+    assert _JUNK_TITLE_RE.search("Remote Forex & Crypto Trader: Firm Capital + 1:1 Coaching (Profit Share)")
+    assert _JUNK_TITLE_RE.search("Remote Product Manager (Ukraine only)")
+    assert not _JUNK_TITLE_RE.search("DeFi Trader")
+
+
+def test_remote_tag_only_for_remote_work():
+    from app.taxonomy import job_tags
+    assert job_tags("مطلوب مندوبة\n- عمل مستقل ومرن عن بُعد.") == ["عن بعد"]
+    assert job_tags("مطلوب مدقق\nنوع العمل: [دوام كامل] — [عن بعد]") == ["عن بعد"]
+    assert job_tags("مطلوب محرر فيديو\nنظام العمل: دوام كامل من مقر المؤسسة، وليس عن بُعد.") == []
+    assert job_tags("مطلوب امين مخزن\nالمقابلة اونلاين") == []
+    assert job_tags("مطلوب موظف سياحة\nمنصة حجوزات أونلاين") == []
+
+
+def test_hashtag_job_announcement_gives_the_title():
+    from app import extract
+    raw = ("#اعلان_وظيفة: مدرب/ة صيانة الموبايل\n#من_نحن:\nمؤسسة بكرا أحلى للإغاثة والتنمية\n"
+           "هي مؤسسة غير ربحية تعمل في سوريا.\nمكان العمل: حلب\nللتقديم: https://forms.gle/abc")
+    found = extract.extract(raw, source="nahda", post_url="", posted_at="2026-12-10T00:00:00+00:00",
+                            default_kind="formal", country="sy")
+    assert found and found[0].title == "مدرب/ة صيانة الموبايل"

@@ -486,6 +486,7 @@ def connect(path=None) -> sqlite3.Connection:
     repair_broken_titles(con)
     repair_fields(con)
     repair_remote_fps(con)
+    repair_quality(con)
     return con
 
 
@@ -1261,7 +1262,7 @@ def repair_foreign_ads(con: sqlite3.Connection) -> int:
     return changed
 
 
-TITLE_FIX = "2"
+TITLE_FIX = "3"
 
 
 def repair_broken_titles(con: sqlite3.Connection) -> int:
@@ -1284,6 +1285,8 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
                 good_posts.add(pu)
     for r in rows:
         title = r["title"] or ""
+        if r["source"] in REMOTE_SOURCES:  # job boards give the real title; nothing to read again
+            continue
         if not (extract.is_broken_title(title) or extract._ROLE_AFTER_LILAMAL.match(title)):
             continue
         d = json.loads(r["data"])
@@ -1302,7 +1305,14 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
             continue
         new = (found[0].title or "").strip() if len(found) == 1 else ""
         if not new or new == title or extract.is_broken_title(new) or len(new) > 60 \
-                or re.match(r"^(?:هي|هذه|هو|هذا)\s", new):
+                or re.match(r"^(?:هي|هذه|هو|هذا|نبحث|يمكن|تتنوع|تتميز|خلي|خليك|ففي|في|مركز|شركه|شركة|لدينا|منقدم|نقدم|نقدملكم|منقدملكن|منقدملكم|all)\s", new, re.I) \
+                or extract.latin_not_role(new) or re.search(r"[.!؟?]\s*$|…", new):
+            if extract.is_broken_title(title):
+                # still no job name: a piece of an ad whose job is on another row goes; any other waits for a person
+                # in the review queue instead of showing «إذا كنت» or «مو ضروري» as a job
+                con.execute("UPDATE jobs SET status=? WHERE id=?",
+                            ("rejected" if post and post in good_posts else "review", r["id"]))
+                changed += 1
             continue
         d["title"] = new
         if post:
@@ -1321,6 +1331,62 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     if changed:
         logging.getLogger("db").info("repair_broken_titles: fixed %d titles", changed)
     return changed
+
+
+QUALITY_FIX = "1"
+
+
+def repair_quality(con: sqlite3.Connection) -> int:
+    """Run the current filters over the ads already on the site: network-marketing and «I offer my services» posts
+    go, and the «عن بعد» tag stays only where the work itself is remote. Runs once per filter version."""
+    from . import spam
+    from . import taxonomy as tx
+
+    done = con.execute("SELECT value FROM meta WHERE key='quality_fix'").fetchone()
+    if done and done["value"] == QUALITY_FIX:
+        return 0
+    hidden = untagged = 0
+    for r in con.execute("SELECT id, title, source, country, data FROM jobs WHERE status IN ('live', 'review')").fetchall():
+        if r["source"] == "employer":
+            continue
+        d = json.loads(r["data"])
+        if r["source"] in REMOTE_SOURCES:
+            # remote boards: drop pay-to-trade and one-country titles, strip «(Full Time, Remote)» from the rest
+            from .sources import remote_jobs as rj
+            title = r["title"] or ""
+            if rj._JUNK_TITLE_RE.search(title):
+                con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+                hidden += 1
+                continue
+            new = rj.clean_title(title)
+            if new != title:
+                d["title"] = new
+                fp = f"{r['country']}|remote|{_title_key(new)}|{_norm(d.get('employer'))[:20]}"
+                try:
+                    con.execute("UPDATE jobs SET title=?, data=?, fp=? WHERE id=?",
+                                (new, json.dumps(d, ensure_ascii=False), fp, r["id"]))
+                except sqlite3.IntegrityError:  # the cleaned title is already listed: this row was its copy
+                    con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+                    hidden += 1
+                    continue
+                sync_fts(con, r["id"], d)
+                untagged += 1
+            continue
+        raw = d.get("raw") or ""
+        if raw and spam.is_spam(raw):
+            con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+            hidden += 1
+            continue
+        tags = d.get("tags") or []
+        if "عن بعد" in tags and raw and not (tx.job_tags(raw) or tx.job_tags("", title=r["title"] or "")):
+            d["tags"] = [t for t in tags if t != "عن بعد"]
+            con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+            untagged += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('quality_fix', ?)", (QUALITY_FIX,))
+    con.commit()
+    if hidden or untagged:
+        logging.getLogger("db").info("repair_quality: hid %d spam ads, untagged %d not-remote ads", hidden, untagged)
+    return hidden + untagged
 
 
 def repair_remote_fps(con: sqlite3.Connection) -> int:

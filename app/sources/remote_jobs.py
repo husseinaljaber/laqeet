@@ -45,6 +45,25 @@ FEED_DAYS = 30  # feeds without an expiry date: a job stays 30 days after it was
 _TAG_RE = re.compile(r"<[^>]+>")
 # Ads our readers can't use: adult chat work, internal referral programs, unpaid «volunteer» posts.
 _JUNK_RE = re.compile(r"\b18\+|onlyfans|fan\s*chat|adult|internal\s+referral|referral\s+only|unpaid|volunteer\b", re.I)
+# Pay-to-trade «prop firm» listings and titles locked to one country or a US clearance: nobody in Syria or Turkey can take them
+_JUNK_TITLE_RE = re.compile(
+    r"\btrader\b.*(?:firm|funded|coaching|profit\s+share)|(?:firm|funded)[\s-]+(?:capital|account).*coaching|"
+    r"\(\s*[A-Z][a-z]+\s+only\s*\)|\bTS/SCI\b|\|\s*(?:UK|US|USA|Canada)\s*\|", re.I)
+_TITLE_NOISE_RE = re.compile(
+    r"\s*[\(\[]\s*(?:(?:full|part)[\s-]?time\s*,\s*)?(?:remote|worldwide|anywhere|global|remote\s*/\s*global|"
+    r"(?:full|part)[\s-]?time\s*,?\s*remote)\s*[\)\]]|"
+    r"\s*[-–|,]\s*(?:remote|worldwide|anywhere|full[\s-]?time|part[\s-]?time)\b(?=\s*(?:[-–|,]|$))|"
+    r"^\s*remote\s+(?=\S)|"
+    r"\s*[-–]\s*\$[\d.,]+\s*[kK]?.*$", re.I)
+
+
+def clean_title(title: str) -> str:
+    """«Video Editor (Full Time, Remote)» → «Video Editor»: the tab already says it is remote; pay goes in its own field."""
+    prev = None
+    t = title
+    while prev != t:
+        prev, t = t, _TITLE_NOISE_RE.sub("", t).strip(" -–|,")
+    return t or title
 # «Anywhere» jobs that still need a US base or a US state licence
 _US_ONLY_RE = re.compile(
     r"\b(?:US|U\.S\.|USA)[- ](?:based|only|residents?|citizens?)\b|must (?:be (?:based|located)|reside|live) in the "
@@ -114,6 +133,7 @@ def _shift(kind: str) -> str | None:
 def _make(*, source: str, title: str, url: str, apply_url: str, posted: datetime, expires: datetime | None,
           company: str | None, excerpt: str, where: str, kind: str, salary: str | None, categories: str,
           country: str) -> Job:
+    title = clean_title(title)
     body = "\n".join(x for x in (
         f"{title} (Remote)", company and f"Company: {company}", f"Open to: {where}", excerpt) if x)
     field = tx.field_from_text(title, excerpt[:400])
@@ -191,7 +211,7 @@ def himalayas_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
         if not posted or posted < now - timedelta(days=MAX_AGE_DAYS) or (expires and expires < now):
             continue
         excerpt = _text(it.get("excerpt"))[:700]
-        if _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
+        if _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
             continue
         places = [p for p in (it.get("locationRestrictions") or []) if isinstance(p, str)]
         where = "Worldwide" if not places else ", ".join(places[:6])
@@ -218,7 +238,7 @@ def jobicy_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
         if not posted or posted < now - timedelta(days=MAX_AGE_DAYS) or (expires and expires < now):
             continue
         excerpt = _text(it.get("jobExcerpt"))[:700]
-        if _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
+        if _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {excerpt}") or _US_ONLY_RE.search(f"{title} {excerpt}") or not readable(title, excerpt):
             continue
         geo = _text(it.get("jobGeo"))
         places = [p.strip() for p in re.split(r"[,;]", geo) if p.strip()]
@@ -320,7 +340,7 @@ def wwr_jobs(xml: str, now: datetime | None = None) -> list[Job]:
             continue
         desc = _text(html.unescape(it["description"]))
         desc = re.sub(r"^.*?(?:URL:\s*\S+\s*)", "", desc, count=1)[:700]  # drop the «Headquarters/URL» header
-        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+        if _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
             continue
         region = _text(it["region"]) or "Anywhere in the World"
         for country in _countries([region]):
@@ -343,7 +363,7 @@ def workingnomads_jobs(items: list[dict], now: datetime | None = None) -> list[J
         if not posted or posted < now - timedelta(days=MAX_AGE_DAYS):
             continue
         desc = _text(it.get("description"))[:700]
-        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+        if _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
             continue
         where = _text(it.get("location")) or "Global"
         places = [p.strip() for p in re.split(r",|\band\b", where) if p.strip()]
@@ -369,7 +389,7 @@ def remotive_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
         if not posted or posted < now - timedelta(days=MAX_AGE_DAYS):
             continue
         desc = _text(it.get("description"))[:700]
-        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+        if _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
             continue
         where = _text(it.get("candidate_required_location")) or "Worldwide"
         places = [p.strip() for p in re.split(r"[,;]", where) if p.strip()]

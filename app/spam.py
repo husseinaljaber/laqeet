@@ -35,6 +35,25 @@ _SIGNALS = [
      "إعلان ترويجي للتسويق بالعمولة أو جلسات عامة وليس شاغراً واضحاً"),
 ]
 _COMPILED = [(w, re.compile(fold(p), re.I), reason) for w, p, reason in _SIGNALS]
+
+# Network marketing dressed as a job: «البيع المباشر / التجارة الإلكترونية» together with recruiting a team,
+# «دخل إضافي», «مشروعك الخاص» or no experience needed. A company's own sales job doesn't talk like that.
+_MLM_BRAND_RE = re.compile(fold(r"\bdxn\b|دي اكس ان|فوريفر ليفنج|forever living|\bqnet\b|كيونت|herbalife|هيربالايف|oriflame|اوريفليم|"
+                                r"\bamway\b|امواي|tiens|تيانشي|\bmlm\b"), re.I)
+_MLM_TRADE_RE = re.compile(fold(r"البيع المباشر|التسويق المباشر|التجاره الالكترونيه|التسويق الالكتروني والبيع|نظام البيع"), re.I)
+_MLM_PITCH_RE = re.compile(fold(
+    r"بناء (?:فريق|فريقك|وتطوير فريق)|توسيع (?:فريق|نشاط)|فريق(?:نا)? النسائي|فريق نسائي|دخل اضافي|مصدر دخل|"
+    r"مشروعك الخاص|مشروع خاص|نشاطك الخاص|مضاعف[هة] (?:الارباح|النتائج)|الاستقلال المادي|للمتقاعدين|ربات (?:المنازل|البيوت)|"
+    r"عمولات وحوافز|نظام عمولات"), re.I)
+# Someone offering their own services («أنا متاح للعمل»، «الخدمات التي أقدمها»): a job seeker, not a job
+_SELF_AD_RE = re.compile(fold(
+    r"انا متاح(?:ه)? للعمل|متاح(?:ه)? للعمل (?:عن بعد )?بشكل فوري|(?:^|\n)\s*اقدم (?:خدمات|خدماتي)|الخدمات التي اقدمها|خدماتي[:\s]|"
+    r"ابحث عن فرص(?:ه)? عمل و?تعاون|اسعاري|جاهز(?:ه)? (?:للبدء|للعمل) فورا"), re.I)
+_EXTRA = (
+    (3, "يبدو كإعلان تسويق شبكي (بيع مباشر وبناء فريق ودخل إضافي) وليس وظيفة",
+     lambda t: bool(_MLM_BRAND_RE.search(t) or (_MLM_TRADE_RE.search(t) and _MLM_PITCH_RE.search(t)))),
+    (3, "شخص عم يعرض خدماته ويدوّر على شغل، مو جهة عم توظّف", lambda t: bool(_SELF_AD_RE.search(t))),
+)
 _ANTI_SCAM_WARNING_RE = re.compile(
     fold(r"(?:اعتذري?|احذروا?|تنويه|تحذير|تجنب|يمنع|ممنوع|لا\s+تدفع|بدون\s+اي)[^\n.!،]{0,55}(?:دفع\s+مبلغ|رسوم(?:\s+تسجيل|\s+توظيف|\s+اشتراك)?|تامين\s+مسبق)[^\n.!،]{0,35}"),
     re.I,
@@ -47,7 +66,7 @@ _JOB_WORDS = re.compile(fold(r"مطلوب|شواغر|شاغر|وظيف|توظي�
 
 def spam_score(text: str) -> int:
     t = _ANTI_SCAM_WARNING_RE.sub(" ", fold(text))
-    score = sum(w for w, rx, _ in _COMPILED if rx.search(t))
+    score = sum(w for w, rx, _ in _COMPILED if rx.search(t)) + sum(w for w, _, fn in _EXTRA if fn(t))
     if not _JOB_WORDS.search(t):
         score += 1  # no job wording at all
     return score
@@ -63,6 +82,10 @@ def analyze_ad(text: str) -> dict:
             score += w
             if reason not in reasons:
                 reasons.append(reason)
+    for w, reason, fn in _EXTRA:
+        if fn(t):
+            score += w
+            reasons.append(reason)
     if not _JOB_WORDS.search(t):
         score += 1
         reasons.append("النص لا يحتوي على صياغة إعلان وظيفة واضح")

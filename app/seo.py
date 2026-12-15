@@ -65,7 +65,7 @@ def _description_html(j: dict, cities: str, edu_label: str) -> str:
 
 
 # Sources whose terms (or common sense) keep their jobs out of Google for Jobs and the sitemap
-NOT_FOR_SEARCH_ENGINES = ("jooble", "himalayas", "jobicy")
+NOT_FOR_SEARCH_ENGINES = ("jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive")
 
 
 def job_posting(j: dict, url: str, employer: str, cities: list[str], edu_label: str) -> dict | None:

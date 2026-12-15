@@ -36,7 +36,7 @@ _AGGREGATOR_HOSTS = {
     "eg.indeed.com", "tr.indeed.com", "jooble.org", "bayt.com", "wuzzuf.net", "forasna.com",
     "akhtaboot.com", "tanqeeb.com", "unjobs.org", "gulftalent.com",
     "naukrigulf.com", "linkedin.com", "glassdoor.com", "remotive.com",
-    "himalayas.app", "jobicy.com", "freelancer.com", "upwork.com", "mostaql.com", "khamsat.com",
+    "himalayas.app", "jobicy.com", "weworkremotely.com", "workingnomads.com", "freelancer.com", "upwork.com", "mostaql.com", "khamsat.com",
     "syrianjobs.net", "jobs.sy", "phoenijobs.sy", "lmo.sy",
     "mahereen.com", "wazifturk.com", "kariyer.net", "eleman.net", "yenibiris.com",
     "isinolsun.com", "opensooq.com", "tr.opensooq.com", "impactpool.org", "ureed.com",
@@ -365,9 +365,13 @@ JOOBLE_LINK_RE = r"https?://(?:[a-z]{2}\.)?jooble\.org/(?:desc|away)/-?\d+[^\s]*
 # Remote-job boards we list through their public APIs (app/sources/remote_jobs.py): their job pages are the source
 HIMALAYAS_JOB_RE = r"https?://(?:www\.)?himalayas\.app/companies/[a-z0-9-]+/jobs/[a-z0-9-]+/?"
 JOBICY_JOB_RE = r"https?://(?:www\.)?jobicy\.com/jobs/\d+-[a-z0-9-]+/?"
+WWR_JOB_RE = r"https?://(?:www\.)?weworkremotely\.com/remote-jobs/[a-z0-9-]+/?"
+WORKINGNOMADS_JOB_RE = r"https?://(?:www\.)?workingnomads\.com/job(?:s|/go)/[a-z0-9-]+/?"
+REMOTIVE_JOB_RE = r"https?://(?:www\.)?remotive\.com/remote-jobs/[a-z0-9-]+/[a-z0-9-]+/?"
 _AGGREGATOR_JOB_PAGE_RE = re.compile(
     r"^(?:https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$|" + JOOBLE_LINK_RE + "$|"
-    + HIMALAYAS_JOB_RE + "$|" + JOBICY_JOB_RE + "$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
+    + HIMALAYAS_JOB_RE + "$|" + JOBICY_JOB_RE + "$|" + WWR_JOB_RE + "$|"
+    + WORKINGNOMADS_JOB_RE + "$|" + REMOTIVE_JOB_RE + "$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
 )
 
 

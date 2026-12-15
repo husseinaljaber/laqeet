@@ -321,8 +321,8 @@ _SHIFT_SQL = {
 # «عن بعد» as its own tab beside Syria and Turkey: remote ads from both countries. A worldwide job from the remote
 # boards is stored once per country (app/sources/remote_jobs.py), so its Turkey copy is left out here.
 _REMOTE_SQL = (
-    "AND json_extract(data, '$.tags') LIKE '%عن بعد%' AND NOT (country='tr' AND source IN ('himalayas', 'jobicy') "
-    "AND (data LIKE '%Open to: Worldwide%' OR data LIKE '%Open to: Anywhere%'))"
+    "AND json_extract(data, '$.tags') LIKE '%عن بعد%' AND NOT (country='tr' AND fp LIKE 'tr|remote|%' "
+    "AND EXISTS (SELECT 1 FROM jobs twin WHERE twin.fp = 'sy' || substr(jobs.fp, 3) AND twin.status='live'))"
 )
 
 

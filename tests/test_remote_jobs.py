@@ -66,3 +66,31 @@ def test_remote_tab_query_skips_the_turkey_copy(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "con", con)
     rows = api._query(country="remote")
     assert sorted(r["title"] for r in rows) == ["Data Analyst", "Sales Rep"]
+
+
+def test_feed_boards():
+    from app.sources.remote_jobs import remotive_jobs, workingnomads_jobs, wwr_jobs, category_field
+    rss = """<rss><channel><item><title>Acme: Customer Support Specialist</title><region>Anywhere in the World</region>
+    <category>Customer Support</category><type>Full-Time</type>
+    <description>&lt;p&gt;You will help our customers and work with the team.&lt;/p&gt;</description>
+    <pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate><expires_at>Sun, 10 Jan 2027 10:00:00 +0000</expires_at>
+    <guid>https://weworkremotely.com/remote-jobs/acme-customer-support-specialist</guid></item>
+    <item><title>Beta: Nurse</title><region>USA Only</region><pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate>
+    <guid>https://weworkremotely.com/remote-jobs/beta-nurse</guid></item></channel></rss>"""
+    w = wwr_jobs(rss, now=NOW)
+    assert sorted(j.country for j in w) == ["sy", "tr"] and w[0].employer == "Acme" and w[0].field == "sales"
+    assert w[0].title == "Customer Support Specialist" and w[0].deadline == "2027-01-10"
+    wn = workingnomads_jobs([
+        {"url": "https://www.workingnomads.com/job/go/1/", "title": "Product Owner", "company_name": "Co",
+         "description": "You will work with the team and our product.", "category_name": "Development",
+         "location": "Time zone: CET (+/- 3 hours)", "pub_date": "2026-12-12T04:40:35-05:00"},
+        {"url": "https://www.workingnomads.com/job/go/2/", "title": "Dev", "company_name": "Co",
+         "description": "You will work with the team and our product.", "location": "USA only",
+         "pub_date": "2026-12-12T04:40:35-05:00"}], now=NOW)
+    assert sorted(j.country for j in wn) == ["sy", "tr"] and wn[0].field == "computer"
+    rm = remotive_jobs([{"url": "https://remotive.com/remote-jobs/writing/editor-1", "title": "Editor",
+                         "company_name": "Co", "description": "You will write for our readers and the team.",
+                         "candidate_required_location": "Worldwide", "publication_date": "2026-12-12T20:18:13",
+                         "category": "Writing", "job_type": "contract"}], now=NOW)
+    assert len(rm) == 2 and rm[0].shift == "عقد / عمل حر"
+    assert category_field("Back-End Programming") == "computer" and category_field("Design") == "media"

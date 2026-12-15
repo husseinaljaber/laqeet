@@ -1,6 +1,7 @@
-"""Remote jobs («عن بعد») open to people living in Syria or Turkey, from the free public APIs of Himalayas and Jobicy.
+"""Remote jobs («عن بعد») open to people living in Syria or Turkey, from remote-only job boards' free public feeds:
+Himalayas and Jobicy (JSON APIs), We Work Remotely (RSS), Working Nomads and Remotive (JSON APIs).
 
-Both APIs let other sites show their jobs on these terms, which Laqeet follows:
+These feeds let other sites show their jobs on these terms, which Laqeet follows:
 - the apply button opens the job's own link from the feed, unchanged;
 - the job's page on the board is linked as its source (the details sheet shows it);
 - the jobs are never passed on (no JobPosting structured data, no sitemap entry: see app/seo.py);
@@ -28,11 +29,18 @@ REMOTE_TAG = "عن بعد"
 MAX_AGE_DAYS = 21
 HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
 JOBICY_API = "https://jobicy.com/api/v2/remote-jobs"
+WWR_RSS = "https://weworkremotely.com/remote-jobs.rss"
+WORKINGNOMADS_API = "https://www.workingnomads.com/api/exposed_jobs/"
+REMOTIVE_API = "https://remotive.com/api/remote-jobs"  # their terms: a few calls a day at most (we read it once a run)
 UA = {"User-Agent": "LaqeetJobs/1.0 (+https://laqeet.onrender.com/sources.html)"}
 
 HIMALAYAS_JOB_RE = da.HIMALAYAS_JOB_RE
 JOBICY_JOB_RE = da.JOBICY_JOB_RE
-SOURCES = ("himalayas", "jobicy")
+WWR_JOB_RE = da.WWR_JOB_RE
+WORKINGNOMADS_JOB_RE = da.WORKINGNOMADS_JOB_RE
+REMOTIVE_JOB_RE = da.REMOTIVE_JOB_RE
+SOURCES = ("himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive")
+FEED_DAYS = 30  # feeds without an expiry date: a job stays 30 days after it was posted
 
 _TAG_RE = re.compile(r"<[^>]+>")
 # Ads our readers can't use: adult chat work, internal referral programs, unpaid «volunteer» posts.
@@ -108,7 +116,9 @@ def _make(*, source: str, title: str, url: str, apply_url: str, posted: datetime
           country: str) -> Job:
     body = "\n".join(x for x in (
         f"{title} (Remote)", company and f"Company: {company}", f"Open to: {where}", excerpt) if x)
-    field = tx.field_from_text(f"{title} {categories}", excerpt[:400])
+    field = tx.field_from_text(title, excerpt[:400])
+    if field == "other":
+        field = category_field(categories) or tx.field_from_text(f"{title} {categories}", excerpt[:400])
     deadline = expires.date().isoformat() if expires else None
     return Job(
         title=title,
@@ -134,10 +144,31 @@ def _make(*, source: str, title: str, url: str, apply_url: str, posted: datetime
     )
 
 
+# The boards' own categories → our fields, for titles that don't say it themselves («Product Owner», «Associate»)
+_CATEGORY_FIELDS = (
+    ("computer", r"program|develop|software|devops|sysadmin|engineer|\bit\b|information technology|data|qa\b|product"),
+    ("media", r"design|writ|copy|content|video|editor"),
+    ("sales", r"sales|marketing|customer|support|success|business development"),
+    ("business", r"management|finance|account|admin|operations|human resources|\bhr\b|recruit|legal"),
+    ("education", r"educat|teach|tutor"),
+    ("translation", r"translat|interpret|languag"),
+    ("health", r"medical|health"),
+)
+
+
+def category_field(categories: str) -> str | None:
+    low = (categories or "").lower()
+    for code, rx in _CATEGORY_FIELDS:
+        if re.search(rx, low):
+            return code
+    return None
+
+
 def _countries(open_to: list[str]) -> list[str]:
     """Which of our two countries a job open to these places belongs in ([] when neither)."""
     low = [p.lower() for p in open_to]
-    if not low or any(p in ("worldwide", "anywhere") for p in low):
+    if not low or any(p in ("worldwide", "anywhere", "global", "anywhere in the world") or "middle east" in p
+                      or re.search(r"\b(?:cet|eet|utc|gmt)\b.*\+/-\s*[3-9]", p) for p in low):
         return ["sy", "tr"]
     out = []
     if any("syria" in p for p in low):
@@ -247,4 +278,125 @@ def fetch_remote_jobs(client: httpx.Client, quick: bool = False) -> list[Job]:
     jb = jobicy_jobs(uniq)
     log.info("jobicy: %d items → %d jobs", len(uniq), len(jb))
     jobs.extend(jb)
+    jobs.extend(fetch_feed_boards(client))
+    return jobs
+
+
+def _rss_items(xml: str) -> list[dict]:
+    out = []
+    for m in re.finditer(r"<item>(.*?)</item>", xml, re.S):
+        it = {}
+        for tag in ("title", "region", "category", "type", "pubDate", "expires_at", "guid", "link", "description"):
+            t = re.search(rf"<{tag}>(.*?)</{tag}>", m.group(1), re.S)
+            it[tag] = re.sub(r"^<!\[CDATA\[|\]\]>$", "", t.group(1).strip()) if t else ""
+        out.append(it)
+    return out
+
+
+def _rfc822(v: str) -> datetime | None:
+    from email.utils import parsedate_to_datetime
+    try:
+        dt = parsedate_to_datetime(v)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def wwr_jobs(xml: str, now: datetime | None = None) -> list[Job]:
+    """We Work Remotely RSS: «Company: Title», region «Anywhere in the World» / «USA Only»…"""
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for it in _rss_items(xml):
+        url = (it["guid"] or it["link"]).split("?", 1)[0].strip()
+        raw_title = _text(it["title"])
+        company, _, title = raw_title.partition(": ")
+        if not title:
+            company, title = "", raw_title
+        title = title[:140]
+        if not title or not re.fullmatch(WWR_JOB_RE, url, re.I):
+            continue
+        posted, expires = _rfc822(it["pubDate"]), _rfc822(it["expires_at"])
+        if not posted or posted < now - timedelta(days=MAX_AGE_DAYS) or (expires and expires < now):
+            continue
+        desc = _text(html.unescape(it["description"]))
+        desc = re.sub(r"^.*?(?:URL:\s*\S+\s*)", "", desc, count=1)[:700]  # drop the «Headquarters/URL» header
+        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+            continue
+        region = _text(it["region"]) or "Anywhere in the World"
+        for country in _countries([region]):
+            out.append(_make(
+                source="weworkremotely", title=title, url=url, apply_url=url, posted=posted, expires=expires,
+                company=company[:100] or None, excerpt=desc, where=region, kind=_text(it["type"]), salary=None,
+                categories=_text(it["category"]), country=country))
+    return out
+
+
+def workingnomads_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for it in items:
+        title = _text(it.get("title"))[:140]
+        url = (it.get("url") or "").strip()
+        if not title or not re.fullmatch(WORKINGNOMADS_JOB_RE, url, re.I):
+            continue
+        posted = _when(it.get("pub_date"))
+        if not posted or posted < now - timedelta(days=MAX_AGE_DAYS):
+            continue
+        desc = _text(it.get("description"))[:700]
+        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+            continue
+        where = _text(it.get("location")) or "Global"
+        places = [p.strip() for p in re.split(r",|\band\b", where) if p.strip()]
+        countries = _countries([where]) or _countries(places)
+        for country in countries:
+            out.append(_make(
+                source="workingnomads", title=title, url=url, apply_url=url, posted=posted,
+                expires=posted + timedelta(days=FEED_DAYS), company=_text(it.get("company_name"))[:100] or None,
+                excerpt=desc, where=where, kind="", salary=None,
+                categories=f"{it.get('category_name') or ''} {it.get('tags') or ''}", country=country))
+    return out
+
+
+def remotive_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for it in items:
+        title = _text(it.get("title"))[:140]
+        url = (it.get("url") or "").strip()
+        if not title or not re.fullmatch(REMOTIVE_JOB_RE, url, re.I):
+            continue
+        posted = _when(it.get("publication_date"))
+        if not posted or posted < now - timedelta(days=MAX_AGE_DAYS):
+            continue
+        desc = _text(it.get("description"))[:700]
+        if _JUNK_RE.search(f"{title} {desc}") or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc):
+            continue
+        where = _text(it.get("candidate_required_location")) or "Worldwide"
+        places = [p.strip() for p in re.split(r"[,;]", where) if p.strip()]
+        for country in _countries(places):
+            out.append(_make(
+                source="remotive", title=title, url=url, apply_url=url, posted=posted,
+                expires=posted + timedelta(days=FEED_DAYS), company=_text(it.get("company_name"))[:100] or None,
+                excerpt=desc, where=where, kind=(it.get("job_type") or "").replace("_", " "),
+                salary=_text(it.get("salary")) or None, categories=it.get("category") or "", country=country))
+    return out
+
+
+def fetch_feed_boards(client: httpx.Client) -> list[Job]:
+    """We Work Remotely, Working Nomads and Remotive: one request each per run."""
+    jobs: list[Job] = []
+    for name, url, parse in (
+        ("weworkremotely", WWR_RSS, lambda r: wwr_jobs(r.text)),
+        ("workingnomads", WORKINGNOMADS_API, lambda r: workingnomads_jobs(r.json() or [])),
+        ("remotive", REMOTIVE_API, lambda r: remotive_jobs((r.json() or {}).get("jobs") or [])),
+    ):
+        try:
+            r = client.get(url, headers=UA, timeout=30)
+            r.raise_for_status()
+            got = parse(r)
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("%s failed: %s", name, type(e).__name__)
+            continue
+        log.info("%s: %d jobs", name, len(got))
+        jobs.extend(got)
     return jobs

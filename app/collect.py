@@ -38,7 +38,7 @@ from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 
 log = logging.getLogger("collect")
 # Jobs from APIs whose terms say to use the job link exactly as given (these boards also block link checkers)
-LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy"})
+LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive"})
 
 
 class PoliteClient(polite.Client):

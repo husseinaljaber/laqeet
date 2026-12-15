@@ -485,6 +485,7 @@ def connect(path=None) -> sqlite3.Connection:
     repair_foreign_ads(con)
     repair_broken_titles(con)
     repair_fields(con)
+    repair_remote_fps(con)
     return con
 
 
@@ -594,7 +595,7 @@ def _norm_url(u: str | None) -> str:
     return re.sub(r"^https?://(?:www\.)?", "", u)
 
 
-REMOTE_SOURCES = frozenset({"himalayas", "jobicy"})  # app/sources/remote_jobs.py
+REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive"})  # app/sources/remote_jobs.py
 
 
 def fingerprint(job: Job) -> str:
@@ -604,9 +605,11 @@ def fingerprint(job: Job) -> str:
         d = datetime.fromisoformat(job.posted_at.replace("Z", "+00:00")).date()
         when = "w%d-%02d" % d.isocalendar()[:2]
     who = "gov" if job.official and job.deadline else (_norm(job.employer)[:20] or (_norm_phone(job.phones[0], job.country) if job.phones else ""))
-    key = "|".join([_title_key(job.title), _norm(job.cities[0] if job.cities else ""), who, when or ""])
-    # A worldwide remote job is listed in both countries: one row each
-    return f"{job.country}|remote|{key}" if job.source in REMOTE_SOURCES else key
+    if job.source in REMOTE_SOURCES:
+        # One row per country (a worldwide job is listed in both), and the same job on two remote boards is one row:
+        # title + company only, as the boards give each their own posting and closing dates
+        return f"{job.country}|remote|{_title_key(job.title)}|{_norm(job.employer)[:20]}"
+    return "|".join([_title_key(job.title), _norm(job.cities[0] if job.cities else ""), who, when or ""])
 
 
 _ROLE_STEM = {
@@ -1025,7 +1028,7 @@ def _apply_str(job: Job) -> str:
     return "|" + "|".join(job.apply_types) + "|" if job.apply_types else ""
 
 
-_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", "himalayas", "jobicy",
+_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive",
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",
@@ -1317,6 +1320,30 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     con.commit()
     if changed:
         logging.getLogger("db").info("repair_broken_titles: fixed %d titles", changed)
+    return changed
+
+
+def repair_remote_fps(con: sqlite3.Connection) -> int:
+    """Remote-board rows first stored with the posting week and city in their fingerprint get the current one
+    (country|remote|title|company); a row that turns out to be the same job as an earlier one is hidden."""
+    done = con.execute("SELECT value FROM meta WHERE key='remote_fp_fix'").fetchone()
+    if done and done["value"] == "1":
+        return 0
+    changed = 0
+    for r in con.execute("SELECT id, fp, status FROM jobs WHERE fp LIKE '__|remote|%' ORDER BY id").fetchall():
+        parts = r["fp"].split("|")
+        if len(parts) != 6:
+            continue
+        new_fp = "|".join([parts[0], "remote", parts[2], parts[4]])
+        if con.execute("SELECT 1 FROM jobs WHERE fp=?", (new_fp,)).fetchone():
+            con.execute("UPDATE jobs SET status='rejected', fp=? WHERE id=?", (f"{r['fp']}|dup{r['id']}", r["id"]))
+        else:
+            con.execute("UPDATE jobs SET fp=? WHERE id=?", (new_fp, r["id"]))
+        changed += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('remote_fp_fix', '1')")
+    con.commit()
+    if changed:
+        logging.getLogger("db").info("repair_remote_fps: %d rows", changed)
     return changed
 
 

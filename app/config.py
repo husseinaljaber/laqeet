@@ -113,6 +113,22 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "hpu_uni": "جامعة الحواش الخاصة (HPU)",
     "au_uni": "جامعة الأندلس الخاصة للعلوم الطبية",
     "httpOrganizationalExamTemplates": "بنك نماذج امتحانات المنظمات والوظائف",
+    # company careers pages (app/sources/company_ats.py)
+    "co_trendyol": "صفحة توظيف Trendyol",
+    "co_insiderone": "صفحة توظيف Insider",
+    "co_dreamgames": "صفحة توظيف Dream Games",
+    "co_getmidas": "صفحة توظيف Midas",
+    "co_commencis": "صفحة توظيف Commencis",
+    "co_grand": "صفحة توظيف Grand Games",
+    "co_spyke-games": "صفحة توظيف Spyke Games",
+    "co_picus": "صفحة توظيف Picus Security",
+    "co_dataroid": "صفحة توظيف Dataroid",
+    "co_cypher-games": "صفحة توظيف Cypher Games",
+    "co_mobile-action": "صفحة توظيف MobileAction",
+    "co_iyzico": "صفحة توظيف iyzico",
+    "co_codeway": "صفحة توظيف Codeway",
+    "co_boschgroup": "صفحة توظيف Bosch",
+    "co_deliveryhero": "صفحة توظيف Delivery Hero (Yemeksepeti)",
 }
 
 OFFICIAL_GOV_SOURCES = frozenset({

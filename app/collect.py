@@ -33,6 +33,7 @@ from .sources.moad_pdf import Card, fix_lost_tails, parse_pdf
 from .sources.reliefweb import fetch_reliefweb_jobs
 from .sources.turkey_portals import fetch_all_tr_portal_jobs
 from .sources.remote_jobs import fetch_remote_jobs
+from .sources.company_ats import fetch_company_ats_jobs
 
 from .sources.web_portals import fetch_all_web_portal_jobs
 from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
@@ -254,6 +255,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick)),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
+                ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),
             ):
                 try:
                     batch = fn(resolve_client, cache=resolve_cache)

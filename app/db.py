@@ -1333,7 +1333,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "3"
+QUALITY_FIX = "4"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:
@@ -1350,6 +1350,13 @@ def repair_quality(con: sqlite3.Connection) -> int:
         if r["source"] == "employer":
             continue
         d = json.loads(r["data"])
+        if r["source"].startswith("co_") and r["country"] == "tr":
+            # company careers pages: a Turkey job stays only if it asks for Arabic or says it takes foreigners
+            from .sources import company_ats as ca
+            if not ca._OPEN_TO_ARABS_RE.search(f"{r['title'] or ''}\n{d.get('raw') or ''}"):
+                con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+                hidden += 1
+            continue
         if r["source"] in REMOTE_SOURCES:
             # remote boards: drop pay-to-trade and one-country titles, strip «(Full Time, Remote)» from the rest
             from .sources import remote_jobs as rj

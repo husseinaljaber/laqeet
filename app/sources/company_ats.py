@@ -1,8 +1,9 @@
 """Company careers pages on public job-board APIs (Lever, Greenhouse, Ashby, SmartRecruiters).
 
 These APIs are published by the hiring platforms so that a company's open jobs can be shown on other sites. We keep
-only jobs located in Turkey or Syria, link to the company's own posting to apply, and stop showing a job when the
-company takes it down. Add a company by adding one line to COMPANIES (check first that it has Turkey/Syria jobs).
+only jobs located in Turkey or Syria, and in Turkey only those that ask for Arabic or the Arab markets or say they
+take foreigners (see _OPEN_TO_ARABS_RE); the apply link is the company's own posting, and a job leaves the site when
+the company takes it down. Add a company by adding one line to COMPANIES (check first that it has Turkey/Syria jobs).
 """
 from __future__ import annotations
 
@@ -43,6 +44,13 @@ COMPANIES: tuple[tuple[str, str, str], ...] = (
 )
 
 _REMOTE_RE = re.compile(r"\bremote\b|uzaktan", re.I)
+# Turkish companies seldom write «Turkish citizens only», yet they rarely invite a foreigner to an interview. So a Turkey
+# job is kept only when the posting itself shows it wants someone like our users: Arabic, the Arab markets, or an open
+# door for foreigners (visa / work permit support).
+_OPEN_TO_ARABS_RE = re.compile(
+    r"\barabic\b|arapça|arap\s+dili|عرب[يى]|\bmena\b|middle[\s-]+east|\bgcc\b|\bsaudi\b|\buae\b|\bksa\b|\bgulf\b|"
+    r"\begypt\b|\biraq\b|\bjordan\b|visa\s+sponsor|work\s+permit\s+(?:support|sponsor|will\s+be\s+provided)|"
+    r"çalışma\s+izni\s+(?:desteği|sağlan)|foreign(?:er)?s?\s+(?:are\s+)?(?:welcome|eligible)|all\s+nationalities", re.I)
 
 
 def _iso_from_ms(ms) -> str | None:
@@ -70,6 +78,8 @@ def _job(*, source: str, employer: str, title: str, url: str, apply_url: str, lo
     if posted and not _is_recent_iso(posted):
         return None
     country, cities = where
+    if country == "tr" and not _OPEN_TO_ARABS_RE.search(f"{title}\n{body}"):
+        return None
     tags = ["شركات"] + (["عن بعد"] if remote or _REMOTE_RE.search(loc) else [])
     job = _make_ats_job(
         title=html.unescape(title), source=source, employer=employer, country=country, cities=cities,

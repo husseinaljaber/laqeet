@@ -68,3 +68,23 @@ def test_employer_can_post_with_only_laqeet_apply(c):
     client, _ = c
     r = client.post("/api/employer/jobs", json={"title": "بائع", "employer": "محل", "laqeet_apply": True})
     assert r.status_code == 200
+
+
+def test_employer_chips_remote_and_turkey(c):
+    """The remote box puts the job in the «عن بعد» tab; Turkey jobs carry the employer's open-to-Arabs / permit chips."""
+    client, api = c
+    rem = _post(client, title="مصمم غرافيك", remote=True)
+    tr = _post(client, title="محاسب", country="tr", city="إسطنبول", open_to_arabs=True, work_permit=True)
+    sy = _post(client, open_to_arabs=True)  # Turkey-only chips are ignored for Syria
+    api.con.execute("UPDATE jobs SET status='live'")
+    api.con.commit()
+    assert client.get(f"/api/jobs/{rem['id']}").json()["tags"] == ["عن بعد"]
+    assert client.get(f"/api/jobs/{tr['id']}").json()["tags"] == ["يقبل سوريين وعرب", "دعم إذن العمل"]
+    assert not client.get(f"/api/jobs/{sy['id']}").json().get("tags")
+    ids = [j["id"] for j in client.get("/api/jobs", params={"country": "remote"}).json()["jobs"]]
+    assert rem["id"] in ids
+    again = _post(client, title="مصمم غرافيك", remote=True)  # the same ad posted twice merges instead of failing
+    assert again["id"] == rem["id"]
+    # tests/test_platform.py shares this reloaded api module, so leave no live rows behind
+    api.con.execute("UPDATE jobs SET status='rejected' WHERE source='employer'")
+    api.con.commit()

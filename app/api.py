@@ -851,6 +851,18 @@ def employer_post(request: Request, body: dict = Body(...)):
     sec_hint = clip("sector", 16)
     if country == "tr" and sec_hint == "gov":
         sec_hint = "private"
+    # Chips the employer ticks: remote work (lands in the «عن بعد» tab) and, in Turkey, an open door for Syrians/Arabs —
+    # Turkish ads rarely say so, so it is what tells a seeker the interview is real.
+    tags = []
+    if body.get("remote"):
+        tags.append("عن بعد")
+        if not tx.job_tags(text):
+            text = (text + "\nطبيعة العمل: عن بعد").strip()  # so the remote-tag repair keeps the chip
+    if country == "tr":
+        if body.get("open_to_arabs"):
+            tags.append("يقبل سوريين وعرب")
+        if body.get("work_permit"):
+            tags.append("دعم إذن العمل")
     manage_token = secrets.token_urlsafe(18)
     # A post_url of its own: with one shared URL every new post was taken for the employer's previous one and merged.
     job = Job(title=title, source="employer", post_url=f"{config.PUBLIC_URL}/#post-{manage_token[:12]}", posted_at=db.now(),
@@ -861,13 +873,15 @@ def employer_post(request: Request, body: dict = Body(...)):
               phones=parsed_phones, whatsapp=bool(body.get("whatsapp")), email=email,
               experience=int(body["experience"]) if str(body.get("experience") or "").isdigit() else None,
               gender=body.get("gender") if body.get("gender") in ("male", "female") else None,
-              country=country, laqeet_apply=laqeet_apply,
+              country=country, laqeet_apply=laqeet_apply, tags=tags,
               tasks=[l.strip("-• ") for l in text.splitlines() if l.strip()][:8], raw=text)
     job.field = tx.field_from_text(title, text)
     job.sector = tx.infer_sector(False, job.field, job.employer, text, hint=sec_hint, country=country)
     da.resolve_job_apply(job, client=None)
     jid, _ = db.upsert(con, job, status="review")
-    con.execute("UPDATE job_sources SET post_url=? WHERE job_id=? AND source='employer'", (f"{config.PUBLIC_URL}/#job-{jid}", jid))
+    # A repost of the same ad merges into the first job, which already has the public #job- link: drop the temp row.
+    con.execute("UPDATE OR IGNORE job_sources SET post_url=? WHERE job_id=? AND source='employer'", (f"{config.PUBLIC_URL}/#job-{jid}", jid))
+    con.execute("DELETE FROM job_sources WHERE job_id=? AND post_url=?", (jid, job.post_url))
     con.execute(
         "INSERT INTO employer_tokens (token, job_id, verified, contact_note, created_at) VALUES (?,?,?,?,?)",
         (manage_token, jid, 0, " | ".join(note_parts) if note_parts else None, db.now()),

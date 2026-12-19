@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>بوابة أصحاب العمل الموثّقين · لقيت</title>
+<title>انشر وظيفتك ببلاش · لقيت</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="لقيت">
 <meta property="og:locale" content="ar_AR">
-<meta property="og:title" content="بوابة أصحاب العمل الموثّقين · لقيت">
-<meta property="og:description" content="كل فرص الشغل بسوريا وتركيا بمكان واحد، ومجاناً.">
+<meta property="og:title" content="انشر وظيفتك ببلاش على لقيت">
+<meta property="og:description" content="عندك شغل بسوريا أو تركيا أو عن بعد؟ انشره مجاناً بدقيقتين، بدون حساب، وبيوصل للناس المناسبة.">
 <meta property="og:url" content="https://laqeet.onrender.com/employer.html">
 <meta property="og:image" content="https://laqeet.onrender.com/icons/og.png">
 <meta property="og:image:width" content="1200">
@@ -79,6 +79,23 @@
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   background:var(--surface-subtle);border:1px solid var(--line);border-radius:11px;padding:10px 13px;
 }
+.emp-why{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+@media (max-width:720px){.emp-why{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.emp-why-item{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;min-width:0}
+.emp-why-item b{display:block;font-family:var(--font-display);font-size:1.45rem;color:#fff;line-height:1.15}
+.emp-why-item span{display:block;font-size:.82rem;color:var(--hero-muted);margin-top:3px;line-height:1.5}
+.emp-steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;padding:0;list-style:none;font-size:.88rem;color:var(--hero-muted)}
+.emp-steps li{display:flex;align-items:center;gap:7px}
+.emp-steps li i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--mint);color:#051711;font-weight:800;font-size:.78rem}
+.emp-opt{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:8px;font-size:.9rem;line-height:1.55;cursor:pointer}
+.emp-opt input{margin-top:4px}
+.emp-tr-box{background:var(--tr-soft);border:1px solid color-mix(in srgb,var(--tr) 35%,transparent);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.emp-tr-box p{margin:0;font-size:.82rem;color:var(--muted);line-height:1.6}
+.share-msg{width:100%;box-sizing:border-box;min-height:15rem!important;font:inherit;font-size:.92rem;line-height:1.7;padding:12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface-subtle);color:var(--ink);resize:vertical}
+.share-row{display:flex;flex-wrap:wrap;gap:8px}
+.share-pick{align-self:flex-start;display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--surface-subtle);border:1px solid var(--line);flex-wrap:wrap}
+.share-pick button{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;font-size:.84rem;font-weight:700;color:var(--muted)}
+.share-pick button[aria-pressed="true"]{background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -114,8 +131,20 @@
     <a class="link" href="./?view=jobs"><i data-ico="arrow-left" data-ico-cls="ico-sm"></i><span>رجوع للوظائف</span></a>
     <span class="trust-pill verified"><i data-ico="badge-check" data-ico-cls="ico-sm"></i><span>شارة صاحب عمل موثّق مجاناً</span></span>
   </div>
-  <h1>عندك شاغر في سوريا أو تركيا؟ <span class="brand">انشره مجاناً</span></h1>
-  <p class="sub">الإعلانات الموثّقة تحصل على شارة «صاحب عمل موثّق على لقيت» وتصل للباحثين المناسبين حسب المدينة والمؤهل، مع رمز خاص يتيح لك إغلاق الشاغر بضغطة زر فور إتمام التوظيف.</p>
+  <h1>عندك شغل بسوريا أو تركيا أو عن بعد؟ <span class="brand">انشره ببلاش</span></h1>
+  <p class="sub">بدون حساب وبدون أي رسوم. إعلانك بيوصل للناس المناسبة حسب المدينة والشهادة، والطلبات بتجيك عالواتساب أو الإيميل أو عن طريق لقيت، وبتسكّر الإعلان بضغطة لما تلاقي الموظف.</p>
+  <div class="emp-why" aria-label="ليش لقيت">
+    <div class="emp-why-item"><b id="whyOpen">—</b><span>فرصة مفتوحة هلق، والناس بتدوّر هون كل يوم</span></div>
+    <div class="emp-why-item"><b>0 ل.س</b><span>مجاني للأبد، لصاحب الشغل وللمتقدم</span></div>
+    <div class="emp-why-item"><b>دقيقتين</b><span>تعبّي الإعلان بدون تسجيل دخول</span></div>
+    <div class="emp-why-item"><b>بدون نصب</b><span>كل إعلان بيتراجع، وأي طلب مصاري من المتقدم بينرفض</span></div>
+  </div>
+  <ol class="emp-steps" aria-label="كيف بيمشي">
+    <li><i>1</i>تعبّي الإعلان</li>
+    <li><i>2</i>منراجعه خلال ساعات</li>
+    <li><i>3</i>بينزل بالموقع والتطبيق والتنبيهات</li>
+    <li><i>4</i>بتستلم الطلبات وبتسكّره لما تخلص</li>
+  </ol>
   <p class="sub" id="tgPost" hidden>أسرع؟ <a id="tgPostLink" href="#" target="_blank" rel="noopener">ابعت نص إعلانك على تلغرام</a> وبننشره عنك (مناسب للورشات والمحلات والمكاتب).</p>
   <div class="emp-tabs" role="tablist">
     <button type="button" class="emp-tab" id="tabPost" role="tab" aria-selected="true"><i data-ico="megaphone" data-ico-cls="ico-sm"></i><span>نشر شاغر جديد</span></button>
@@ -133,6 +162,12 @@
         <button type="button" class="emp-cbtn" data-emp-country="tr" aria-pressed="false">شاغر في تركيا</button>
       </div>
       <input type="hidden" name="country" id="countryInput" value="sy">
+      <label class="emp-opt"><input type="checkbox" name="remote" id="remoteInput"> <span><b>الشغل عن بعد (من البيت / أونلاين)</b>: بيطلع كمان بتاب «عن بعد».</span></label>
+      <div class="emp-tr-box" id="trBox" hidden>
+        <label class="emp-opt"><input type="checkbox" name="open_to_arabs" checked> <span><b>نقبل متقدمين سوريين وعرب</b></span></label>
+        <label class="emp-opt"><input type="checkbox" name="work_permit"> <span><b>منساعد بإذن العمل</b> (أو المتقدم بيقدر يشتغل عندنا بشكل نظامي)</span></label>
+        <p>بتركيا أغلب الإعلانات ما بتقول إذا بتقبل أجانب، فالناس بتتردد تقدّم. هالعلامات بتطلع عالكرت وبتجيبلك متقدمين أكتر.</p>
+      </div>
 
       <div class="cols">
         <label>المسمى الوظيفي * <input name="title" required maxlength="120" placeholder="مثلاً: محاسب، كاشير، مصمم غرافيك، عامل حبكة"></label>
@@ -217,6 +252,23 @@
       <div class="saved-tokens-list" id="savedTokensList"></div>
     </div>
   </section>
+
+  <!-- SHARE: hand the page to someone who has jobs -->
+  <section class="box" id="share" aria-labelledby="shareH">
+    <h2 id="shareH" style="display:flex;align-items:center;gap:7px"><i data-ico="send" data-ico-cls="ico-sm"></i><span>بتعرف حدا عندو شغل؟ ابعتلو هالرسالة</span></h2>
+    <p style="margin:0;color:var(--muted);font-size:.9rem">صاحب محل، شركة، منظمة، أو أدمن قناة وظائف. انسخ الرسالة وابعتها، أو عدّلها على ذوقك.</p>
+    <div class="share-pick" role="group" aria-label="لمين الرسالة">
+      <button type="button" data-msg="owner" aria-pressed="true">لصاحب شغل</button>
+      <button type="button" data-msg="admin" aria-pressed="false">لأدمن قناة أو غروب</button>
+      <button type="button" data-msg="tr" aria-pressed="false">لشركة عربية بتركيا</button>
+    </div>
+    <textarea class="share-msg" id="shareMsg" rows="10" aria-label="نص الرسالة"></textarea>
+    <div class="share-row">
+      <button type="button" class="btn primary" id="shareCopy"><i data-ico="copy" data-ico-cls="ico-sm"></i><span>نسخ الرسالة</span></button>
+      <a class="btn ghost" id="shareWa" href="#" target="_blank" rel="noopener"><i data-ico="whatsapp" data-ico-cls="ico-sm"></i><span>ابعت عالواتساب</span></a>
+      <a class="btn ghost" id="shareTg" href="#" target="_blank" rel="noopener"><i data-ico="send" data-ico-cls="ico-sm"></i><span>ابعت عالتلغرام</span></a>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -254,6 +306,7 @@
     citySel.replaceChildren(new Option(isTr ? 'اختار الولاية التركية' : 'اختار المحافظة السورية', ''), ...list.map((x) => new Option(x, x)));
     phoneIn.placeholder = isTr ? '05xxxxxxxxx' : '09xxxxxxxx';
     secSel.querySelectorAll('[data-sy-only]').forEach((opt) => { opt.hidden = isTr; });
+    document.getElementById('trBox').hidden = !isTr;
     if (isTr && secSel.value === 'gov') secSel.value = 'private';
     renderPreview();
   }
@@ -274,6 +327,11 @@
     const details = (fd.get('details') || '').trim().split('\n').filter(Boolean).slice(0, 2).join(' · ');
     const dl = (fd.get('deadline') || '').trim();
     const today = new Date().toISOString().slice(0, 10);
+    const chips = [];
+    if (f.remote.checked) chips.push('عن بعد');
+    if (countryIn.value === 'tr' && f.open_to_arabs.checked) chips.push('يقبل سوريين وعرب');
+    if (countryIn.value === 'tr' && f.work_permit.checked) chips.push('دعم إذن العمل');
+    if (salary) chips.unshift('');
     previewCard.innerHTML = `
       <div class="top">
         <span class="sec-tag sec-${sec}">${icoHtml(secIco)}<span>${secLbl}</span></span>
@@ -290,7 +348,7 @@
         <span class="card-loc">${icoHtml('map-pin')}<span>المدينة: ${esc(city)}</span></span>
       </div>
       ${details ? `<p class="card-desc">${esc(details)}</p>` : ''}
-      ${salary ? `<div class="badges"><span class="b">${icoHtml('coins')}<span>الأجر: ${esc(salary)}</span></span></div>` : ''}
+      ${chips.length ? `<div class="badges">${chips.map((c) => c ? `<span class="b">${esc(c)}</span>` : `<span class="b">${icoHtml('coins')}<span>الأجر: ${esc(salary)}</span></span>`).join('')}</div>` : ''}
     `;
   }
 
@@ -312,6 +370,9 @@
     const body = Object.fromEntries(new FormData(f));
     body.whatsapp = f.whatsapp.checked;
     body.laqeet_apply = f.laqeet_apply.checked;
+    body.remote = f.remote.checked;
+    body.open_to_arabs = body.country === 'tr' && f.open_to_arabs.checked;
+    body.work_permit = body.country === 'tr' && f.work_permit.checked;
     const r = await fetch('/api/employer/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     if (r.ok && d.manage_token) {
@@ -341,6 +402,41 @@
       msg.className = 'err';
       msg.textContent = d.detail || 'تعذر إرسال الإعلان، تأكد من الحقول المطلوبة وحاول مجدداً.';
     }
+  });
+
+  // Live count for the «why Laqeet» strip
+  fetch('/api/stats').then((r) => r.json()).then((st) => {
+    const n = (st.open_sy || 0) + (st.open_tr || 0) + (st.open_remote || 0);
+    if (n) document.getElementById('whyOpen').textContent = '+' + n.toLocaleString('ar');
+  }).catch(() => {});
+
+  // Ready-made messages to send this page to people who have jobs
+  const PAGE = 'https://laqeet.onrender.com/employer.html';
+  const MSGS = {
+    owner: `مرحبا 👋\nإذا عندك شغل أو محتاج موظف، فيك تنشر إعلانك ببلاش على «لقيت»، منصة وظائف لسوريا وتركيا.\n\n• مجاني تماماً وبدون حساب\n• بياخد دقيقتين\n• الطلبات بتوصلك عالواتساب أو الإيميل\n• بتسكّر الإعلان بضغطة لما تلاقي الموظف\n\nانشر من هون:\n${PAGE}`,
+    admin: `مرحبا 👋\nأنا من فريق «لقيت»، منصة مجانية بتجمع فرص الشغل بسوريا وتركيا وبتفلتر النصب والإعلانات الوهمية.\n\nإذا بيوصلك أصحاب شغل بدهن ينشروا، فيك تبعتلهن رابط النشر المجاني، وإعلانهن بيوصل لعدد أكبر من الناس بدون ما يدفعوا شي، وبيضل الرابط الأصلي إلهن:\n${PAGE}\n\nوإذا حابب نتعاون (مثلاً نعرض اسم قناتك)، أهلا وسهلا.`,
+    tr: `مرحبا 👋\nكتير سوريين وعرب بتركيا عم يدوّروا على شغل، بس أغلب الإعلانات ما بتوضّح إذا الشركة بتقبل أجانب، فالناس ما بتقدّم.\n\nعلى «لقيت» فيك تنشر شاغرك ببلاش، وتعلّم عليه «يقبل سوريين وعرب» و«دعم إذن العمل»، فبيوصلك متقدمين جديين:\n${PAGE}\n\nمجاني وبدون حساب، وبتستلم الطلبات عالواتساب أو الإيميل.`,
+  };
+  const shareMsg = document.getElementById('shareMsg');
+  const shareWa = document.getElementById('shareWa');
+  const shareTg = document.getElementById('shareTg');
+  function syncShareLinks() {
+    const t = shareMsg.value;
+    shareWa.href = 'https://wa.me/?text=' + encodeURIComponent(t);
+    shareTg.href = 'https://t.me/share/url?url=' + encodeURIComponent(PAGE) + '&text=' + encodeURIComponent(t.replace(PAGE, '').trim());
+  }
+  function pickMsg(key) {
+    document.querySelectorAll('[data-msg]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msg === key)));
+    shareMsg.value = MSGS[key];
+    syncShareLinks();
+  }
+  document.querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => pickMsg(b.dataset.msg)));
+  shareMsg.addEventListener('input', syncShareLinks);
+  pickMsg('owner');
+  document.getElementById('shareCopy').addEventListener('click', async (e) => {
+    const lbl = e.currentTarget.lastChild;
+    try { await navigator.clipboard.writeText(shareMsg.value); lbl.textContent = 'تم النسخ ✓'; }
+    catch (_) { shareMsg.select(); lbl.textContent = 'حدّد النص وانسخه'; }
   });
 
   // Tab switching (Post vs Manage)

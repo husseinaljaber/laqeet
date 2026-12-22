@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -141,13 +142,13 @@ def sync_fts(con: sqlite3.Connection, job_id: int, job_dict: dict | None = None)
     if job_dict is None:
         row = con.execute("SELECT data FROM jobs WHERE id=?", (job_id,)).fetchone()
         if not row:
-            con.execute("DELETE FROM jobs_fts WHERE job_id=?", (job_id,))
+            con.execute("DELETE FROM jobs_fts WHERE rowid=?", (job_id,))
             return
         job_dict = json.loads(row["data"])
     title_t, emp_t, specs_t, body_t, aux_t = build_fts_fields(job_dict)
-    con.execute("DELETE FROM jobs_fts WHERE job_id=?", (job_id,))
+    con.execute("DELETE FROM jobs_fts WHERE rowid=?", (job_id,))
     con.execute(
-        "INSERT INTO jobs_fts (job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO jobs_fts (rowid, job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?1,?1,?2,?3,?4,?5,?6)",
         (job_id, title_t, emp_t, specs_t, body_t, aux_t),
     )
 
@@ -170,7 +171,7 @@ def rebuild_fts(con: sqlite3.Connection) -> int:
             batch.append((r["id"], t, e, s, b, a))
         if batch:
             con.executemany(
-                "INSERT INTO jobs_fts (job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO jobs_fts (rowid, job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?1,?1,?2,?3,?4,?5,?6)",
                 batch,
             )
             total += len(batch)
@@ -182,7 +183,7 @@ def delete_jobs(con: sqlite3.Connection, job_ids: list[int]) -> int:
     if not job_ids:
         return 0
     ph = ",".join("?" * len(job_ids))
-    con.execute(f"DELETE FROM jobs_fts WHERE job_id IN ({ph})", job_ids)
+    con.execute(f"DELETE FROM jobs_fts WHERE rowid IN ({ph})", job_ids)
     con.execute(f"DELETE FROM job_sources WHERE job_id IN ({ph})", job_ids)
     con.execute(f"DELETE FROM job_keys WHERE job_id IN ({ph})", job_ids)
     con.execute(f"DELETE FROM employer_tokens WHERE job_id IN ({ph})", job_ids)
@@ -244,6 +245,16 @@ def _migrate(con: sqlite3.Connection) -> None:
     if has_jobs and not has_fts:
         rebuild_fts(con)
         con.commit()
+    if has_fts and not con.execute("SELECT 1 FROM meta WHERE key='fts_rowid'").fetchone():
+        # job_id is not indexed inside FTS5, so finding a job's row by it read the whole index on every save. The row's
+        # own number is now the job's number.
+        cols = "job_id, title_text, employer_text, specs_text, body_text, aux_text"
+        con.execute(f"CREATE TEMP TABLE fts_copy AS SELECT {cols} FROM jobs_fts GROUP BY job_id")
+        con.execute("DELETE FROM jobs_fts")
+        con.execute(f"INSERT INTO jobs_fts (rowid, {cols}) SELECT job_id, {cols} FROM fts_copy")
+        con.execute("DROP TABLE fts_copy")
+    con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('fts_rowid', '1')")
+    con.commit()
     jk_sql_row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='job_keys'").fetchone()
     jk_needs_upgrade = bool(jk_sql_row and "PRIMARY KEY (k, job_id)" not in jk_sql_row["sql"])
     if jk_needs_upgrade:
@@ -319,7 +330,7 @@ def _bootstrap_seed_if_empty(con: sqlite3.Connection, path) -> None:
             def _flush_fts() -> None:
                 if fts_buf:
                     con.executemany(
-                        "INSERT INTO jobs_fts (job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?,?,?,?,?,?)",
+                        "INSERT INTO jobs_fts (rowid, job_id, title_text, employer_text, specs_text, body_text, aux_text) VALUES (?1,?1,?2,?3,?4,?5,?6)",
                         fts_buf,
                     )
                     fts_buf.clear()
@@ -468,11 +479,72 @@ def raw_connect(path=None) -> sqlite3.Connection:
     return con
 
 
-def connect(path=None) -> sqlite3.Connection:
+class _Rows:
+    """The full answer to one statement, already read: what callers use of a cursor, safe to walk without the lock."""
+    __slots__ = ("_rows", "_i", "rowcount", "lastrowid", "description")
+
+    def __init__(self, cur):
+        self.description = cur.description
+        self._rows = cur.fetchall() if cur.description else []
+        self._i = 0
+        self.rowcount, self.lastrowid = cur.rowcount, cur.lastrowid
+
+    def fetchone(self):
+        if self._i >= len(self._rows):
+            return None
+        self._i += 1
+        return self._rows[self._i - 1]
+
+    def fetchall(self):
+        out, self._i = self._rows[self._i:], len(self._rows)
+        return out
+
+    def fetchmany(self, size: int = 1):
+        out = self._rows[self._i:self._i + size]
+        self._i += len(out)
+        return out
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+class SharedConnection(sqlite3.Connection):
+    """One connection used by all the web server's threads. Python keeps one prepared statement per SQL text, so two
+    visitors asking the same thing at once reset each other's half-read answer: «no more rows available», rows without
+    columns, a 500 page. Here each statement runs and is read to the end under a lock."""
+
+    def __init__(self, *a, **kw):
+        self._lk = threading.RLock()
+        super().__init__(*a, **kw)
+
+    def execute(self, *a):
+        with self._lk:
+            return _Rows(super().execute(*a))
+
+    def executemany(self, *a):
+        with self._lk:
+            return _Rows(super().executemany(*a))
+
+    def executescript(self, *a):
+        with self._lk:
+            return super().executescript(*a)
+
+    def commit(self):
+        with self._lk:
+            super().commit()
+
+    def rollback(self):
+        with self._lk:
+            super().rollback()
+
+
+def connect(path=None, shared: bool = False) -> sqlite3.Connection:
+    """`shared`: the connection will be used from several threads at once (the web server's own)."""
     path = path or config.DB_PATH
     if str(path) != ":memory:":
         config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, timeout=30.0, check_same_thread=False)
+    con = sqlite3.connect(path, timeout=30.0, check_same_thread=False,
+                          factory=SharedConnection if shared else sqlite3.Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA busy_timeout=15000")
@@ -487,6 +559,8 @@ def connect(path=None) -> sqlite3.Connection:
     repair_fields(con)
     repair_remote_fps(con)
     repair_quality(con)
+    from . import polish
+    polish.run_once(con)
     return con
 
 
@@ -1790,8 +1864,6 @@ def _fallback_summary(d: dict) -> str:
             facts.append(f"للتقديم: {d['email']}")
         elif phones and not has_link and len(facts) < 2:
             facts.append(f"للتواصل: {phones[0]}")
-        elif has_link and not d.get("tasks") and not d.get("skills") and len(facts) < 2:
-            facts.append("المهام والشروط ضمن الرابط")
         return _clip_clause(f"{prefix} · " + " · ".join(facts), 185)
 
     if d.get("skills"):
@@ -1800,12 +1872,10 @@ def _fallback_summary(d: dict) -> str:
             return sk_sum
 
     if has_email and not has_link:
-        return f"للتقديم: إرسال السيرة الذاتية إلى {d['email']} · اضغط على «المواصفات» للتفاصيل"
+        return f"للتقديم: إرسال السيرة الذاتية إلى {d['email']}"
     if phones and not has_link and not has_email:
-        return f"للتواصل المباشر والتقديم: {phones[0]} · اضغط على «المواصفات» للتفاصيل"
-    if has_link:
-        return "بطاقة الوصف والمهام الكاملة متوفرة في رابط التقديم الرسمي."
-    return "اضغط على «المواصفات» للاطلاع على تفاصيل الشاغر وطريقة التقديم."
+        return f"للتواصل المباشر والتقديم: {phones[0]}"
+    return ""  # nothing to say: an empty line beats «press here for the details» on every other card
 
 
 def _clip_clause(text: str, max_len: int = 185) -> str:

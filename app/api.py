@@ -33,7 +33,7 @@ log = logging.getLogger("api")
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
-con = db.connect()
+con = db.connect(shared=True)
 from . import accounts as _accounts  # noqa: E402
 
 _accounts.ensure_schema(con)

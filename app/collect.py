@@ -294,6 +294,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
             if cache_file:
                 db.export_resolve_cache(con, cache_file)
+        from . import polish
+        stats["polish"] = polish.run(con)
         pruned = db.prune_old(con, config.HISTORY_DAYS)
         if pruned:
             log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)

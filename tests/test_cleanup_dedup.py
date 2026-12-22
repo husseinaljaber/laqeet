@@ -743,7 +743,7 @@ def test_unjobnet_and_syria_jobs_scrapers_mocked(monkeypatch):
       "title": "Protection Officer",
       "hiringOrganization": {{"name": "Danish Refugee Council"}},
       "datePosted": "{today_iso}T09:00:00+00:00",
-      "validThrough": "2026-12-30T23:59:00+00:00",
+      "validThrough": "2099-12-30T23:59:00+00:00",
       "jobLocation": {{"address": {{"addressLocality": "Aleppo", "addressCountry": "Syria"}}}},
       "description": "<p>University degree required. Apply online or email hr@drc-syria.example</p>"
     }}
@@ -873,7 +873,7 @@ def test_turkey_reliefweb_unjobnet_and_seed_roundtrip(tmp_path):
       "title": "Finance Associate - Istanbul",
       "hiringOrganization": {{"name": "IOM"}},
       "datePosted": "{today_iso}T09:00:00+00:00",
-      "validThrough": "2026-12-30T23:59:00+00:00",
+      "validThrough": "2099-12-30T23:59:00+00:00",
       "jobLocation": {{"address": {{"addressLocality": "Istanbul", "addressCountry": "Türkiye"}}}},
       "description": "<p>Apply online via IOM portal.</p>"
     }}
@@ -1011,10 +1011,11 @@ def test_recover_falsely_dropped_jobs_with_strict_rules(tmp_path):
 
 
 def test_step2_new_direct_apply_sources_and_depth():
-    from datetime import datetime, timezone
+    from datetime import datetime, timedelta, timezone
     from app.sources import web_portals as wp
 
     today_iso = datetime.now(timezone.utc).date().isoformat()
+    closes = datetime.now(timezone.utc).date() + timedelta(days=20)
 
     class _Resp:
         def __init__(self, status_code: int, text: str = "", headers: dict | None = None, json_data=None):
@@ -1051,10 +1052,10 @@ def test_step2_new_direct_apply_sources_and_depth():
             # 2. DRC jobs list + detail
             if url == "https://job.drc.ngo/jobs/":
                 html = (
-                    '<article class="jobList__item" data-country="Syria" data-deadline="12/20/2026 10:59:59 PM" '
+                    '<article class="jobList__item" data-country="Syria" data-deadline="' + closes.strftime("%m/%d/%Y") + ' 10:59:59 PM" '
                     'data-published="11/18/2026 5:44:27 PM" data-title="Finance Coordinator">'
                     '<a href="/jobs/job?id=177225">Read more</a></article>'
-                    '<article class="jobList__item" data-country="Cameroon" data-deadline="12/20/2026 10:59:59 PM" '
+                    '<article class="jobList__item" data-country="Cameroon" data-deadline="' + closes.strftime("%m/%d/%Y") + ' 10:59:59 PM" '
                     'data-published="11/18/2026 5:44:27 PM" data-title="Other Job">'
                     '<a href="/jobs/job?id=999999">Read more</a></article>'
                 )
@@ -1077,7 +1078,7 @@ def test_step2_new_direct_apply_sources_and_depth():
                     200,
                     "<main><h1>Logistics Capacity Strengthening Project Manager</h1>"
                     "<p>WFP - World Food Programme</p><p>Ankara</p>"
-                    "<p>Application deadline: December 20, 2026</p></main>",
+                    "<p>Application deadline: " + closes.strftime("%B %d, %Y") + "</p></main>",
                 )
             # 4. ACTED Syria
             if "acted.org/en/get-involved/join-us/vacancies/" in url:
@@ -1116,7 +1117,7 @@ def test_step2_new_direct_apply_sources_and_depth():
 
     drc = wp.scrape_drc(cli, country="sy")
     assert len(drc) == 1
-    assert drc[0].deadline == "2026-12-20"
+    assert drc[0].deadline == closes.isoformat()
     assert "hr-manager.net" in (drc[0].apply_url or "")
 
     imp_tr = wp.scrape_impactpool_turkey(cli)
@@ -1124,7 +1125,7 @@ def test_step2_new_direct_apply_sources_and_depth():
     assert imp_tr[0].country == "tr"
     assert "أنقرة" in imp_tr[0].cities
     assert "myworkdaysite.com" in (imp_tr[0].apply_url or "")
-    assert imp_tr[0].deadline == "2026-12-20"
+    assert imp_tr[0].deadline == closes.isoformat()
 
     act = wp.scrape_acted(cli, country="sy")
     assert len(act) == 1

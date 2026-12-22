@@ -1,0 +1,118 @@
+"""The last pass over the ads: titles that name a job, right field, real employer, real closing date, no copies."""
+import json
+from datetime import date, timedelta
+
+import pytest
+
+from app import db, polish
+from app import jobtitle as jt
+from app.models import Job
+
+
+@pytest.mark.parametrize("t", [
+    "محاسب", "محاسبين", "مسؤول مالي", "صبية للعمل في محل", "رئيس قسم", "أخصائي (الطب النفسي)", "كول سنتر", "Finance Officer",
+    "شاب للعمل في محل ألبسة", "Accounts Payable HOS", "سائق توصيل", "عاملات أراكيل (صباحي)",
+])
+def test_names_a_job(t):
+    assert jt.names_a_job(t)
+
+
+@pytest.mark.parametrize("t", [
+    "الاسم", "مكان السكن", "الجنس: كلاهما", "20,000 راتب مقطوع", "ما بيستسلم من أول لأ", "شاشات LCD", "بنك سورية الدولي الإسلامي",
+    "for these roles", "دورة Power BI", "شباب عزيمة", "يمكن التقديم من خلال الضغط على الرابط التالي",
+])
+def test_not_a_job_title(t):
+    assert not jt.names_a_job(t)
+
+
+def test_vague_titles():
+    assert jt.is_vague("موظفين") and jt.is_vague("أخصائي") and jt.is_vague("موظفات (إناث)")
+    assert not jt.is_vague("أخصائي ( جراحة عظمية )") and not jt.is_vague("موظفين مبيعات")
+
+
+def test_polish_title():
+    assert polish.polish_title("رياضيات") == "مدرّس/ة رياضيات"
+    assert polish.polish_title("الهندسة المدنية") == "مهندس/ة مدني"
+    assert polish.polish_title("نبحث عن مسؤول مبيعات") == "مسؤول مبيعات"
+    assert polish.polish_title("مسؤول/ة مشروع- العدد 1") == "مسؤول/ة مشروع"
+    assert polish.polish_title("محاسب") == "محاسب"
+
+
+@pytest.mark.parametrize("title,was,now", [
+    ("Doctor", "computer", "health"), ("موظفين مبيعات بدوام كامل", "health", "sales"), ("Senior DevOps Engineer", "computer", "computer"),
+    ("Storekeeper", "computer", "business"), ("WASH Officer", "ngo", "ngo"), ("Logistic Officer", "ngo", "ngo"),
+    ("HSE Officer", "other", "engineering"), ("مسوق إلكتروني", "sales", "sales"), ("مشرف/ة مساحة صديقة للطفل", "ngo", "ngo"),
+    ("صبية رموش", "other", "care"), ("شيء غير معروف", "media", "media"),
+])
+def test_settle_field(title, was, now):
+    assert polish.settle_field(title, was) == now
+
+
+def test_employer_names():
+    u = "https://ngosquare.com/jobs/{}-807759/".format
+    assert "UNHCR" in polish.settle_employer("منظمة إنسانية دولية / محلية", "ngosquare", u("field-assistant-unhcr"))
+    assert polish.settle_employer("منظمة الأمل الإنسانية", "ngosquare", u("officer-al-mayadin-iyd")) == "منظمة IYD"
+    assert polish.settle_employer("منظمة إنسانية دولية / محلية", "ngosquare", u("driver-job")) is None
+    assert polish.settle_employer("Forsa", "forsa_sy", "") is None and polish.settle_employer("Confidential", "x", "") is None
+    assert polish.settle_employer("Danish Refugee Council", "x", "") == polish.settle_employer("المجلس الدنماركي للاجئين (DRC)", "x", "")
+    assert polish.settle_employer("شركة البراق", "x", "") == "شركة البراق"
+
+
+def test_listing_end_is_not_a_deadline():
+    assert polish.is_listing_end("worklink", "2026-12-21T09:00:00+00:00", "2027-12-21")
+    assert not polish.is_listing_end("worklink", "2026-12-21T09:00:00+00:00", "2026-12-29")
+    assert not polish.is_listing_end("tawzeefportal", "2026-12-01", "2026-12-31")
+
+
+def test_trading_floor():
+    assert polish.is_trading_floor("مدير/ة مبيعات", "أكاديمية FX Globals", "")
+    assert polish.is_trading_floor("مندوبات سيلز + ريتنشن", None, "مع خبرة لشركة تداول")
+    assert not polish.is_trading_floor("Linux Cryptography and Security Engineer", "Canonical", "")
+    assert not polish.is_trading_floor("Growth Manager", "X", "improve customer retention")
+    assert not polish.is_trading_floor("ممرض", "Immaculate for Trading and Contracting", "")
+
+
+def _add(con, title, n, **kw):
+    kw.setdefault("source", "chan")
+    kw.setdefault("employer", "شركة النور")
+    kw.setdefault("raw", title)
+    ago = kw.pop("ago", 0)
+    j = Job(title=title, post_url=kw.pop("post_url", f"https://t.me/x/{n}"), kind="formal", field=kw.pop("field", "other"),
+            posted_at=(date.today() - timedelta(days=ago)).isoformat() + "T09:00:00+00:00", cities=["دمشق"], email=f"a{n}@example.com", **kw)
+    return db.upsert(con, j, status="live")[0]
+
+
+def test_run_cleans_once_and_settles(tmp_path):
+    con = db.connect(tmp_path / "p.db")
+    good = _add(con, "محاسب أول", 1, field="health")
+    label = _add(con, "مكان السكن", 2, raw="مكان السكن")
+    yearly = _add(con, "سائق شاحنة", 3, source="worklink", deadline=(date.today() + timedelta(days=360)).isoformat(), ago=5)
+    old = _add(con, "حداد إفرنجي", 4, source="worklink", deadline=(date.today() + timedelta(days=325)).isoformat(), ago=40)
+    fx = _add(con, "مدير مبيعات", 5, employer="FX Globals")
+    boss = _add(con, "فرصة حلوة ومميزة", 6, source="employer")
+    polish.run(con)
+
+    def row(i):
+        r = con.execute("SELECT * FROM jobs WHERE id=?", (i,)).fetchone()
+        return r, json.loads(r["data"])
+
+    assert row(good)[0]["status"] == "live" and row(good)[0]["field"] == row(good)[1]["field"] == "business"
+    assert row(label)[0]["status"] in ("review", "rejected")
+    r, d = row(yearly)
+    assert r["status"] == "live" and not r["deadline"] and not d["deadline"] and r["expires_on"] < (date.today() + timedelta(days=60)).isoformat()
+    assert row(old)[0]["status"] == "expired"
+    assert row(fx)[0]["status"] == "rejected"
+    assert row(boss)[0]["status"] == "live", "an employer's own post waits for people, not for rules"
+    assert not any(polish.run(con).values()), "a second pass changes nothing"
+    con.close()
+
+
+def test_search_index_rows_follow_the_job_number(tmp_path):
+    con = db.connect(tmp_path / "f.db")
+    a, b = _add(con, "محاسب", 1), _add(con, "طباخ", 2)
+    for _ in range(3):
+        db.sync_fts(con, b)
+    assert [tuple(r) for r in con.execute("SELECT rowid, job_id FROM jobs_fts ORDER BY rowid")] == [(a, a), (b, b)]
+    db.delete_jobs(con, [a])
+    assert con.execute("SELECT count(*) FROM jobs_fts").fetchone()[0] == 1
+    con.close()

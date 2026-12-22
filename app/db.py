@@ -1135,6 +1135,9 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
     fp = fingerprint(job)
     keys = dedupe_keys(job)
     lookup_keys, contact_keys = _dedupe_lookup_keys(job, include_contact=True)
+    from .polish import clean_new  # after the keys: they must match those of rows stored before
+    listing = clean_new(job)
+    closes = min(expires_on(job), listing or "9999")
     row = con.execute("SELECT id, data, status, expires_on, deadline FROM jobs WHERE fp=?", (fp,)).fetchone()
     if not row and job.post_url and job.source in _SINGLE_POST_URL_SOURCES:
         row = con.execute(
@@ -1234,10 +1237,10 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         if eff_dl:
             merged["deadline"] = eff_dl  # the card shows the date the lists go by, also when the employer extends it
         if row["status"] == "expired" and not has_valid_new_dl:
-            new_exp = row["expires_on"] or expires_on(job)
+            new_exp = row["expires_on"] or closes
             new_status = "expired"
         else:
-            new_exp = max(row["expires_on"] or "", expires_on(job))
+            new_exp = max(row["expires_on"] or "", closes)
             if eff_dl:
                 new_exp = min(new_exp, eff_dl)
             still_open = new_exp >= today_str and not (eff_dl and eff_dl < today_str)
@@ -1269,7 +1272,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (fp, job.title, job.source, job.country, job.sector, _apply_str(job), job.education, job.education_from,
              job.field, job.subfield, job.kind, int(job.official), "|" + "|".join(job.cities) + "|" if job.cities else "",
-             job.experience, job.deadline, job.posted_at, expires_on(job), status,
+             job.experience, job.deadline, job.posted_at, closes, status,
              json.dumps(job.to_dict(), ensure_ascii=False), t, t))
         jid, new = cur.lastrowid, True
     for k in keys:

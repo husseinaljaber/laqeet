@@ -43,11 +43,15 @@ _CODE_RE = re.compile(r"^(?:20\d{6}\s+|VA\d{2}P\d+V\d+\s+)|^(?:job|vacancy) (?:a
 _TWICE_RE = re.compile(r"(?<!\w)([ء-ي]{3,}) \1(?!\w)")
 
 
+def bare_title(title: str) -> str:
+    """The title without filing codes, a word written twice, or loose brackets."""
+    bare = _TWICE_RE.sub(r"\1", _CODE_RE.sub("", _CODE_RE.sub("", (title or "").strip())))
+    return re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", bare if len(bare) >= 4 else title or ""))
+
+
 def polish_title(title: str) -> str:
     """«رياضيات» in an ad for a school means a maths teacher; «الهندسة المدنية» means a civil engineer."""
-    bare = _TWICE_RE.sub(r"\1", _CODE_RE.sub("", _CODE_RE.sub("", (title or "").strip())))
-    title = bare if len(bare) >= 4 else title
-    title = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", title or ""))
+    title = bare_title(title)
     t = _TAIL_RE.sub("", re.sub(r"\s+", " ", title or "").strip(" *-–:•،")).strip()
     for wrong, right in _SPELLING:
         t = t.replace(wrong, right)
@@ -207,6 +211,17 @@ def is_listing_end(source: str, posted_at: str, deadline: str | None) -> bool:
         return span[0] <= (date.fromisoformat(deadline[:10]) - date.fromisoformat(posted_at[:10])).days <= span[1]
     except ValueError:
         return False
+
+
+def clean_new(job: Job) -> str | None:
+    """The same rules on an ad the moment it is stored, so a collection under way never shows what this pass removed
+    before. Returns the day its listing comes down when that was posing as a closing date."""
+    job.title = bare_title(job.title)
+    job.employer = settle_employer(job.employer, job.source, job.post_url or "")
+    if is_listing_end(job.source, job.posted_at, job.deadline):
+        listing, job.deadline = job.deadline[:10], None
+        return listing
+    return None
 
 
 # --- what is not a job ----------------------------------------------------------------------------------------------

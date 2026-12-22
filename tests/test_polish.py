@@ -142,3 +142,16 @@ def test_an_extended_closing_date_reaches_the_card(tmp_path):
     polish.run(con)
     r = con.execute("SELECT deadline, data FROM jobs WHERE id=?", (jid,)).fetchone()
     assert r["deadline"] == d(12) == json.loads(r["data"])["deadline"]
+
+
+def test_an_ad_is_clean_the_moment_it_is_stored(tmp_path):
+    con = db.connect(tmp_path / "n.db")
+    posted = date.today().isoformat()
+    year = (date.today() + timedelta(days=365)).isoformat()
+    ad = dict(title="20261222 Job Announcement Paramedic", source="worklink", post_url="https://worklink.sy/jobs/1", kind="formal",
+              employer="Forsa", cities=["دمشق"], posted_at=posted + "T09:00:00+00:00", email="hr@example.org", deadline=year)
+    for _ in range(2):  # read again at every collection
+        jid, _new = db.upsert(con, Job(**ad), status="live")
+        d = json.loads(con.execute("SELECT data FROM jobs WHERE id=?", (jid,)).fetchone()["data"])
+        assert (d["title"], d["deadline"], d["employer"]) == ("Paramedic", None, None)
+    assert con.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1

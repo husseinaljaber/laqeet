@@ -831,6 +831,8 @@ def test_listing_end_dates_are_not_shown_as_deadlines():
     real = (NOW + timedelta(days=5)).date().isoformat()
     a, _ = db.upsert(con, _job("كاشير", source="jobinsyria", posted_at=posted, deadline=fake, cities=["دمشق"], post_url="https://jobinsyria.com/a"))
     b, _ = db.upsert(con, _job("محاسب", source="jobinsyria", posted_at=posted, deadline=real, cities=["دمشق"], post_url="https://jobinsyria.com/b"))
+    assert con.execute("SELECT deadline FROM jobs WHERE id=?", (a,)).fetchone()[0] is None  # new ads: cleaned when stored
+    con.execute("UPDATE jobs SET deadline=?, data=json_set(data, '$.deadline', ?) WHERE id=?", (fake, fake, a))  # an old row
     con.execute("DELETE FROM meta WHERE key='listing_deadline_fix'")
     con.commit()
     assert repair_listing_deadlines(con) == 1

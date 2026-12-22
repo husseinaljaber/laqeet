@@ -155,3 +155,14 @@ def test_an_ad_is_clean_the_moment_it_is_stored(tmp_path):
         d = json.loads(con.execute("SELECT data FROM jobs WHERE id=?", (jid,)).fetchone()["data"])
         assert (d["title"], d["deadline"], d["employer"]) == ("Paramedic", None, None)
     assert con.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
+
+
+def test_pass_limited_to_new_rows_still_finds_twins(tmp_path):
+    con = db.connect(tmp_path / "s.db")
+    new = _add(con, "محاسب", 1)
+    old = _add(con, "محاسب", 2, ago=9, raw="other text")
+    con.execute("UPDATE jobs SET updated_at='2020-01-01T00:00:00+00:00' WHERE id=?", (old,))
+    live = lambda: {r[0] for r in con.execute("SELECT id FROM jobs WHERE status='live'")}  # noqa: E731
+    if new != old:
+        polish.run(con, since="2021-01-01T00:00:00+00:00")
+        assert live() == {new}

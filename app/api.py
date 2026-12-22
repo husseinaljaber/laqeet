@@ -91,7 +91,11 @@ def _auto_collect_loop(stop: threading.Event) -> None:
                     wait = max(30, int(gap - age))
             if stale:
                 log.info("auto-collect starting...")
-                res = collect(quick=bool(last), verify_limit=20)
+                _collecting.set()
+                try:
+                    res = collect(quick=bool(last), verify_limit=20)
+                finally:
+                    _collecting.clear()
                 _stats_cache.clear()
                 gc.collect()
                 log.info("auto-collect done: %s", res)
@@ -233,8 +237,21 @@ def _popular_roles(rows, limit: int = 10) -> list[dict]:
     return sorted(out, key=lambda x: -x["count"])[:limit]
 
 
+_collecting = threading.Event()
+_ver_seen: dict = {"n": -1, "t": 0.0}
+
+
 def _jobs_version() -> int:
-    """Moves whenever any job row changes (a trigger in db._migrate); -1 when it can't be read."""
+    """Moves whenever any job row changes (a trigger in db._migrate); -1 when it can't be read. While a collection is
+    storing ads it changes many times a minute and no answer could be reused, so then it is looked at every 3 minutes."""
+    if _collecting.is_set() and _ver_seen["n"] >= 0 and time.monotonic() - _ver_seen["t"] < 180:
+        return _ver_seen["n"]
+    n = _read_jobs_version()
+    _ver_seen.update(n=n, t=time.monotonic())
+    return n
+
+
+def _read_jobs_version() -> int:
     try:
         row = con.execute("SELECT n FROM jobs_version WHERE k=1").fetchone()
         return int(row[0]) if row else -1

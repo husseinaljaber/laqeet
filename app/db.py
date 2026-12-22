@@ -7,6 +7,7 @@ import logging
 import re
 import sqlite3
 import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -517,13 +518,27 @@ class SharedConnection(sqlite3.Connection):
         self._lk = threading.RLock()
         super().__init__(*a, **kw)
 
+    def _run(self, fn, *a):
+        """While a collection is writing, a visitor's own write (a page view, a report) has to wait its turn. It waits
+        with the lock released, or every other visitor would stand behind it."""
+        until = time.monotonic() + 20
+        while True:
+            with self._lk:
+                had_tx = self.in_transaction
+                try:
+                    return _Rows(fn(*a))
+                except sqlite3.OperationalError as e:
+                    if "locked" not in str(e) or had_tx or time.monotonic() > until:
+                        raise
+                    if self.in_transaction:
+                        super().rollback()  # only the BEGIN Python opened for this statement
+            time.sleep(0.05)
+
     def execute(self, *a):
-        with self._lk:
-            return _Rows(super().execute(*a))
+        return self._run(super().execute, *a)
 
     def executemany(self, *a):
-        with self._lk:
-            return _Rows(super().executemany(*a))
+        return self._run(super().executemany, *a)
 
     def executescript(self, *a):
         with self._lk:
@@ -561,6 +576,8 @@ def connect(path=None, shared: bool = False) -> sqlite3.Connection:
     repair_quality(con)
     from . import polish
     polish.run_once(con)
+    if shared:
+        con.execute("PRAGMA busy_timeout=40")  # SharedConnection does the waiting itself, without the lock
     return con
 
 

@@ -250,15 +250,17 @@ def _twin_key(r: sqlite3.Row, d: dict) -> tuple | None:
     return (r["country"], title, who, "،".join(sorted(d.get("cities") or []))) if who else None
 
 
-def run(con: sqlite3.Connection) -> dict[str, int]:
-    """Apply every rule to the rows people can see. Safe to run again: a clean table doesn't change."""
+def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
+    """Apply every rule to the rows people can see. Safe to run again: a clean table doesn't change. With `since`, rows not
+    stored after that moment (already clean) are only compared with the new ones: seconds instead of half a minute on the
+    free server."""
     from . import db
     from . import extract
     from .sources.company_ats import _OPEN_TO_ARABS_RE
 
     n = dict.fromkeys(("titles", "hidden", "review", "fields", "employers", "deadlines", "expired", "twins"), 0)
     today = date.today().isoformat()
-    rows = con.execute("SELECT id, title, source, posted_at, kind, country, field, sector, deadline, expires_on, data FROM jobs "
+    rows = con.execute("SELECT id, title, source, posted_at, kind, country, field, sector, deadline, expires_on, updated_at, data FROM jobs "
                        "WHERE status='live' AND source != 'employer' ORDER BY posted_at DESC, id DESC").fetchall()
     named = {json.loads(r["data"]).get("post_url") for r in rows if jt.names_a_job(r["title"])}
     twins: dict[tuple, int] = {}
@@ -267,8 +269,16 @@ def run(con: sqlite3.Connection) -> dict[str, int]:
         con.execute("UPDATE jobs SET status=? WHERE id=?", (status, r["id"]))
         n[why] += 1
 
-    for r in rows:
+    for i, r in enumerate(rows):
+        if i % 50 == 49:
+            con.commit()  # let visitors' own writes in
         d = json.loads(r["data"])
+        if since and (r["updated_at"] or "") < since:
+            if (key := _twin_key(r, d)) and key not in twins:
+                twins[key] = r["id"]
+                continue
+            if not key:
+                continue
         src, raw, post = r["source"], d.get("raw") or "", d.get("post_url") or ""
         remote = src in db.REMOTE_SOURCES
         before = json.dumps(d, ensure_ascii=False)

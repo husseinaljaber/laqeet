@@ -39,3 +39,32 @@ def test_short_links_and_not_found_page():
         assert r.status_code == 404 and "هالصفحة مو موجودة" in r.text
     r = c.get("/api/no-such")
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
+
+
+def test_a_waiting_write_does_not_stop_readers(tmp_path):
+    import sqlite3
+    import threading
+    import time
+    con = db.connect(tmp_path / "w.db", shared=True)
+    con.execute("CREATE TABLE t (a INTEGER)")
+    con.commit()
+    collector = sqlite3.connect(tmp_path / "w.db", isolation_level=None, check_same_thread=False)
+    collector.execute("BEGIN IMMEDIATE")
+    collector.execute("INSERT INTO t VALUES (1)")
+    done = []
+
+    def visit():
+        con.execute("INSERT INTO t VALUES (2)")
+        con.commit()
+        done.append(1)
+
+    th = threading.Thread(target=visit)
+    th.start()
+    time.sleep(0.2)
+    t0 = time.monotonic()
+    for _ in range(5):
+        assert con.execute("SELECT count(*) FROM t").fetchone()[0] == 0
+    assert time.monotonic() - t0 < 1 and not done
+    collector.execute("COMMIT")
+    th.join(5)
+    assert done and con.execute("SELECT count(*) FROM t").fetchone()[0] == 2

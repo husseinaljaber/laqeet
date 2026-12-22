@@ -208,6 +208,7 @@ def read_channel(channel: str, client: httpx.Client, stop_id: int, since: str, m
 
 def collect(offline: bool = False, quick: bool = False, verify_limit: int | None = None) -> dict:
     con = db.connect()
+    started = db.now()
     since = (datetime.now(timezone.utc) - timedelta(days=config.HISTORY_DAYS)).date().isoformat()
     stats = {}
     client = None if offline else PoliteClient()
@@ -268,9 +269,12 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                             j.source in LINK_AS_GIVEN or da.resolve_job_apply(j, client=resolve_client, cache=resolve_cache))
                     ]
                     new_count = 0
-                    for j in ready:
+                    for i, j in enumerate(ready, 1):
                         _, is_new = db.upsert(con, j)
                         new_count += is_new
+                        if i % 20 == 0:
+                            con.commit()  # short turns: a visitor's own write gets in between
+                            time.sleep(0.02)
                     db.set_meta(con, "updated_at", db.now())
                     con.commit()
                     stats[key] = {"posts": len(batch), "new_jobs": new_count}
@@ -295,7 +299,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             if cache_file:
                 db.export_resolve_cache(con, cache_file)
         from . import polish
-        stats["polish"] = polish.run(con)
+        stats["polish"] = polish.run(con, since=started)
         pruned = db.prune_old(con, config.HISTORY_DAYS)
         if pruned:
             log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)

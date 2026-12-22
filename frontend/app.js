@@ -1333,6 +1333,8 @@
   function cardDesc(j, ent, cityTxt) {
     const txt = cleanCardSummary(j, ent, cityTxt);
     if (!txt || txt.length < 18 || /^اضغط على/.test(txt)) return null;
+    // «فرصة عمل في الرقة · آخر موعد: 2026-12-26»: the card already says the place and the days left
+    if (/^(?:فرصة عمل[^·]*·\s*)?آخر موعد:?\s*[\d\-/.]+\s*$/.test(txt)) return null;
     const norm = (s) => String(s || '').replace(/[^\u0621-\u064Aa-z0-9]+/gi, '');
     const t = norm(j.title);
     if (t && norm(txt).startsWith(t) && norm(txt).length - t.length < 12) return null;
@@ -1750,20 +1752,26 @@
         )]
       : [];
 
+    // The ways to apply stay at the foot of the sheet while the text scrolls; save, share and report sit in the text.
+    const more = links(j, true);
+    more.classList.add('sheet-more');
+    const ways = [...more.children].filter((n) => n.dataset.trk);
+    const applyBar = ways.length ? el('div', { class: 'links sheet-apply' }, ...ways) : null;
+
     const contentEl = el('div', { class: 'sheet-content' }, ...[
       metaGrid,
       m ? el('div', { class: 'fit ' + m.level }, el('i'), m.text) : null,
-      trackerBox,
-      kv.length ? el('dl', { class: 'kv' }, kv.map(([k, v]) => [el('dt', null, k), el('dd', null, v)])) : null,
       ...summaryBlock,
       ...listBlock('المهام والمسؤوليات الرئيسية', j.tasks),
       ...listBlock('الشروط والمهارات المطلوبة', j.skills),
+      kv.length ? el('dl', { class: 'kv' }, kv.map(([k, v]) => [el('dt', null, k), el('dd', null, v)])) : null,
       externalSpecsBox,
+      ...portalNote,
+      more,
+      trackerBox,
       templatesSection,
       shareSection,
       ...sourcesSection,
-      ...portalNote,
-      links(j, true),
       safetyStrip,
       el('div', { class: 'row', style: 'margin-top:4px' },
         el('a', { class: 'btn primary', href: 'cv.html?job=' + j.id }, ico('file-text', 'ico-sm'), 'إنشاء سيرة ذاتية لهذا الشاغر'),
@@ -1775,7 +1783,8 @@
     $('sheetBody').replaceChildren(
       el('div', { class: 'sheet-handle', 'aria-hidden': 'true' }),
       headEl,
-      contentEl
+      contentEl,
+      ...(applyBar ? [applyBar] : [])
     );
 
     $('sheet').showModal();
@@ -1870,7 +1879,7 @@
 
     const btnText = el('span', { class: 'msel-btn-text' });
     const badge = el('span', { class: 'msel-badge', hidden: true }, '0');
-    const caret = el('span', { class: 'msel-caret' }, '▾');
+    const caret = el('span', { class: 'msel-caret', 'aria-hidden': 'true' });
     const btn = el('button', {
       type: 'button',
       class: 'msel-btn',
@@ -2316,7 +2325,7 @@
     const scopeCountry = nlCountry || state.country;
     const countryDefaultLabel = scopeCountry === 'remote' ? 'عن بعد' : scopeCountry === 'tr' ? 'في كل تركيا' : 'في كل سوريا';
     const whereLabel = selCities.length ? `في ${selCities.join(' و ')}` : countryDefaultLabel;
-    $('count').textContent = `${data.total} فرصة عمل مفتوحة ${whereLabel}` + (data.total > shown ? ` · معروض ${shown}` : '');
+    $('count').textContent = `${fmtN(data.total)} فرصة عمل مفتوحة ${whereLabel}` + (data.total > shown ? ` · معروض ${shown}` : '');
     if ($('boardOpenLabel')) {
       $('boardOpenLabel').textContent = state.country === 'remote' ? 'فرصة عن بعد' : state.country === 'tr' ? 'فرصة مفتوحة في تركيا' : 'إعلان مفتوح في سوريا';
     }
@@ -3528,7 +3537,7 @@
     if ($('lpMarketWhere')) $('lpMarketWhere').textContent = c === 'tr' ? 'بتركيا' : 'بسوريا';
     if ($('lpCityHeading')) $('lpCityHeading').textContent = c === 'tr' ? 'بأي ولاية؟' : 'بأي محافظة؟';
     const facts = [
-      { n: st.six_months, l: 'إعلان بآخر ٦ أشهر', go: () => enterBoard({ country: c }) },
+      { n: st.six_months, l: 'إعلان بآخر 6 أشهر', go: () => enterBoard({ country: c }) },
       { n: st.employers, l: 'جهة نزّلت شغل', go: () => enterBoard({ country: c }) },
       { n: st.no_degree_count, l: 'شغل بدون شهادة', go: () => enterBoard({ country: c, quick: 'nodegree' }) },
       { n: st.ngo_count, l: 'شغل بالمنظمات', go: () => enterBoard({ country: c, sector: 'ngo' }) }
@@ -3636,7 +3645,7 @@
       const t = document.querySelector(`.lp-today[data-today="${c}"]`);
       if (t && st && st.today) {
         t.textContent = `\u2066+${fmtN(st.today)}\u2069 جديد`;  // the «+» stays before the number in RTL
-        t.title = 'إعلانات نزلت بآخر ٢٤ ساعة';
+        t.title = 'إعلانات نزلت بآخر 24 ساعة';
         t.hidden = false;
       }
     });

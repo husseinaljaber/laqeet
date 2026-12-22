@@ -10,10 +10,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=43">
-<link rel="stylesheet" href="page.css?v=44">
-<script src="ui.js?v=45"></script>
-<style>.legal h2{font-size:1.1rem;margin:1.4em 0 .4em}.legal p,.legal li{line-height:1.9}.legal ul{padding-inline-start:1.3em}.about-nums{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.about-nums div{padding:12px;border-radius:12px;background:var(--surface-subtle)}.about-nums b{display:block;font-size:1.4rem;font-family:var(--font-display)}.about-nums span{font-size:.85rem;color:var(--muted)}</style>
+<link rel="stylesheet" href="app.css?v=70">
+<link rel="stylesheet" href="page.css?v=70">
+<script src="ui.js?v=70"></script>
+<style>.about-nums{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.about-nums div{padding:12px;border-radius:12px;background:var(--surface-subtle)}.about-nums b{display:block;font-size:1.4rem;font-family:var(--font-display)}.about-nums span{font-size:.85rem;color:var(--muted)}</style>
 </head>
 <body>
 <nav class="site-nav" aria-label="التنقل الرئيسي">
@@ -53,7 +53,7 @@
   <div class="box legal">
     <h2>كيف بيشتغل</h2>
     <ul>
-      <li><b>منجمع كل ٢٠ دقيقة:</b> منقرا إعلانات الشغل من قنوات التلغرام، ومواقع الجهات الحكومية والمنظمات، ومواقع التوظيف بسوريا وتركيا.</li>
+      <li><b>منجمع كذا مرة باليوم:</b> منقرا إعلانات الشغل من قنوات التلغرام، ومواقع الجهات الحكومية والمنظمات، ومواقع التوظيف بسوريا وتركيا.</li>
       <li><b>منشيل المكرر والمنتهي:</b> الإعلان اللي منزّل بأكتر من مكان بيطلع عنا مرة وحدة، واللي خلص موعده بينشال لحاله.</li>
       <li><b>منعطيك طريقة التقديم:</b> واتساب أو إيميل أو رابط التقديم الأصلي، ومنذكر مصدر كل إعلان.</li>
     </ul>
@@ -76,7 +76,7 @@
 <script>
 fetch('/api/stats').then(r => r.json()).then(s => {
   const t = (s && s.trust) || {};
-  document.querySelectorAll('#aboutNums [data-t]').forEach(n => { if (t[n.dataset.t] != null) n.textContent = Number(t[n.dataset.t]).toLocaleString('ar'); });
+  document.querySelectorAll('#aboutNums [data-t]').forEach(n => { if (t[n.dataset.t] != null) n.textContent = Number(t[n.dataset.t]).toLocaleString('en'); });
 }).catch(() => { document.getElementById('aboutNums').hidden = true; });
 </script>
 </body>

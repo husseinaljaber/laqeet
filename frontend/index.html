@@ -27,8 +27,8 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=66">
-<script src="ui.js?v=45"></script>
+<link rel="stylesheet" href="app.css?v=70">
+<script src="ui.js?v=70"></script>
 </head>
 <body>
 <a class="skip" href="#board">انتقل للوظائف</a>
@@ -79,7 +79,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
       <div class="lp-hero-copy">
         <a class="lp-pulse" id="lpPulse" href="pulse.html" hidden><i class="lp-pulse-dot" aria-hidden="true"></i><span id="lpPulseText">&nbsp;</span></a>
         <h1 class="lp-title"><span class="brand">لقيت</span> شغلك بسوريا وتركيا</h1>
-        <p class="lp-lead">كل إعلانات الشغل بسوريا وتركيا بمكان واحد. ببلاش، ومنذكر مصدر كل إعلان.</p>
+        <p class="lp-lead">كل إعلانات الشغل بسوريا وتركيا بمكان واحد. ببلاش، ومع كل إعلان طريقة التقديم.</p>
 
         <!-- One search box: type it the way you'd say it -->
         <div class="lp-search" role="search">
@@ -188,7 +188,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
     </section>
 
     <section class="lp-sources" id="lpSources" aria-labelledby="lpSourcesHeading" hidden>
-      <p id="lpSourcesHeading">منجمع الإعلانات من <b id="lpSrcCount"></b> مصدر، ومنذكر مصدر كل إعلان</p>
+      <p id="lpSourcesHeading">منجمع الإعلانات من <b id="lpSrcCount"></b> مصدر، ومننضّفها ومنشيل المكرر</p>
       <div class="lp-marquee"><div class="lp-marquee-track" id="lpMarquee"></div></div>
     </section>
 
@@ -202,7 +202,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 
   <footer class="inner lp-footer">
     <div class="footer-card">
-      <p>لقيت مجاني دايماً، ومنذكر مصدر كل إعلان. <b>ما حدا لازم يطلب منك مصاري لتقدّم على شغل</b>، وإذا صار، بلّغ عن الإعلان.</p>
+      <p>لقيت مجاني دايماً. <b>ما حدا لازم يطلب منك مصاري لتقدّم على شغل</b>، وإذا صار، بلّغ عن الإعلان.</p>
       <div class="footer-links">
         <a href="about.html">عن لقيت</a> ·
         <a href="pulse.html">نبض السوق</a> ·
@@ -232,7 +232,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
         </div>
       </div>
 
-      <h1 id="wh" class="board-title"><span class="brand">لقيت</span> شغل <span id="boardCountryTitle">في سوريا</span></h1>
+      <h2 id="wh" class="board-title"><span class="brand">لقيت</span> شغل <span id="boardCountryTitle">في سوريا</span></h2>
       <div class="board-stats" id="boardStats" aria-label="أرقام الشغل الموجود"></div>
     </div>
   </header>
@@ -278,7 +278,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
       <!-- Search Bar & Main Selects -->
       <div class="row search-row">
         <div class="search-wrap">
-          <input id="q" type="search" autocomplete="off" placeholder="شو بدك؟ مثلاً: محاسب بدمشق دوام جزئي" aria-label="بحث سريع" aria-autocomplete="list" aria-controls="suggestBox">
+          <input id="q" type="search" autocomplete="off" placeholder="مثلاً: محاسب بدمشق" aria-label="بحث سريع" aria-autocomplete="list" aria-controls="suggestBox">
           <button id="clearQ" class="clear-btn" aria-label="مسح البحث" hidden>×</button>
           <div id="suggestBox" class="suggest-box" role="listbox" hidden></div>
         </div>
@@ -434,7 +434,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="account.js?v=44" defer></script>
-<script src="app.js?v=66" defer></script>
+<script src="account.js?v=70" defer></script>
+<script src="app.js?v=70" defer></script>
 </body>
 </html>

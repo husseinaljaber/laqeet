@@ -19,9 +19,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=32">
-<link rel="stylesheet" href="page.css?v=44">
-<script src="ui.js?v=45"></script>
+<link rel="stylesheet" href="app.css?v=70">
+<link rel="stylesheet" href="page.css?v=70">
+<script src="ui.js?v=70"></script>
 </head>
 <body>
 <nav class="site-nav" aria-label="التنقل الرئيسي">
@@ -84,7 +84,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MONTHS = ['كانون 2','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين 1','تشرين 2','كانون 1'];
 const TR_CITIES = ['إسطنبول','غازي عنتاب','مرسين','أنقرة','بورصة','هاتاي (أنطاكيا)','إزمير','قونيا','شانلي أورفا','أضنة','قيصري','كليس','طرابزون','أنطاليا','قوجه إيلي','ساكاريا','سامسون'];
-const bars = (rows, label, n) => { const max = Math.max(1, ...rows.map(n)); return rows.map(r => `<div class="hbar"><span>${esc(label(r))}</span><span class="t"><span class="f" style="width:${n(r)/max*100}%"></span></span><span class="n">${n(r)}</span></div>`).join(''); };
+const bars = (rows, label, n) => { const max = Math.max(1, ...rows.map(n)); return rows.map(r => `<div class="hbar"><span>${esc(label(r))}</span><span class="t"><span class="f" style="width:${n(r)/max*100}%"></span></span><span class="n">${Number(n(r)).toLocaleString('en')}</span></div>`).join(''); };
 let META = null;
 let curCountry = 'sy';
 
@@ -95,6 +95,7 @@ function fillCities() {
   if (list.includes(prev)) sel.value = prev;
   else sel.value = '';
 }
+const fmt = (n) => Number(n || 0).toLocaleString('en');
 async function load() {
   const p = new URLSearchParams();
   p.set('country', curCountry);
@@ -102,15 +103,15 @@ async function load() {
   if ($('edu').value) p.set('edu', $('edu').value);
   $('pulseSummaryTitle').textContent = curCountry === 'tr' ? 'ملخص نبض السوق في تركيا' : 'ملخص نبض السوق في سوريا';
   const d = await (await fetch('/api/pulse?' + p)).json();
-  $('total').textContent = `${d.total} إعلان بآخر 6 شهور · الأشهر: ${d.months.map(m => MONTHS[+m.slice(5) - 1]).join('، ')}`;
+  $('total').textContent = `${fmt(d.total)} إعلان بآخر 6 شهور · الأشهر: ${d.months.map(m => MONTHS[+m.slice(5) - 1]).join('، ')}`;
   const cName = $('city').value || (curCountry === 'tr' ? 'تركيا' : 'سوريا');
   const topTitle = d.titles[0] ? ` · أكتر مسمى مطلوب: «${esc(d.titles[0].title)}»` : '';
   const browseUrl = './?view=jobs&' + p.toString();
-  $('bridge').innerHTML = `<span class="ok">${d.open_now} فرصة مفتوحة هلأ في ${esc(cName)}</span><span>· ${d.remote_open} فرصة عن بعد / أونلاين</span><span>${topTitle}</span><a class="btn primary" style="padding:7px 15px;font-size:.85rem;margin-inline-start:auto" href="${browseUrl}">تصفح الفرص هلأ</a>`;
+  $('bridge').innerHTML = `<span class="ok">${fmt(d.open_now)} فرصة مفتوحة هلأ في ${esc(cName)}</span><span>· ${d.remote_open} فرصة عن بعد / أونلاين</span><span>${topTitle}</span><a class="btn primary" style="padding:7px 15px;font-size:.85rem;margin-inline-start:auto" href="${browseUrl}">تصفح الفرص هلأ</a>`;
   const vsLabel = d.pace_day ? `عن أول ${d.pace_day} يوم بالشهر الماضي` : 'عن الشهر الماضي';
   $('fields').innerHTML = d.fields.map(f => { const max = Math.max(1, ...f.series);
     const ch = f.change == null ? '' : f.change > 0 ? `<span class="trend up">▲ ${f.change} ${vsLabel}</span>` : f.change < 0 ? `<span class="trend down">▼ ${-f.change} ${vsLabel}</span>` : `<span class="trend">نفس الشي ${vsLabel}</span>`;
-    return `<div class="hbar"><span>${esc(f.label)}</span><span class="spark" title="${f.series.join(' · ')}">${f.series.map(v => `<i style="height:${v/max*100}%"></i>`).join('')}</span><span class="n">${f.series.reduce((a,b)=>a+b,0)}</span></div>${ch ? `<div style="margin:-4px 0 6px">${ch}</div>` : ''}`; }).join('');
+    return `<div class="hbar"><span>${esc(f.label)}</span><span class="spark" title="${f.series.join(' · ')}">${f.series.map(v => `<i style="height:${v/max*100}%"></i>`).join('')}</span><span class="n">${fmt(f.series.reduce((a,b)=>a+b,0))}</span></div>${ch ? `<div style="margin:-4px 0 6px">${ch}</div>` : ''}`; }).join('');
   $('titles').innerHTML = bars(d.titles, r => r.title, r => r.count);
   $('cities').innerHTML = bars(d.cities, r => r.city, r => r.count);
   $('edus').innerHTML = bars(d.education, r => r.label, r => r.count);

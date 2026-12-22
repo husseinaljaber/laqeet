@@ -704,7 +704,7 @@ dialog::backdrop{
   display:flex;flex-direction:column;gap:14px;
 }
 .sheet-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-@media (max-width:480px){.sheet-meta-grid{grid-template-columns:1fr}}
+@media (max-width:480px){.sheet-meta-grid{gap:7px}.sheet-meta-card{padding:9px 10px}.sheet-meta-card b{overflow-wrap:anywhere}}
 .sheet-meta-card{
   background:var(--surface-subtle);border:1px solid var(--line);border-radius:11px;
   padding:9px 12px;display:flex;flex-direction:column;gap:2px;
@@ -1210,8 +1210,8 @@ dialog::backdrop{
   padding:13px 15px;display:flex;flex-direction:column;gap:10px;
 }
 .tracker-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.86rem;font-weight:700;color:var(--ink)}
-.tracker-stage-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-@media (max-width:520px){.tracker-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tracker-stage-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+@media (max-width:520px){.tracker-stage-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.tracker-stage-grid>*{grid-column:span 2}.tracker-stage-grid>:nth-child(n+4){grid-column:span 3}}
 .tracker-stage-btn{
   all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;
   padding:8px 8px;border-radius:10px;font-size:.8125rem;font-weight:600;text-align:center;
@@ -1223,7 +1223,7 @@ dialog::backdrop{
 :root[data-theme="dark"] .tracker-stage-btn[aria-pressed="true"]{color:#051711}
 .tracker-note-row{display:flex;gap:8px;align-items:center}
 .tracker-note-input{
-  flex:1;padding:8px 11px;border-radius:9px;border:1px solid var(--line-strong);
+  flex:1 1 0;min-width:0;padding:8px 11px;border-radius:9px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--ink);font:inherit;font-size:.83rem;
 }
 .tracker-note-input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
@@ -1586,7 +1586,7 @@ dialog::backdrop{
 .lp-simple .lp-hero-copy{position:relative;z-index:1}
 
 /* «السوق هلّق بأرقام» + the sources strip */
-.lp-market{max-width:44rem;margin:28px auto 0;width:100%;gap:14px}
+.lp-market{max-width:none;margin:28px auto 0;width:100%;gap:14px}
 .lp-market h2 small{font-size:.8em;color:var(--accent);font-weight:700}
 .lp-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .lp-fact{
@@ -1964,3 +1964,52 @@ dialog#sheet::backdrop{animation:fadeBg .3s ease both}
   .card-ripple,#sheet[open] #sheetBody > *,.card .card-save.is-saved .ico{animation:none}
 }
 
+
+/* =====================================================================
+   v70: one link colour, one kind of list arrow, controls a thumb can hit, the wide screen used in full
+   ===================================================================== */
+:where(a){color:var(--accent);text-underline-offset:4px;text-decoration-thickness:1px}
+:where(a:hover){color:var(--accent-hover)}
+::selection{background:var(--mint);color:#06140F}
+.nav-icon-btn{min-height:40px;min-width:40px;justify-content:center}
+select:not([multiple]){
+  -webkit-appearance:none;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236f8279' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:left 13px center!important;padding-left:34px!important;
+}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex-shrink:0}
+
+/* the details: what the job is first, and the way to apply always within reach */
+.sheet-apply{
+  flex-shrink:0;flex-wrap:nowrap;margin:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));gap:8px;
+  background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -12px 26px -18px rgba(11,28,22,.4);
+}
+.links.sheet-apply a{
+  flex:1 1 0;min-width:0;min-height:48px;justify-content:center;text-align:center;border-radius:14px;padding:6px 12px;
+  font-size:.92rem;line-height:1.35;border:1px solid var(--line-strong);text-decoration:none!important;
+}
+.links.sheet-apply a:first-child{flex-grow:1.5}
+@media (max-width:480px){.sheet-apply:has(a:nth-child(3)){flex-wrap:wrap}.sheet-apply:has(a:nth-child(3)) a:first-child{flex-basis:100%}}
+.sheet-more{margin-top:0;gap:6px;border-top:0;padding-top:0}
+.links.sheet-more .report,.links.sheet-more button.share-btn{
+  margin:0;min-height:38px;padding:6px 12px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:999px;
+  background:var(--surface);color:var(--ink);font-weight:600;
+}
+.links.sheet-more .report:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.links.sheet-more > a{flex:1 1 100%;font-size:.84rem}
+.msel-caret{width:8px;height:8px;border:solid var(--muted);border-width:0 1.8px 1.8px 0;rotate:45deg;translate:0 -2px;margin-inline:4px}
+
+@media (min-width:900px){
+  .lp-market,.lp-sources,.lp-mini-tools{max-width:none!important}
+  .lp-facts{gap:14px}
+  .lp-fact{padding:20px 22px;border-radius:18px}
+  .lp-fact b{font-size:2.1rem}
+  .lp-market-grid{gap:16px}
+  .lp-mini-tools{grid-template-columns:repeat(4,1fr)!important;gap:14px!important}
+  .lp-footer{width:100%;box-sizing:border-box}.lp-footer .footer-card{max-width:none;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px 28px;flex-wrap:wrap}
+}
+@media (max-width:360px){
+  .site-nav-inner{gap:6px}.site-brand{gap:7px}.site-brand-sub{display:none}.site-nav-actions{gap:4px!important}
+  .nav-icon-btn{padding-inline:8px;min-width:38px}
+}
+@media (max-width:360px){.hbar{column-gap:6px}.hbar .spark{min-width:0;width:auto}.hbar .n{font-size:.8125rem}.page .box{padding-inline:12px}}

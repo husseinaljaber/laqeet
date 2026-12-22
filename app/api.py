@@ -1403,8 +1403,8 @@ def robots(request: Request):
 def job_page(job_id: int, request: Request):
     """Shareable single-job page with Open Graph tags so WhatsApp/Telegram previews show the real title and city."""
     row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
-    if not _is_public(row):
-        raise HTTPException(404)
+    if not _is_public(row):  # an old shared link: say so in words, with the open jobs one tap away
+        return HTMLResponse((config.FRONTEND_DIR / "404.html").read_text(encoding="utf-8"), status_code=404)
     j = db.row_to_dict(con, row)
     if not _is_bot(request):
         db.count_event(con, "view", "job")
@@ -1537,8 +1537,8 @@ def job_page(job_id: int, request: Request):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=43"><link rel="stylesheet" href="/page.css?v=43">
-<script src="/ui.js?v=43"></script>
+<link rel="stylesheet" href="/app.css?v=70"><link rel="stylesheet" href="/page.css?v=70">
+<script src="/ui.js?v=70"></script>
 <style>.app-banner{{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}}.app-banner b{{color:var(--accent)}}</style>
 </head><body>
 {app_banner}
@@ -1788,4 +1788,20 @@ def home_page():
     return HTMLResponse(page)
 
 
-app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="site")
+class _Site(StaticFiles):
+    """The pages also open without «.html» (/cv, /employer), as people type and share them; anything else unknown gets
+    404.html, except under /api/, where programs expect JSON."""
+
+    def lookup_path(self, path: str):
+        full, stat = super().lookup_path(path)
+        if stat is None and path and "." not in path and "/" not in path:
+            return super().lookup_path(f"{path}.html")
+        return full, stat
+
+    async def get_response(self, path: str, scope):
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        return await super().get_response(path, scope)
+
+
+app.mount("/", _Site(directory=config.FRONTEND_DIR, html=True), name="site")

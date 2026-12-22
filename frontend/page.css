@@ -33,4 +33,10 @@
 table.tbl{width:100%;border-collapse:collapse;font-size:.88rem}
 .tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
 .tbl th{color:var(--muted);font-weight:600;background:var(--surface-subtle)}
+.legal{display:block}
+.legal h2{font-size:1.12rem;margin:1.7em 0 .5em;padding-top:1.2em;border-top:1px solid var(--line)}
+.legal h2:first-child{margin-top:0;padding-top:0;border-top:0}
+.legal p,.legal li{line-height:1.9;margin:.35em 0;max-width:72ch}
+.legal ul{padding-inline-start:1.2em;margin:.3em 0}
+.legal li::marker{color:var(--mint)}
 .navlinks{display:flex;flex-wrap:wrap;gap:8px 16px}

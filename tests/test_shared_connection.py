@@ -27,3 +27,15 @@ def test_answers_behave_like_a_cursor(tmp_path):
     con.execute("INSERT INTO t (a) VALUES ('y')")
     cur = con.execute("SELECT a FROM t ORDER BY id")
     assert cur.fetchone()["a"] == "x" and [r["a"] for r in cur] == ["y"] and cur.fetchone() is None
+
+
+def test_short_links_and_not_found_page():
+    from fastapi.testclient import TestClient
+    from app import api
+    c = TestClient(api.app)
+    assert c.get("/employer").status_code == 200 and "انشر" in c.get("/employer").text
+    for path in ("/no-such-page", "/a/b", "/j/999999999"):
+        r = c.get(path)
+        assert r.status_code == 404 and "هالصفحة مو موجودة" in r.text
+    r = c.get("/api/no-such")
+    assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")

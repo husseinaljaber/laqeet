@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "1"
+POLISH_VERSION = "2"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -38,8 +38,16 @@ _SPELLING = (("موطف", "موظف"), ("مستراتيجي", "استراتيج�
 _TAIL_RE = re.compile(r"\s*[،,]\s*صفحة\s*\d+\s*$|\s*[-–]\s*العدد\s*\d+\s*$")
 
 
+# Filing codes an office puts before or after the job's name: «20261222 Job Announcement …», «VA26P203V01 Team Assistant (LS1)»
+_CODE_RE = re.compile(r"^(?:20\d{6}\s+|VA\d{2}P\d+V\d+\s+)|^(?:job|vacancy) (?:announcement|notice)\s*[-–:]?\s+|\s*[-–]\s*\d{6,}$|\s+-\s+\d{4,}(?=\)$)", re.I)
+_TWICE_RE = re.compile(r"(?<!\w)([ء-ي]{3,}) \1(?!\w)")
+
+
 def polish_title(title: str) -> str:
     """«رياضيات» in an ad for a school means a maths teacher; «الهندسة المدنية» means a civil engineer."""
+    bare = _TWICE_RE.sub(r"\1", _CODE_RE.sub("", _CODE_RE.sub("", (title or "").strip())))
+    title = bare if len(bare) >= 4 else title
+    title = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", title or ""))
     t = _TAIL_RE.sub("", re.sub(r"\s+", " ", title or "").strip(" *-–:•،")).strip()
     for wrong, right in _SPELLING:
         t = t.replace(wrong, right)
@@ -294,6 +302,8 @@ def run(con: sqlite3.Connection) -> dict[str, int]:
             before = ""  # the column and the JSON may disagree: write both
 
         expires = r["expires_on"]
+        if r["deadline"] and r["deadline"] != d.get("deadline"):
+            d["deadline"] = r["deadline"]  # extended since: the column has the newer date
         if is_listing_end(src, r["posted_at"], d.get("deadline")):
             d["deadline"] = None
             n["deadlines"] += 1

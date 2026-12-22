@@ -116,3 +116,29 @@ def test_search_index_rows_follow_the_job_number(tmp_path):
     db.delete_jobs(con, [a])
     assert con.execute("SELECT count(*) FROM jobs_fts").fetchone()[0] == 1
     con.close()
+
+
+def test_filing_codes_and_doubled_words_leave_the_title():
+    assert polish.polish_title("20261222 Job Announcement Land Release Interpreter-Translator") == "Land Release Interpreter-Translator"
+    assert polish.polish_title("VA26P203V01 Team Assistant (LS1)") == "Team Assistant (LS1)"
+    assert polish.polish_title("مهندس مشروع وطني (National Project Engineer - 24719)") == "مهندس مشروع وطني (National Project Engineer)"
+    assert polish.polish_title("عامل دعم دعم نفسي اجتماعي") == "عامل دعم نفسي اجتماعي"
+    assert polish.polish_title("مُدرّب تأهيل وتخصص مهني ( نجارة )") == "مُدرّب تأهيل وتخصص مهني (نجارة)"
+    assert polish.polish_title("مساعد إداري – مكتب حلب – 2612008") == "مساعد إداري – مكتب حلب"
+    assert polish.polish_title("محاسب 2026") == "محاسب 2026"
+
+
+def test_an_extended_closing_date_reaches_the_card(tmp_path):
+    con = db.connect(tmp_path / "x.db")
+    d = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+    ad = dict(title="محاسب (Accountant)", source="unjobnet_sy", post_url="https://u.org/1", kind="formal", field="business",
+              employer="War Child", cities=["دمشق"], posted_at=d(-3) + "T09:00:00+00:00", email="hr@example.org")
+    jid, _ = db.upsert(con, Job(**ad, deadline=d(2)), status="live")
+    db.upsert(con, Job(**ad, deadline=d(12)), status="live")
+    r = con.execute("SELECT deadline, data FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert r["deadline"] == d(12) == json.loads(r["data"])["deadline"]
+    # rows stored before this was fixed are put right by the pass
+    con.execute("UPDATE jobs SET data=json_set(data, '$.deadline', ?) WHERE id=?", (d(2), jid))
+    polish.run(con)
+    r = con.execute("SELECT deadline, data FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert r["deadline"] == d(12) == json.loads(r["data"])["deadline"]

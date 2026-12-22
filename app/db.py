@@ -1231,6 +1231,8 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         old_expired_dl = bool(row["deadline"] and row["deadline"] < today_str)
         has_valid_new_dl = bool(jd.get("deadline") and jd["deadline"] >= today_str and (not old_expired_dl or job.official))
         eff_dl = jd.get("deadline") if has_valid_new_dl else (row["deadline"] or jd.get("deadline"))
+        if eff_dl:
+            merged["deadline"] = eff_dl  # the card shows the date the lists go by, also when the employer extends it
         if row["status"] == "expired" and not has_valid_new_dl:
             new_exp = row["expires_on"] or expires_on(job)
             new_status = "expired"

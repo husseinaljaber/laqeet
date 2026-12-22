@@ -278,6 +278,10 @@ def _cached_answer(ttl: float, size: int):
                 if hit and now_t - hit[0] < ttl:
                     store.move_to_end(key)
                     return hit[1]
+                if _collecting.is_set():  # the processor is busy storing ads: the last answer to this question will do
+                    for k in reversed(store):
+                        if k[:2] == key[:2] and k[3] == key[3] and now_t - store[k][0] < 1800:
+                            return store[k][1]
             out = fn(*args, **kwargs)
             with lock:
                 store[key] = (now_t, out)

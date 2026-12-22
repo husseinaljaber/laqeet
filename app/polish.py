@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "2"
+POLISH_VERSION = "3"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -204,11 +204,13 @@ _LISTING_DAYS = {
 
 
 def is_listing_end(source: str, posted_at: str, deadline: str | None) -> bool:
-    span = _LISTING_DAYS.get(source)
-    if not span or not deadline or not posted_at:
+    if not deadline or not posted_at:
         return False
+    span = _LISTING_DAYS.get(source, (0, -1))
     try:
-        return span[0] <= (date.fromisoformat(deadline[:10]) - date.fromisoformat(posted_at[:10])).days <= span[1]
+        days = (date.fromisoformat(deadline[:10]) - date.fromisoformat(posted_at[:10])).days
+        # nobody takes applications for a year: WorkLink's «+365» also arrives through channels that copy its ads
+        return days >= 350 or span[0] <= days <= span[1]
     except ValueError:
         return False
 

@@ -166,3 +166,8 @@ def test_pass_limited_to_new_rows_still_finds_twins(tmp_path):
     if new != old:
         polish.run(con, since="2021-01-01T00:00:00+00:00")
         assert live() == {new}
+
+
+def test_a_closing_date_a_year_away_is_never_real():
+    assert polish.is_listing_end("sy_jobb", "2026-12-21T18:08:35+00:00", "2027-12-21")
+    assert not polish.is_listing_end("sy_jobb", "2026-12-21T18:08:35+00:00", "2027-03-21")

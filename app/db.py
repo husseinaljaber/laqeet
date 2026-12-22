@@ -2319,7 +2319,7 @@ def row_to_dict(con, row) -> dict:
     if short and short != d.get("title"):
         d["title_full"] = d.get("title")  # the full ad line stays for search, sharing and the detail sheet
         d["title"] = short
-    if emp and not d.get("employer"):
+    if emp and not d.get("employer") and emp.strip().lower() not in ("forsa", "confidential"):  # the board, not a company
         d["employer"] = emp
     from .translate import title_ar
     d["title_ar"] = title_ar(d.get("title") or "")  # Arabic for English/French titles (None when not understood)

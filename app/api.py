@@ -798,7 +798,7 @@ def _country_summary(country_code: str) -> dict:
     emp_count = con.execute(
         "SELECT COUNT(DISTINCT json_extract(data, '$.employer')) FROM jobs "
         "WHERE status IN ('live', 'expired') AND posted_at >= ? AND country=? "
-        "AND source NOT IN ('himalayas', 'jobicy', 'weworkremotely', 'workingnomads', 'remotive') "
+        "AND source NOT IN ('himalayas', 'jobicy', 'weworkremotely', 'workingnomads', 'remotive', 'rwfa') "
         "AND json_extract(data, '$.employer') IS NOT NULL AND json_extract(data, '$.employer') != ''",
         (_since(), country_code),
     ).fetchone()[0]

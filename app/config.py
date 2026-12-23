@@ -79,6 +79,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "weworkremotely": "We Work Remotely (شغل عن بعد)",
     "workingnomads": "Working Nomads (شغل عن بعد)",
     "remotive": "Remotive (شغل عن بعد)",
+    "rwfa": "Real Work From Anywhere (شغل عن بعد)",
     "powerholding": "مجموعة باور إنترناشيونال القابضة (Power Holding)",
     "jobsyria_net": "شبكة وظائف سوريا (JobSyria.net)",
     "ihsanrd": "منظمة إحسان للإغاثة والتنمية (IhsanRD)",

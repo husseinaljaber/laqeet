@@ -199,7 +199,7 @@ def settle_employer(emp: str | None, source: str, post_url: str) -> str | None:
 _LISTING_DAYS = {
     "worklink": (365, 366), "forsa_sy": (28, 31), "jobsy": (30, 30), "salamjobs": (60, 60), "jobs_in_istanbul": (60, 62),
     "jobsintr_web": (60, 62), "himalayas": (28, 61), "jobicy": (29, 32), "weworkremotely": (29, 33), "workingnomads": (29, 32),
-    "mahereen": (29, 31), "remotive": (29, 61), "jobinsyria": (30, 30),
+    "mahereen": (29, 31), "remotive": (29, 61), "rwfa": (29, 31), "jobinsyria": (30, 30),
 }
 
 

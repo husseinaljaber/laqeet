@@ -159,3 +159,15 @@ def test_country_tabs_leave_out_remote_boards(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "_since", lambda: "2026-01-01")
     monkeypatch.setattr(api, "_today", lambda: "2026-12-14")
     assert {r["source"] for r in api._query(country="tr")} == {"salamjobs"}
+
+
+def test_real_work_from_anywhere_feed():
+    from app.sources.remote_jobs import rwfa_jobs
+
+    def item(title, slug):
+        return (f"<item><title><![CDATA[{title} at Acme]]></title><description><![CDATA[<p>You will work with our team and the "
+                f"customers.</p>]]></description><link>https://www.realworkfromanywhere.com/jobs/{slug}</link>"
+                f"<pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate><author><![CDATA[Acme]]></author></item>")
+    got = rwfa_jobs(item("Support Engineer", "a-1") + item("Senior Sales - US", "b-2") + item("Junior Crypto Trader", "c-3"), now=NOW)
+    assert sorted(j.country for j in got) == ["sy", "tr"]
+    assert got[0].title == "Support Engineer" and got[0].employer == "Acme" and got[0].deadline == "2027-01-10"

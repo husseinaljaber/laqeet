@@ -1,5 +1,6 @@
 """Remote jobs («عن بعد») open to people living in Syria or Turkey, from remote-only job boards' free public feeds:
-Himalayas and Jobicy (JSON APIs), We Work Remotely (RSS), Working Nomads and Remotive (JSON APIs).
+Himalayas and Jobicy (JSON APIs), We Work Remotely and Real Work From Anywhere (RSS), Working Nomads and Remotive (JSON
+APIs).
 
 These feeds let other sites show their jobs on these terms, which Laqeet follows:
 - the apply button opens the job's own link from the feed, unchanged;
@@ -32,6 +33,7 @@ JOBICY_API = "https://jobicy.com/api/v2/remote-jobs"
 WWR_RSS = "https://weworkremotely.com/remote-jobs.rss"
 WORKINGNOMADS_API = "https://www.workingnomads.com/api/exposed_jobs/"
 REMOTIVE_API = "https://remotive.com/api/remote-jobs"  # their terms: a few calls a day at most (we read it once a run)
+RWFA_RSS = "https://www.realworkfromanywhere.com/rss.xml"
 UA = {"User-Agent": "LaqeetJobs/1.0 (+https://laqeet.onrender.com/sources.html)"}
 
 HIMALAYAS_JOB_RE = da.HIMALAYAS_JOB_RE
@@ -39,7 +41,8 @@ JOBICY_JOB_RE = da.JOBICY_JOB_RE
 WWR_JOB_RE = da.WWR_JOB_RE
 WORKINGNOMADS_JOB_RE = da.WORKINGNOMADS_JOB_RE
 REMOTIVE_JOB_RE = da.REMOTIVE_JOB_RE
-SOURCES = ("himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive")
+RWFA_JOB_RE = da.RWFA_JOB_RE
+SOURCES = ("himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa")
 FEED_DAYS = 30  # feeds without an expiry date: a job stays 30 days after it was posted
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -417,13 +420,47 @@ def remotive_jobs(items: list[dict], now: datetime | None = None) -> list[Job]:
     return out
 
 
+# «Anywhere» jobs whose title still names the one region they serve: «Sales - US», «Account Executive, Southeast Asia»
+_ONE_REGION_RE = re.compile(
+    r"\b(?:US|USA|U\.S\.|UK|Canada|Americas|LATAM|Latin America|North America|APAC|ANZ|Southeast Asia|India|Brazil|Japan|"
+    r"Australia|Germany|France|DACH|Nordics|Benelux|[A-Z][a-z]+, [A-Z]{2})\b|\b[Tt]rader\b")
+
+
+def rwfa_jobs(xml: str, now: datetime | None = None) -> list[Job]:
+    """Real Work From Anywhere's RSS: only jobs open to the whole world. «Title at Company»."""
+    now = now or datetime.now(timezone.utc)
+    out: list[Job] = []
+    for item in re.findall(r"<item>(.*?)</item>", xml, re.S):
+        def tag(name: str) -> str:
+            m = re.search(rf"<{name}>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</{name}>", item, re.S)
+            return m.group(1) if m else ""
+        url, company = tag("link").strip(), _text(tag("author"))
+        title = _text(tag("title"))
+        if company and title.lower().endswith(f" at {company}".lower()):
+            title = title[:-len(f" at {company}")].strip()
+        title = title[:140]
+        posted = _rfc822(tag("pubDate"))
+        if not title or not re.fullmatch(RWFA_JOB_RE, url, re.I) or not posted or posted < now - timedelta(days=MAX_AGE_DAYS):
+            continue
+        desc = _text(html.unescape(tag("description")))[:700]
+        if (_ONE_REGION_RE.search(title) or _JUNK_TITLE_RE.search(title) or _JUNK_RE.search(f"{title} {desc}")
+                or _US_ONLY_RE.search(f"{title} {desc}") or not readable(title, desc)):
+            continue
+        for country in ("sy", "tr"):
+            out.append(_make(source="rwfa", title=title, url=url, apply_url=url, posted=posted,
+                             expires=posted + timedelta(days=FEED_DAYS), company=company[:100] or None, excerpt=desc,
+                             where="Worldwide", kind="", salary=None, categories="", country=country))
+    return out
+
+
 def fetch_feed_boards(client: httpx.Client) -> list[Job]:
-    """We Work Remotely, Working Nomads and Remotive: one request each per run."""
+    """We Work Remotely, Working Nomads, Remotive and Real Work From Anywhere: one request each per run."""
     jobs: list[Job] = []
     for name, url, parse in (
         ("weworkremotely", WWR_RSS, lambda r: wwr_jobs(r.text)),
         ("workingnomads", WORKINGNOMADS_API, lambda r: workingnomads_jobs(r.json() or [])),
         ("remotive", REMOTIVE_API, lambda r: remotive_jobs((r.json() or {}).get("jobs") or [])),
+        ("rwfa", RWFA_RSS, lambda r: rwfa_jobs(r.text)),
     ):
         try:
             r = client.get(url, headers=UA, timeout=30)

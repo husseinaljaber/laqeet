@@ -49,3 +49,32 @@ def test_reads_list_then_each_job_page():
     assert j.cities == ["إدلب"] and j.apply_url == "https://ee.kobotoolbox.org/x/abc123"
     assert j.source == "tawzeefportal" and j.details_url.endswith("/jobs/cook-1")
     assert j.deadline == soon[:10]
+
+
+def test_jobs_are_found_on_employer_and_category_pages():
+    now = datetime.now(timezone.utc)
+    z = lambda d: (now + timedelta(days=d)).isoformat().replace("+00:00", "Z")  # noqa: E731
+    co = {"id": 7001, "companyName": "وظائف منظمة شفق"}
+    pages = {
+        "/jobs": _wrap("LIST_JOBS/arpage=0", {"items": [{"slug": "a-1", "expiresAt": z(5), "company": co}]})
+                 + '<i>{"slug":"altdryb","description":null,"tooltip":null,"parentId":17}</i>',
+        "/companies/7001": _wrap("PUBLIC_COMPANY_JOBS/arcompanyId=7001", {"items": [
+            {"slug": "b-2", "expiresAt": z(5), "company": co}, {"slug": "old-3", "expiresAt": None, "publishedAt": z(-200)}]}),
+        "/categories/altdryb": _wrap("LIST_JOBS/arcategorySlug=altdryb", {"items": [{"slug": "c-4", "expiresAt": z(5)}]}),
+    }
+    for slug, title in (("a-1", "محاسب"), ("b-2", "سائق"), ("c-4", "مدرب خياطة"), ("old-3", "طباخ")):
+        pages[f"/jobs/{slug}"] = _wrap(f"JOB_DETAILS/{slug}", {
+            "slug": slug, "title": title, "publishedAt": z(-1), "expiresAt": z(5), "company": co,
+            "description": f"<p>مطلوب {title} للعمل ضمن فريق.</p><p>مكان العمل: حلب</p>", "applyUrl": f"https://ee.kobotoolbox.org/x/{slug[0]}bc123"})
+    c = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, text=pages[r.url.path]) if r.url.path in pages else httpx.Response(404)))
+    full = wp.scrape_tawzeefportal(c)
+    assert sorted(j.title for j in full) == sorted(["محاسب", "سائق", "مدرب خياطة"])  # the old one without a date stays out
+    assert {j.employer for j in full} == {"منظمة شفق"}
+    assert len(wp.scrape_tawzeefportal(c, quick=True)) == 2  # quick rounds skip the category pages
+
+
+def test_group_pages_are_not_employers():
+    assert wp._tp_employer({"companyName": "وظائف منظمات"}) is None
+    assert wp._tp_employer({"companyName": "خدمات التوظيف"}) is None
+    assert wp._tp_employer({"companyName": "وظائف منظمة سامز "}) == "منظمة سامز"

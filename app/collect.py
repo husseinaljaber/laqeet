@@ -40,7 +40,7 @@ from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 
 log = logging.getLogger("collect")
 # Jobs from APIs whose terms say to use the job link exactly as given (these boards also block link checkers)
-LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive"})
+LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa"})
 
 
 class PoliteClient(polite.Client):
@@ -314,6 +314,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 db.export_resolve_cache(con, cache_file)
         if group in ("", "finish"):
             from . import polish
+            stats["same_job_pages"] = db.merge_same_job_pages(con)
             stats["polish"] = polish.run(con, since=started)
             pruned = db.prune_old(con, config.HISTORY_DAYS)
             if pruned:

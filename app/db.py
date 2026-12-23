@@ -687,7 +687,7 @@ def _norm_url(u: str | None) -> str:
     return re.sub(r"^https?://(?:www\.)?", "", u)
 
 
-REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive"})  # app/sources/remote_jobs.py
+REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa"})  # app/sources/remote_jobs.py
 
 
 def fingerprint(job: Job) -> str:
@@ -899,6 +899,14 @@ def _same_contact_posting(
     return False
 
 
+# Employers' own pages that hold one job each: two ads with the same link are the same job, whatever the language or
+# wording of their titles («Welding Supervisor» on the company's site, «مشرف لحام» on a job board)
+_ONE_JOB_LINK_RE = re.compile(
+    r"(?:hknsyria\.com/careers/details/\d+|recruitment\.ipv-apps\.org/jobs/[a-z0-9-]+|career\.alboraq-syr\.com/jobs/\d+|"
+    r"recruitment\.ssf\.gov\.sy/jobs/details/\d+|career\.emply\.com/(?:[a-z]{2}/)?ad/[a-z0-9-]+/[a-z0-9]+|"
+    r"myworkdayjobs\.com/(?:[^?#]*/)?job/[^?#]+)/?$", re.I)
+
+
 def dedupe_keys(job: Job) -> list[str]:
     """Extra exact-match & specific-core keys so mirrors merge cleanly across channels."""
     tk = _title_key(job.title)
@@ -909,6 +917,8 @@ def dedupe_keys(job: Job) -> list[str]:
     keys = []
     if u := _norm_url(job.apply_url):
         keys.append(f"url:{tk}|{u}")
+        if _ONE_JOB_LINK_RE.search(u):
+            keys.append(f"one:{u}")
         if ctk and ctk != tk:
             keys.append(f"urc:{ctk}|{u}")
     for raw_p in (job.phones or [])[:2]:
@@ -1120,12 +1130,55 @@ def _apply_str(job: Job) -> str:
     return "|" + "|".join(job.apply_types) + "|" if job.apply_types else ""
 
 
-_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive",
+_SINGLE_POST_URL_SOURCES = frozenset({"forsa_sy", "mahereen", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa",
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",
     "syria_jobs", "ssf_gov", "jobinsyria", "worklink", "reliefweb",
 })
+
+
+_ARABIC_RE = re.compile(r"[\u0621-\u064A]{3,}")
+
+
+def _same_job_page(con: sqlite3.Connection, job: Job) -> sqlite3.Row | None:
+    """The open ad that already links to this very job page. Several jobs read from one post are left apart: the post
+    gave them one link by mistake."""
+    u = _norm_url(job.apply_url)
+    if not u or not _ONE_JOB_LINK_RE.search(u):
+        return None
+    for r in con.execute(
+            "SELECT j.id, j.data, j.status, j.expires_on, j.deadline FROM job_keys k JOIN jobs j ON j.id=k.job_id "
+            "WHERE k.k=? AND j.country=? AND j.status='live' ORDER BY j.id", (f"one:{u}", job.country)):
+        old = json.loads(r["data"])
+        if old.get("post_url") != job.post_url or _title_key(old.get("title") or "") == _title_key(job.title):
+            return r
+    return None
+
+
+def merge_same_job_pages(con: sqlite3.Connection) -> int:
+    """Open ads that link to the same one-job page become one, with the Arabic title when there is one."""
+    groups: dict[tuple, list] = {}
+    for r in con.execute("SELECT id, title, country, source, json_extract(data, '$.apply_url') AS u, "
+                         "json_extract(data, '$.post_url') AS p FROM jobs WHERE status='live' ORDER BY id"):
+        u = _norm_url(r["u"])
+        if u and _ONE_JOB_LINK_RE.search(u):
+            groups.setdefault((r["country"], u), []).append(r)
+    gone = 0
+    for (_, u), rows in groups.items():
+        con.executemany("INSERT OR IGNORE INTO job_keys VALUES (?,?)", [(f"one:{u}", r["id"]) for r in rows])
+        posts = [r["p"] for r in rows if r["p"]]
+        if len(rows) < 2 or len(set(posts)) < len(posts):
+            continue
+        keep = next((r for r in rows if _ARABIC_RE.search(r["title"] or "")), rows[0])
+        for r in rows:
+            if r["id"] != keep["id"]:
+                con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+                con.execute("INSERT OR IGNORE INTO job_sources (job_id, source, post_url, posted_at) "
+                            "SELECT ?, source, post_url, posted_at FROM job_sources WHERE job_id=?", (keep["id"], r["id"]))
+                gone += 1
+    con.commit()
+    return gone
 
 
 def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tuple[int, bool]:
@@ -1155,7 +1208,10 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
     from .polish import clean_new  # after the keys: they must match those of rows stored before
     listing = clean_new(job)
     closes = min(expires_on(job), listing or "9999")
-    row = con.execute("SELECT id, data, status, expires_on, deadline FROM jobs WHERE fp=?", (fp,)).fetchone()
+    row = _same_job_page(con, job)
+    same_page = row is not None
+    if not row:
+        row = con.execute("SELECT id, data, status, expires_on, deadline FROM jobs WHERE fp=?", (fp,)).fetchone()
     if not row and job.post_url and job.source in _SINGLE_POST_URL_SOURCES:
         row = con.execute(
             "SELECT j.id, j.data, j.status, j.expires_on, j.deadline "
@@ -1216,6 +1272,8 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         from .extract import is_broken_title
         if is_broken_title(merged.get("title") or "") and new_t and not is_broken_title(new_t):
             merged["title"] = new_t
+        if same_page and not is_broken_title(new_t):  # one job read in two languages: the Arabic title stays
+            merged["title"] = next((x for x in (old_t, new_t) if _ARABIC_RE.search(x)), merged["title"])
         # Prefer specific cities over generic country/multi-province placeholders
         generic_cities = {"غير محدد", "عدة محافظات", "عدة ولايات في تركيا"}
         old_cs = old.get("cities") or []

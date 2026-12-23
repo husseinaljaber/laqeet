@@ -2904,16 +2904,79 @@ def _tp_embedded(html_text: str, key_prefix: str) -> list[dict]:
     return out
 
 
-def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None) -> list[Job]:
-    """tawzeefportal.com: the newest jobs on its public jobs page, then each job's public page for the apply link,
-    email or phone. Runs every collect, so new postings are caught as they appear."""
-    today_str = datetime.now(timezone.utc).date().isoformat()
+# Employers that post through the portal: each one's public page lists its ten newest jobs. The front page of the jobs
+# list shows only twelve for everyone together (and its API is closed to robots), so most jobs are found on these pages.
+_TP_COMPANIES = (34, 166, 23, 276, 57, 12, 94, 279, 93, 14, 364, 1, 399, 379, 101, 402, 367, 409, 365, 120, 404, 416, 21,
+                 389, 15, 403, 17, 16, 351, 410, 392, 424, 385, 11, 372, 371, 169, 19, 100, 417, 360, 323)
+_TP_QUICK_NEWEST, _TP_QUICK_OLDER = 40, 30  # job pages opened by a quick round
+# Pages that gather the jobs of many employers: their name is not the employer's
+_TP_GROUP_RE = re.compile(r"^(?:منظمات|شركات|خدمات التوظيف|منصة التوظيف|بوابة التوظيف|صلة للتوظيف|الهيئات والمؤسسات العامة)$")
+
+
+def _tp_employer(company) -> str | None:
+    name = re.sub(r"\s+", " ", str((company or {}).get("companyName") or "")).strip()
+    name = re.sub(r"^وظائف\s+", "", name)
+    return None if len(name) < 3 or _TP_GROUP_RE.match(name) else name[:100]
+
+
+def _tp_list(client: httpx.Client, quick: bool) -> list[dict]:
+    """Every open job found on the portal's public lists: all jobs, each employer's page, and (full) each category's."""
     r = client.get(f"{_TP_BASE}/jobs", timeout=25)
     if r.status_code != 200:
         return []
-    items: list[dict] = []
-    for res in _tp_embedded(r.text, "LIST_JOBS/"):
-        items.extend(x for x in (res.get("items") or []) if isinstance(x, dict) and x.get("slug"))
+    found: dict[str, dict] = {}
+
+    def take(page: str) -> None:
+        for res in _tp_embedded(page, "LIST_JOBS/") + _tp_embedded(page, "PUBLIC_COMPANY_JOBS/"):
+            for x in res.get("items") or []:
+                if isinstance(x, dict) and x.get("slug"):
+                    found.setdefault(str(x["slug"]), x)
+
+    def visit(path: str) -> None:
+        try:
+            p = client.get(f"{_TP_BASE}{path}", timeout=25)
+            if p.status_code == 200:
+                take(p.text)
+        except httpx.HTTPError as e:
+            log.debug("tawzeefportal %s failed: %s", path, e)
+
+    take(r.text)
+    if not quick:
+        for slug in dict.fromkeys(re.findall(r'"slug":"([a-z0-9-]+)","description":[^{}]{0,200}?"parentId":', r.text)):
+            visit(f"/categories/{slug}")
+    seen_co: set[int] = set()
+    known = list(_TP_COMPANIES)
+    while True:  # employers met on the way are visited too
+        known += [c for x in found.values() if isinstance(c := (x.get("company") or {}).get("id"), int)]
+        todo = [c for c in dict.fromkeys(known) if c not in seen_co]
+        if not todo:
+            break
+        for c in todo:
+            seen_co.add(c)
+            visit(f"/companies/{c}")
+    return list(found.values())
+
+
+def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, quick: bool = False) -> list[Job]:
+    """tawzeefportal.com: the open jobs on its public pages, then each job's own page for the apply link, email or
+    phone. `quick`: the newest ones and a part of the others, so new postings are caught as they appear."""
+    today_str = datetime.now(timezone.utc).date().isoformat()
+
+    def number(it: dict) -> int:
+        m = re.search(r"(\d+)$", str(it["slug"]))
+        return int(m.group(1)) if m else 0
+
+    # a job without a closing date may be a year old: only dated ones, or ones published lately
+    recent = (datetime.now(timezone.utc) - timedelta(days=config.FORMAL_DAYS)).date().isoformat()
+    items = [it for it in _tp_list(client, quick)
+             if (it.get("expiresAt") and str(it["expiresAt"])[:10] >= today_str)
+             or (not it.get("expiresAt") and str(it.get("publishedAt") or "9999")[:10] >= recent)]
+    items.sort(key=number, reverse=True)
+    if quick:
+        older = items[_TP_QUICK_NEWEST:]  # a different part of the others each hour, so all are read within a day
+        parts = max(1, -(-len(older) // _TP_QUICK_OLDER))
+        at = int(datetime.now(timezone.utc).timestamp() // 3600) % parts * _TP_QUICK_OLDER
+        items = items[:_TP_QUICK_NEWEST] + older[at:at + _TP_QUICK_OLDER]
     jobs: list[Job] = []
     done: set[str] = set()
     for it in items:
@@ -2921,8 +2984,6 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None) -> 
         if slug in done or (seen is not None and slug in seen):
             continue
         done.add(slug)
-        if str(it.get("expiresAt") or "9999")[:10] < today_str:
-            continue
         url = f"{_TP_BASE}/jobs/{slug}"
         try:
             dr = client.get(url, timeout=25)
@@ -2970,6 +3031,8 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None) -> 
             if exp and (not j.deadline or exp < j.deadline):
                 j.deadline = exp
             j.details_url = url
+            if not j.employer:
+                j.employer = _tp_employer(det.get("company"))
             j.apply_types = tx.infer_apply_types(j.apply_url, j.phones, j.whatsapp, j.email)
             if not j.spam:
                 jobs.append(j)
@@ -3272,10 +3335,11 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         (lambda c: scrape_ngosquare(c, max_pages=5 if quick else 25)),
         scrape_sarc,
         scrape_jobsyria,
-        scrape_tawzeefportal,
+        scrape_nsjobs_web,
         (lambda c: scrape_forsa_sy(c, max_items=60 if quick else 600)),
         (lambda c: scrape_jobsy(c, window=60 if quick else 260)),
-        scrape_nsjobs_web,
+        # not in the same quarter as WorkLink, the other long one: a step has ten minutes
+        (lambda c: scrape_tawzeefportal(c, quick=quick)),
         (lambda c: scrape_jobinsyria(c, max_pages=4 if quick else 28)),
         scrape_srd,
         scrape_sened,

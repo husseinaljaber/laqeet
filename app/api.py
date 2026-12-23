@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, direct_apply as da, nlsearch as nls, search as sq, seo, spam
+from . import config, db, direct_apply as da, mem, nlsearch as nls, search as sq, seo, spam
 from . import taxonomy as tx
 from .arabic import soft_fold
 from .classify import CATEGORIES
@@ -68,18 +68,32 @@ def _send_alerts() -> None:
 COLLECT_MAX_SECONDS = 50 * 60
 
 
-def _collect_apart(stop: threading.Event, quick: bool, cmd: list[str] | None = None) -> None:
-    """One collection in a process of its own, at the lowest priority. Inside the web process it shared Python's lock
-    with every visitor: a search nobody had asked before took three times as long, and up to 40 s on the free server."""
-    cmd = cmd or [sys.executable, "-m", "app.collect", "--nice", "--verify", "20"] + (["--quick"] if quick else [])
-    p = subprocess.Popen(cmd, cwd=config.ROOT)
-    until = time.monotonic() + COLLECT_MAX_SECONDS
+def _collect_apart(stop: threading.Event, quick: bool) -> None:
+    """One collection, each step in a process of its own at the lowest priority. Inside the web process it shared
+    Python's lock with every visitor (a new search took up to 40 s on the free server); as one long process it filled
+    the server's memory and the site went down with it. A step that fails doesn't take the others with it."""
+    from .collect import PARTS
+    until, started = time.monotonic() + COLLECT_MAX_SECONDS, db.now()
+    for part in PARTS:
+        cmd = [sys.executable, "-m", "app.collect", "--nice", "--verify", "20", "--part", part, "--started", started]
+        try:
+            _run_apart(stop, cmd + (["--quick"] if quick else []), until)
+        except (RuntimeError, MemoryError) as e:
+            log.warning("collection, %s: %s", part, e)
+        if stop.is_set():
+            return
+
+
+def _run_apart(stop: threading.Event, cmd: list[str], until: float) -> None:
+    p = subprocess.Popen(cmd, cwd=config.ROOT, env={**os.environ, "MALLOC_ARENA_MAX": "2"})
     try:
         while p.poll() is None:
-            if stop.wait(1):
+            if stop.wait(0.5):
                 return
             if time.monotonic() > until:
                 raise TimeoutError("the collection took too long and was stopped")
+            if (used := mem.rss_mb() + mem.rss_mb(p.pid)) > mem.LIMIT_MB:
+                raise MemoryError(f"stopped at {used} MB, before the server runs out")
     finally:
         if p.poll() is None:
             p.terminate()
@@ -89,7 +103,7 @@ def _collect_apart(stop: threading.Event, quick: bool, cmd: list[str] | None = N
                 p.kill()
                 p.wait()
     if p.returncode:
-        raise RuntimeError(f"the collection ended with code {p.returncode}")
+        raise RuntimeError(f"ended with code {p.returncode}")
 
 
 def _auto_collect_loop(stop: threading.Event) -> None:
@@ -125,6 +139,7 @@ def _auto_collect_loop(stop: threading.Event) -> None:
                     _collecting.clear()
                 _stats_cache.clear()
                 gc.collect()
+                mem.trim()
                 log.info("auto-collect done")
                 wait = gap
         except Exception:
@@ -136,6 +151,7 @@ def _auto_collect_loop(stop: threading.Event) -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     stop = threading.Event()
+    mem.few_arenas()
     if not os.getenv("PYTEST_CURRENT_TEST") and os.getenv("AUTO_COLLECT", "1") == "1":
         threading.Thread(target=_auto_collect_loop, args=(stop,), daemon=True, name="auto-collect").start()
     # The Telegram bot answers people from the web process too, so one free server is enough. Turn off with
@@ -485,7 +501,7 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
 
 @app.get("/api/health")
 def health():
-    out = {"ok": True, "updated_at": db.get_meta(con, "updated_at")}
+    out = {"ok": True, "updated_at": db.get_meta(con, "updated_at"), "memory_mb": mem.rss_mb()}
     from . import persist
     if persist.configured():  # no secrets: only whether saving to Turso works and when it last saved
         k = persist.keeper()

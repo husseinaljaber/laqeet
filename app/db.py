@@ -1606,14 +1606,15 @@ def _health_known(con: sqlite3.Connection, source: str) -> bool:
     return con.execute("SELECT 1 FROM source_health WHERE source=?", (source,)).fetchone() is not None
 
 
-def record_batch_health(con: sqlite3.Connection, kind: str, jobs: list, error: str | None = None) -> None:
+def record_batch_health(con: sqlite3.Connection, kind: str, jobs: list, error: str | None = None,
+                        whole: bool = True) -> None:
     """Per-source counts for one group of scrapers. A source seen before in this group that brought nothing now is
-    recorded with 0, so a scraper that broke quietly (site redesign, block) shows up as stale."""
+    recorded with 0, so a scraper that broke quietly (site redesign, block) shows up as stale. Not `whole`: only part of the group ran."""
     counts: dict[str, int] = {}
     for j in jobs:
         counts[j.source] = counts.get(j.source, 0) + 1
     known = {r["source"] for r in con.execute("SELECT source FROM source_health WHERE kind=?", (kind,))}
-    for src in known | set(counts):
+    for src in (known if whole else set()) | set(counts):
         record_health(con, src, kind, counts.get(src, 0), error)
 
 

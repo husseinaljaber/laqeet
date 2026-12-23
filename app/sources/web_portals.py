@@ -3231,8 +3231,10 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> N
             c.close()
 
 
-def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | None = None, quick: bool = False) -> list[Job]:
-    """Fetch all verified Syrian web portal jobs and unwrap every link to a direct apply path."""
+def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | None = None, quick: bool = False,
+                              piece: tuple[int, int] = (1, 1)) -> list[Job]:
+    """Fetch all verified Syrian web portal jobs and unwrap every link to a direct apply path. `piece` (2, 4): only the
+    second quarter of the sites."""
     own = client is None
     client = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=25, follow_redirects=True)
     cache = cache if cache is not None else {}
@@ -3270,7 +3272,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_elffa_sy,
         scrape_onecash_sy,
         scrape_syrian_private_universities,
-    )
+    )[piece[0] - 1::piece[1]]
     try:
         for fn in scrapers:
             try:

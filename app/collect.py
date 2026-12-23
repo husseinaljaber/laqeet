@@ -206,13 +206,25 @@ def read_channel(channel: str, client: httpx.Client, stop_id: int, since: str, m
         before = oldest
 
 
-def collect(offline: bool = False, quick: bool = False, verify_limit: int | None = None) -> dict:
+# One collection in steps, each its own short process on the free server (api._collect_apart): what a step used goes
+# back to the system when it ends.
+PARTS = ("channels", "reliefweb", "ingo_ats", "web_portals:1/4", "web_portals:2/4", "web_portals:3/4", "web_portals:4/4",
+         "turkey_portals", "remote_jobs", "company_ats", "finish")
+
+
+def collect(offline: bool = False, quick: bool = False, verify_limit: int | None = None,
+            part: str | None = None, started: str | None = None) -> dict:
+    """`part`: only this step of PARTS. `started`: when the whole collection began, for the last step's cleaning."""
+    if part and part not in PARTS:
+        raise ValueError(f"unknown part {part!r}")
+    group, _, piece = (part or "").partition(":")
+    piece = tuple(int(x) for x in piece.split("/")) if piece else (1, 1)
     con = db.connect()
-    started = db.now()
+    started = started or db.now()
     since = (datetime.now(timezone.utc) - timedelta(days=config.HISTORY_DAYS)).date().isoformat()
     stats = {}
     client = None if offline else PoliteClient()
-    mtproto_reader = None if offline else MTProtoReader()
+    mtproto_reader = None if offline or group not in ("", "channels") else MTProtoReader()
     resolve_client = (
         None
         if offline
@@ -225,7 +237,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
     remembered = set(resolve_cache)
     max_pages = 4 if quick else 20
     try:
-        for channel in config.CHANNELS:
+        for channel in config.CHANNELS if group in ("", "channels") else ():
             new = posts = 0
             if offline:
                 path = config.ROOT / "data" / "raw" / f"{channel}.json"
@@ -253,14 +265,16 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             for key, fn in (
                 ("reliefweb", fetch_reliefweb_jobs),
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
-                ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick)),
+                ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick, piece=piece)),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
                 ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),
             ):
+                if group and group != key:
+                    continue
                 try:
                     batch = fn(resolve_client, cache=resolve_cache)
-                    db.record_batch_health(con, key, batch)
+                    db.record_batch_health(con, key, batch, whole=piece[1] == 1)
                     # Resolve external links BEFORE opening the SQLite write transaction so concurrent web requests never block.
                     ready = [
                         j
@@ -284,7 +298,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     db.record_health(con, key, "group", 0, f"{type(e).__name__}: {e}")
                     con.commit()
             checks = verify_limit if verify_limit is not None else (150 if quick else 350)
-            if checks > 0:
+            if checks > 0 and group in ("", "finish"):
                 try:
                     stats["live_audit"] = verify_live_jobs(con, cache=resolve_cache, max_checks=checks)
                 except Exception as e:
@@ -298,11 +312,12 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
             if cache_file:
                 db.export_resolve_cache(con, cache_file)
-        from . import polish
-        stats["polish"] = polish.run(con, since=started)
-        pruned = db.prune_old(con, config.HISTORY_DAYS)
-        if pruned:
-            log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)
+        if group in ("", "finish"):
+            from . import polish
+            stats["polish"] = polish.run(con, since=started)
+            pruned = db.prune_old(con, config.HISTORY_DAYS)
+            if pruned:
+                log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)
         db.set_meta(con, "updated_at", db.now())
         con.commit()
     finally:
@@ -522,7 +537,10 @@ if __name__ == "__main__":
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--verify", type=int, default=None, help="how many live ads to re-check")
     ap.add_argument("--nice", action="store_true", help="lowest priority: the web server on the same machine goes first")
+    ap.add_argument("--part", choices=PARTS)
+    ap.add_argument("--started", help="when the whole collection began (with --part)")
     a = ap.parse_args()
     if a.nice and hasattr(os, "nice"):
         os.nice(19)
-    print(reprocess() if a.reprocess else collect(offline=a.offline, quick=a.quick, verify_limit=a.verify))
+    print(reprocess() if a.reprocess else collect(offline=a.offline, quick=a.quick, verify_limit=a.verify,
+                                                       part=a.part, started=a.started))

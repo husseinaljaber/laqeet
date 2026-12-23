@@ -171,3 +171,15 @@ def test_pass_limited_to_new_rows_still_finds_twins(tmp_path):
 def test_a_closing_date_a_year_away_is_never_real():
     assert polish.is_listing_end("sy_jobb", "2026-12-21T18:08:35+00:00", "2027-12-21")
     assert not polish.is_listing_end("sy_jobb", "2026-12-21T18:08:35+00:00", "2027-03-21")
+
+
+@pytest.mark.parametrize("title,emp,summary,left", [
+    ("Cleaner/ مستخدم(ة)", "منظمة ACTED الدولية", "Cleaner/ مستخدم(ة) - منظمة ACTED الدولية", ""),
+    ("موظف إعلام (Media Officer)", "جمعية عطاء للإغاثة الإنسانية", "Employment Ad – Media Officer - جمعية عطاء للإغاثة الإنسانية", ""),
+    ("محاسب", "شركة النور", "مطلوب محاسب · خبرة سنتين على برنامج الأمين", "خبرة سنتين على برنامج الأمين"),
+    ("محاسب", None, "فرصة عمل في دمشق · آخر موعد: 2027-01-08", ""),
+    ("محاسب", None, "خبرة سنتين محاسبة · أرسل السيرة على [email protected]", "خبرة سنتين محاسبة"),
+    ("سائق", None, "توصيل طلبات ضمن المزة، دوام مسائي", "توصيل طلبات ضمن المزة، دوام مسائي"),
+])
+def test_description_says_something_new(title, emp, summary, left):
+    assert db.fresh_summary({"title": title, "employer": emp, "summary": summary, "cities": ["دمشق"]}) == left

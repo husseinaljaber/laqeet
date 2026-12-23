@@ -1855,6 +1855,38 @@ def _summarize_skills(skills: list[str]) -> str:
     return _clip_clause(" · ".join(chosen), 185)
 
 
+_SAYS_NOTHING = frozenset(soft_fold(
+    "مطلوب مطلوبة نبحث نحن عن يعلن تعلن حاجته حاجتها الى للعمل العمل عمل فرصة شاغر وظيفة وظائف لدى في مع من على او كافة "
+    "منظمة إنسانية دولية محلية شركة مؤسسة جمعية الدولية سوريا تركيا "
+    "job vacancy announcement employment ad vacancies position national international for of the and in at a we are looking hiring syria turkey"
+).split())
+
+
+def _new_words(text: str, known: set) -> int:
+    """How many words of `text` a reader hasn't already seen in the title, the employer or the place."""
+    words = set(re.findall(r"[ء-يa-z0-9@.]{2,}", soft_fold(text).lower()))
+    bare = {re.sub(r"^(?:و?ال|لل|[وبل](?=.{3}))", "", w) for w in words - known - _SAYS_NOTHING}
+    return len(bare - known - _SAYS_NOTHING)
+
+
+def fresh_summary(d: dict) -> str:
+    """The description without the parts that only say the title and the employer again («Cleaner - منظمة ACTED»)."""
+    text = (d.get("summary") or "").strip()
+    if not text:
+        return ""
+    seen = " ".join(str(d.get(k) or "") for k in ("title", "title_full", "title_en", "title_ar", "employer"))
+    seen = soft_fold(seen + " " + " ".join(d.get("cities") or [])).lower()
+    known = set(re.findall(r"[ء-يa-z0-9@.]{2,}", seen))
+    known |= {re.sub(r"^(?:و?ال|لل|[وبل](?=.{3}))", "", w) for w in known}
+    if _new_words(text, known) < 2 and not re.search(r"\d{2}", text):
+        return ""
+    parts = re.split(r"\s+·\s+", text)
+    # shown in its own place already, or an address the site hid from readers
+    drop = r"آخر موعد:?\s*[\d\-/.]+$" + r"|.*\[email.{0,3}protected\]"
+    kept = [p for p in parts if not re.match(drop, p) and (_new_words(p, known) or re.search(r"\d", p))]
+    return " · ".join(kept) if len(kept) < len(parts) else text
+
+
 def _fallback_summary(d: dict) -> str:
     emp = _clean_employer_val(d.get("employer"), bool(d.get("official")))
     default_country = "تركيا" if d.get("country") == "tr" else "سوريا"
@@ -2331,6 +2363,7 @@ def row_to_dict(con, row) -> dict:
         # original always follows, cut at a word when it is very long
         short_orig = orig if len(orig) <= 60 else orig[:58].rsplit(" ", 1)[0].rstrip(",-–/&") + "…"
         d["title"] = f"{d['title_ar']} ({short_orig})"
+    d["summary"] = fresh_summary(d) or None
     d["status"] = row["status"]
     d["expires_on"] = row["expires_on"]
     d["first_seen"] = row["first_seen"]

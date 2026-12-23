@@ -150,6 +150,8 @@ HISTORY_DAYS = int(os.getenv("HISTORY_DAYS", 183))      # show the last ~6 month
 QUICK_DAYS = int(os.getenv("QUICK_DAYS", 21))           # quick jobs expire 21 days after posting
 FORMAL_DAYS = int(os.getenv("FORMAL_DAYS", 30))         # formal jobs without a deadline: 30 days
 UPDATE_MINUTES = int(os.getenv("UPDATE_MINUTES", 20))   # collector interval (every 20 minutes)
+if os.getenv("RENDER"):  # the free server slows down for everyone while it collects: once an hour there
+    UPDATE_MINUTES = max(UPDATE_MINUTES, 60)
 # GitHub collects every few hours and publishes the snapshot as a release file. A free Render server loses its disk
 # when it sleeps, so on boot it fetches that file when it is newer than the one in the code. Empty turns it off;
 # on Render it is on by default.

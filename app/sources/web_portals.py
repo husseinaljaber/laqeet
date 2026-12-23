@@ -490,14 +490,16 @@ def _parse_worklink_detail(full_url: str, html_text: str, today_str: str) -> Job
     )
 
 
-def scrape_worklink(client: httpx.Client) -> list[Job]:
-    """Scrape verified Syrian vacancies from WorkLink Syria via public sitemap + page fallback."""
+def scrape_worklink(client: httpx.Client, newest: int | None = None) -> list[Job]:
+    """Scrape verified Syrian vacancies from WorkLink Syria via public sitemap + page fallback. `newest`: only that many
+    of the latest pages (the last 30 days are over 500 pages: twenty minutes on the free server, every round)."""
     today_str = datetime.now(timezone.utc).date().isoformat()
     cutoff_str = (datetime.now(timezone.utc) - timedelta(days=config.FORMAL_DAYS)).date().isoformat()
     jobs: list[Job] = []
     seen_urls: set[str] = set()
 
     sitemap_urls: list[str] = []
+    changed: dict[str, str] = {}
     try:
         sm = client.get("https://worklink.sy/sitemap.xml", timeout=20)
         if sm.status_code == 200 and "<urlset" in sm.text[:400]:
@@ -505,6 +507,9 @@ def scrape_worklink(client: httpx.Client) -> list[Job]:
                 if "/jobs/" in u and (not lm or lm[:10] >= cutoff_str) and u not in seen_urls:
                     seen_urls.add(u)
                     sitemap_urls.append(u)
+                    changed[u] = lm[:10]
+        if newest:
+            sitemap_urls = sorted(sitemap_urls, key=changed.get, reverse=True)[:newest]
     except Exception as e:
         log.debug("WorkLink sitemap fetch failed: %s", e)
 
@@ -3186,6 +3191,25 @@ def scrape_jobsy(client: httpx.Client, window: int = 260, floor: int = _JOBSY_FL
     return jobs
 
 
+QUICK_NEW_LINKS = 150
+
+
+def _newest_links_first(jobs: list[Job], cache: dict, limit: int = QUICK_NEW_LINKS) -> list[Job]:
+    """A quick round opens at most `limit` links it hasn't opened before, the newest ads first; the others wait for the
+    next round. The answers are remembered, so it catches up; opening them all at once took longer than a step may."""
+    keep, asked = set(), set()
+    for i, j in sorted(enumerate(jobs), key=lambda x: x[1].posted_at or "", reverse=True):
+        key = (da.strip_tracking(j.apply_url or ""), getattr(j, "country", "sy") or "sy")
+        known = not key[0] or key in cache or key in asked or da._host(key[0]) == "wa.me" or (
+            da.is_direct_form_or_ats(key[0]) and not da.is_shortener(key[0]) and not da.is_wrapper_portal(key[0]))
+        if not known:
+            if len(asked) >= limit:
+                continue
+            asked.add(key)
+        keep.add(i)
+    return [j for i, j in enumerate(jobs) if i in keep]
+
+
 def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> None:
     """Resolve pending wrapper/shortener URLs concurrently into cache for large batches."""
     today_str = datetime.now(timezone.utc).date().isoformat()
@@ -3244,7 +3268,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_ataa,
         scrape_ida,
         scrape_shafak,
-        scrape_worklink,
+        (lambda c: scrape_worklink(c, newest=90 if quick else None)),
         (lambda c: scrape_ngosquare(c, max_pages=5 if quick else 25)),
         scrape_sarc,
         scrape_jobsyria,
@@ -3286,6 +3310,8 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
             if not (j.deadline and j.deadline < today_str)
             and not (not j.deadline and j.posted_at and j.posted_at[:10] < formal_cutoff)
         ]
+        if quick:
+            all_jobs = _newest_links_first(all_jobs, cache)
         if isinstance(client, httpx.Client):
             _warm_resolve_cache(all_jobs, cache)
         return [j for j in all_jobs if da.resolve_job_apply(j, client=client, cache=cache)]

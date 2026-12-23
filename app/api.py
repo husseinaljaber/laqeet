@@ -66,6 +66,7 @@ def _send_alerts() -> None:
 
 
 COLLECT_MAX_SECONDS = 50 * 60
+STEP_MAX_SECONDS = 10 * 60  # one slow site must not hold the others back
 
 
 def _collect_apart(stop: threading.Event, quick: bool) -> None:
@@ -77,10 +78,11 @@ def _collect_apart(stop: threading.Event, quick: bool) -> None:
     for part in PARTS:
         cmd = [sys.executable, "-m", "app.collect", "--nice", "--verify", "20", "--part", part, "--started", started]
         try:
-            _run_apart(stop, cmd + (["--quick"] if quick else []), until)
-        except (RuntimeError, MemoryError) as e:
+            _run_apart(stop, cmd + (["--quick"] if quick else []),
+                       min(until, time.monotonic() + STEP_MAX_SECONDS))
+        except (RuntimeError, MemoryError, TimeoutError) as e:
             log.warning("collection, %s: %s", part, e)
-        if stop.is_set():
+        if stop.is_set() or time.monotonic() > until:
             return
 
 
@@ -91,7 +93,7 @@ def _run_apart(stop: threading.Event, cmd: list[str], until: float) -> None:
             if stop.wait(0.5):
                 return
             if time.monotonic() > until:
-                raise TimeoutError("the collection took too long and was stopped")
+                raise TimeoutError("took too long and was stopped")
             if (used := mem.rss_mb() + mem.rss_mb(p.pid)) > mem.LIMIT_MB:
                 raise MemoryError(f"stopped at {used} MB, before the server runs out")
     finally:

@@ -42,6 +42,8 @@ def test_every_step_runs_even_after_one_fails(monkeypatch):
         seen.append(cmd[cmd.index("--part") + 1])
         if len(seen) == 3:
             raise MemoryError("too big")
+        if len(seen) == 5:
+            raise TimeoutError("too slow")
     monkeypatch.setattr(api, "_run_apart", run)
     api._collect_apart(threading.Event(), True)
     assert tuple(seen) == collect.PARTS
@@ -50,3 +52,35 @@ def test_every_step_runs_even_after_one_fails(monkeypatch):
 def test_unknown_step_is_refused():
     with pytest.raises(ValueError):
         collect.collect(part="nothing")
+
+
+def test_quick_round_reads_only_the_newest_worklink_pages(monkeypatch):
+    from datetime import date, timedelta
+
+    import httpx
+
+    from app.sources import web_portals as wp
+    day = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    sitemap = "<urlset>" + "".join(
+        f"<url><loc>https://worklink.sy/jobs/{n}</loc><lastmod>{day(n)}</lastmod></url>" for n in (9, 1, 5, 0)) + "</urlset>"
+    asked = []
+
+    class Fake:
+        def __init__(self, *a, **k): pass
+        def close(self): pass
+        def get(self, u, **k):
+            asked.append(u.rsplit("/", 1)[1])
+            return httpx.Response(200, text=sitemap if u.endswith(".xml") else "x")
+    monkeypatch.setattr(wp.polite, "Client", Fake)
+    monkeypatch.setattr(wp, "_parse_worklink_detail", lambda u, *a: u)
+    assert len(wp.scrape_worklink(Fake(), newest=2)) == 2
+    assert sorted(asked) == ["0", "1", "sitemap.xml"]
+
+
+def test_quick_round_opens_a_limited_number_of_new_links():
+    from app.sources.web_portals import _newest_links_first
+    from app.models import Job
+    ads = [Job(title="x", source="s", post_url="", posted_at=f"2026-12-0{n}", apply_url=f"https://example.org/jobs/{n}")
+           for n in (1, 3, 2, 4)]
+    left = _newest_links_first(ads, {("https://example.org/jobs/1", "sy"): {}}, limit=2)
+    assert [j.apply_url[-1] for j in left] == ["1", "3", "4"]  # 1 is remembered, 2 waits for the next round

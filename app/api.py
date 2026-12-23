@@ -11,6 +11,8 @@ import re
 import logging
 import os
 import secrets
+import subprocess
+import sys
 import threading
 import time
 from collections import Counter, OrderedDict
@@ -63,10 +65,35 @@ def _send_alerts() -> None:
         log.exception("alerts failed")
 
 
+COLLECT_MAX_SECONDS = 50 * 60
+
+
+def _collect_apart(stop: threading.Event, quick: bool, cmd: list[str] | None = None) -> None:
+    """One collection in a process of its own, at the lowest priority. Inside the web process it shared Python's lock
+    with every visitor: a search nobody had asked before took three times as long, and up to 40 s on the free server."""
+    cmd = cmd or [sys.executable, "-m", "app.collect", "--nice", "--verify", "20"] + (["--quick"] if quick else [])
+    p = subprocess.Popen(cmd, cwd=config.ROOT)
+    until = time.monotonic() + COLLECT_MAX_SECONDS
+    try:
+        while p.poll() is None:
+            if stop.wait(1):
+                return
+            if time.monotonic() > until:
+                raise TimeoutError("the collection took too long and was stopped")
+    finally:
+        if p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+    if p.returncode:
+        raise RuntimeError(f"the collection ended with code {p.returncode}")
+
+
 def _auto_collect_loop(stop: threading.Event) -> None:
     """Keep the database fresh even when `uvicorn app.api:app` is run on its own without `app.run`."""
-    from .collect import collect
-
     gap = max(60, config.UPDATE_MINUTES * 60)
     # Yield on startup so low-RAM hosts finish booting and pass healthchecks before scraping begins.
     if stop.wait(90):
@@ -93,12 +120,12 @@ def _auto_collect_loop(stop: threading.Event) -> None:
                 log.info("auto-collect starting...")
                 _collecting.set()
                 try:
-                    res = collect(quick=bool(last), verify_limit=20)
+                    _collect_apart(stop, quick=bool(last))
                 finally:
                     _collecting.clear()
                 _stats_cache.clear()
                 gc.collect()
-                log.info("auto-collect done: %s", res)
+                log.info("auto-collect done")
                 wait = gap
         except Exception:
             log.exception("auto-collect failed")

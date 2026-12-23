@@ -13,7 +13,7 @@ services:
       - key: PUBLIC_URL
         value: https://laqeet.onrender.com
       - key: UPDATE_MINUTES
-        value: "20"
+        value: "60"
       - key: AUTO_COLLECT
         value: "1"
       # Signs logins. Render makes a random one once and keeps it (don't change it: everyone would be logged out).

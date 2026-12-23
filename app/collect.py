@@ -520,5 +520,9 @@ if __name__ == "__main__":
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--reprocess", action="store_true")
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--verify", type=int, default=None, help="how many live ads to re-check")
+    ap.add_argument("--nice", action="store_true", help="lowest priority: the web server on the same machine goes first")
     a = ap.parse_args()
-    print(reprocess() if a.reprocess else collect(offline=a.offline, quick=a.quick))
+    if a.nice and hasattr(os, "nice"):
+        os.nice(19)
+    print(reprocess() if a.reprocess else collect(offline=a.offline, quick=a.quick, verify_limit=a.verify))

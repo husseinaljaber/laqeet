@@ -1156,26 +1156,71 @@ def _same_job_page(con: sqlite3.Connection, job: Job) -> sqlite3.Row | None:
     return None
 
 
+def hide_twin(con: sqlite3.Connection, twin: int, keep: int) -> None:
+    """`twin` is the same job as `keep`: it leaves the lists, and what is read about it later goes to `keep`."""
+    con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (twin,))
+    con.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (f"dup:{twin}", keep))
+    con.execute("INSERT OR IGNORE INTO job_sources (job_id, source, post_url, posted_at) "
+                "SELECT ?, source, post_url, posted_at FROM job_sources WHERE job_id=?", (keep, twin))
+
+
+_NO_CITY = frozenset({"", "غير محدد", "عدة محافظات", "عدة ولايات في تركيا"})
+
+
 def merge_same_job_pages(con: sqlite3.Connection) -> int:
-    """Open ads that link to the same one-job page become one, with the Arabic title when there is one."""
-    groups: dict[tuple, list] = {}
-    for r in con.execute("SELECT id, title, country, source, json_extract(data, '$.apply_url') AS u, "
-                         "json_extract(data, '$.post_url') AS p FROM jobs WHERE status='live' ORDER BY id"):
-        u = _norm_url(r["u"])
-        if u and _ONE_JOB_LINK_RE.search(u):
-            groups.setdefault((r["country"], u), []).append(r)
-    gone = 0
-    for (_, u), rows in groups.items():
-        con.executemany("INSERT OR IGNORE INTO job_keys VALUES (?,?)", [(f"one:{u}", r["id"]) for r in rows])
-        posts = [r["p"] for r in rows if r["p"]]
-        if len(rows) < 2 or len(set(posts)) < len(posts):
+    """Open ads that are one job become one: ads that link to the same one-job page, and ads with the same link and
+    the same title, unless they name different cities. The Arabic, fuller one stays and takes what only the other had."""
+    from .direct_apply import strip_tracking
+    pages: dict[tuple, list] = {}
+    links: dict[tuple, list] = {}
+    for r in con.execute("SELECT id, title, country, deadline, expires_on, data FROM jobs "
+                         "WHERE status='live' AND source != 'employer' ORDER BY id"):
+        d = json.loads(r["data"])
+        link = strip_tracking(d.get("apply_url") or "")
+        if not link or "wa.me/" in link:
             continue
-        keep = next((r for r in rows if _ARABIC_RE.search(r["title"] or "")), rows[0])
-        for r in rows:
-            if r["id"] != keep["id"]:
-                con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
-                con.execute("INSERT OR IGNORE INTO job_sources (job_id, source, post_url, posted_at) "
-                            "SELECT ?, source, post_url, posted_at FROM job_sources WHERE job_id=?", (keep["id"], r["id"]))
+        u, x = _norm_url(link), {"r": r, "d": d, "cities": {c for c in d.get("cities") or [] if c not in _NO_CITY}}
+        if u and _ONE_JOB_LINK_RE.search(u):
+            con.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (f"one:{u}", r["id"]))
+            pages.setdefault((r["country"], u), []).append(x)
+        elif tk := _title_key(r["title"] or ""):
+            links.setdefault((r["country"], link, tk), []).append(x)
+
+    def worth(x: dict) -> tuple:
+        d = x["d"]
+        return (bool(_ARABIC_RE.search(x["r"]["title"] or "")), bool(d.get("employer")), bool(x["cities"]),
+                bool(d.get("deadline")), len(d.get("raw") or ""), -x["r"]["id"])
+
+    gone = 0
+    for one_page, groups in ((True, pages), (False, links)):
+        for rows in groups.values():
+            if len(rows) < 2:
+                continue
+            posts = [x["d"].get("post_url") for x in rows if x["d"].get("post_url")]
+            if one_page and len(set(posts)) < len(posts):
+                continue  # several jobs of one post, given one link by mistake
+            kept: list[dict] = []
+            for x in sorted(rows, key=worth, reverse=True):
+                k = next((k for k in kept if one_page or not k["cities"] or not x["cities"] or k["cities"] & x["cities"]), None)
+                if k is None:
+                    kept.append(x)
+                    continue
+                d, more = k["d"], x["d"]
+                before = json.dumps(d, ensure_ascii=False)
+                for f in ("employer", "salary", "deadline", "email", "shift", "experience"):
+                    if not d.get(f) and more.get(f):
+                        d[f] = more[f]
+                if not k["cities"] and x["cities"]:
+                    d["cities"], k["cities"] = more["cities"], x["cities"]
+                after = json.dumps(d, ensure_ascii=False)
+                kid = k["r"]["id"]
+                if after != before:
+                    ends = min(k["r"]["expires_on"] or "9999", d.get("deadline") or "9999")
+                    con.execute("UPDATE jobs SET data=?, cities=?, deadline=?, expires_on=? WHERE id=?",
+                                (after, "|" + "|".join(d["cities"]) + "|" if d.get("cities") else "",
+                                 k["r"]["deadline"] or d.get("deadline"), ends, kid))
+                    sync_fts(con, kid, d)
+                hide_twin(con, x["r"]["id"], kid)
                 gone += 1
     con.commit()
     return gone
@@ -1239,6 +1284,9 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
             ):
                 row = cand
                 break
+    if row and row["status"] == "rejected":  # hidden as the twin of an open ad: this reading belongs to that one
+        row = con.execute("SELECT j.id, j.data, j.status, j.expires_on, j.deadline FROM job_keys k JOIN jobs j ON j.id=k.job_id "
+                          "WHERE k.k=? AND j.status='live'", (f"dup:{row['id']}",)).fetchone() or row
     t = now()
     if row:
         jid, new = row["id"], False

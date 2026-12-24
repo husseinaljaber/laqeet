@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "3"
+POLISH_VERSION = "4"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -252,6 +252,11 @@ def _twin_key(r: sqlite3.Row, d: dict) -> tuple | None:
     return (r["country"], title, who, "،".join(sorted(d.get("cities") or []))) if who else None
 
 
+# Their readers used to write «دمشق» when the page named no city: a guess, wrong for a base in Hasakah
+_GUESSED_DAMASCUS = frozenset({"ngossyria", "syria_un", "drc", "acted", "wfp", "ida", "jobsyria", "jobinsyria"})
+_DAMASCUS_RE = re.compile(r"دمشق|الشام|damas", re.I)
+
+
 def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
     """Apply every rule to the rows people can see. Safe to run again: a clean table doesn't change. With `since`, rows not
     stored after that moment (already clean) are only compared with the new ones: seconds instead of half a minute on the
@@ -260,7 +265,7 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
     from . import extract
     from .sources.company_ats import _OPEN_TO_ARABS_RE
 
-    n = dict.fromkeys(("titles", "hidden", "review", "fields", "employers", "deadlines", "expired", "twins"), 0)
+    n = dict.fromkeys(("titles", "hidden", "review", "fields", "employers", "cities", "deadlines", "expired", "twins"), 0)
     today = date.today().isoformat()
     rows = con.execute("SELECT id, title, source, posted_at, kind, country, field, sector, deadline, expires_on, updated_at, data FROM jobs "
                        "WHERE status='live' AND source != 'employer' ORDER BY posted_at DESC, id DESC").fetchall()
@@ -328,6 +333,11 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
             n["fields"] += 1
             before = ""  # the column and the JSON may disagree: write both
 
+        if src in _GUESSED_DAMASCUS and d.get("cities") == ["دمشق"] and not _DAMASCUS_RE.search(
+                f"{title} {raw} {d.get('summary') or ''} {post} {d.get('apply_url') or ''}"):
+            d["cities"] = []
+            n["cities"] += 1
+
         expires = r["expires_on"]
         if r["deadline"] and r["deadline"] != d.get("deadline"):
             d["deadline"] = r["deadline"]  # extended since: the column has the newer date
@@ -340,15 +350,15 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
 
         key = _twin_key(r, d)
         if key and key in twins:
-            con.execute("INSERT OR IGNORE INTO job_sources (job_id, source, post_url, posted_at) "
-                        "SELECT ?, source, post_url, posted_at FROM job_sources WHERE job_id=?", (twins[key], r["id"]))
-            hide(r, "rejected", "twins")
+            db.hide_twin(con, r["id"], twins[key])
+            n["twins"] += 1
             continue
         if json.dumps(d, ensure_ascii=False) != before or expires != r["expires_on"]:
             gone = bool(expires and expires < today)
             n["expired"] += gone
-            con.execute("UPDATE jobs SET title=?, field=?, subfield=?, deadline=?, expires_on=?, status=?, data=? WHERE id=?",
-                        (d["title"], d.get("field"), d.get("subfield"), d.get("deadline"), expires,
+            con.execute("UPDATE jobs SET title=?, field=?, subfield=?, cities=?, deadline=?, expires_on=?, status=?, data=? WHERE id=?",
+                        (d["title"], d.get("field"), d.get("subfield"),
+                         "|" + "|".join(d["cities"]) + "|" if d.get("cities") else "", d.get("deadline"), expires,
                          "expired" if gone else "live", json.dumps(d, ensure_ascii=False), r["id"]))
             db.sync_fts(con, r["id"], d)
             if gone:

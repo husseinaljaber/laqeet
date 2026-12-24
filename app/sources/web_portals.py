@@ -444,7 +444,7 @@ def _parse_worklink_detail(full_url: str, html_text: str, today_str: str) -> Job
     if len(loc_names) >= 10:
         cities = ["عدة محافظات"]
     else:
-        cities = tx.cities_from_text(city_text) or tx.cities_from_text(f"{title} {desc_txt[:300]}") or ["دمشق"]
+        cities = tx.cities_from_text(city_text) or tx.cities_from_text(f"{title} {desc_txt[:300]}")
 
     edu, edu_from = tx.guess_education(title, desc_txt[:800])
     fld = tx.field_from_text(title, desc_txt[:400])
@@ -857,7 +857,7 @@ def _scrape_laravel_api_board(
 
 def scrape_jobsyria(client: httpx.Client) -> list[Job]:
     """Scrape active open jobs in Syria from JobSyria REST API."""
-    return _scrape_laravel_api_board(client, "https://api.jobsyria.org/api/jobs", "jobsyria", ["دمشق"], "ngo", max_pages=25)
+    return _scrape_laravel_api_board(client, "https://api.jobsyria.org/api/jobs", "jobsyria", [], "ngo", max_pages=25)
 
 
 def scrape_nsjobs_web(client: httpx.Client) -> list[Job]:
@@ -931,7 +931,7 @@ def scrape_jobinsyria(client: httpx.Client, max_pages: int = 25) -> list[Job]:
                     posted_iso=posted_iso,
                     employer=_extract_jobinsyria_employer(raw_t),
                     content_html=content_html + extra_html,
-                    default_cities=tx.cities_from_text(loc_str) or ["دمشق"],
+                    default_cities=tx.cities_from_text(loc_str),
                     default_field="other",
                     tags=["شواغر محلية"],
                     deadline=dl,
@@ -1196,7 +1196,7 @@ def scrape_ngossyria(client: httpx.Client) -> list[Job]:
                     continue
                 seen.add(link)
                 new_on_page += 1
-                cities = tx.cities_from_text(title) or ["دمشق"]
+                cities = tx.cities_from_text(title)
                 fld = tx.field_from_text(title)
                 jobs.append(Job(
                     title=title[:120],
@@ -1205,8 +1205,8 @@ def scrape_ngossyria(client: httpx.Client) -> list[Job]:
                     posted_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     employer="",
                     cities=cities,
-                    education=tx.education_from_text(title) or tx.education_from_title(title) or "bachelor",
-                    education_from="stated",
+                    education=tx.education_from_text(title) or tx.education_from_title(title),
+                    education_from="stated" if tx.education_from_text(title) or tx.education_from_title(title) else "unknown",
                     field=fld if fld != "other" else "ngo",
                     kind="formal",
                     official=False,
@@ -1248,7 +1248,7 @@ def scrape_syria_un(client: httpx.Client) -> list[Job]:
                 if not title or len(title) < 6:
                     continue
                 emp = "منظمة اليونيسف (UNICEF)" if "unicef.org" in href.lower() else "الأمم المتحدة في سوريا (UN Syria)"
-                cities = tx.cities_from_text(title) or ["دمشق"]
+                cities = tx.cities_from_text(title)
                 fld = tx.field_from_text(title)
                 jobs.append(Job(
                     title=title[:120],
@@ -1596,7 +1596,7 @@ def scrape_drc(client: httpx.Client, country: str = "sy") -> list[Job]:
                 cities = (
                     tx.tr_cities_from_text(f"{title} {body_txt[:600]}") or ["عدة ولايات في تركيا"]
                     if country == "tr"
-                    else tx.cities_from_text(f"{title} {body_txt[:600]}") or ["دمشق"]
+                    else tx.cities_from_text(f"{title} {body_txt[:600]}")
                 )
                 fld = tx.field_from_text(title, body_txt[:400])
                 sub = computer_subfield(title, body_txt[:400])
@@ -1670,7 +1670,7 @@ def scrape_acted(client: httpx.Client, country: str = "sy") -> list[Job]:
                     cities = (
                         tx.tr_cities_from_text(f"{title} {body_txt[:500]}") or ["عدة ولايات في تركيا"]
                         if country == "tr"
-                        else tx.cities_from_text(f"{title} {body_txt[:500]}") or ["دمشق"]
+                        else tx.cities_from_text(f"{title} {body_txt[:500]}")
                     )
                     fld = tx.field_from_text(title, body_txt[:400])
                     sub = computer_subfield(title, body_txt[:400])
@@ -1735,7 +1735,7 @@ def scrape_wfp(client: httpx.Client, country: str = "sy") -> list[Job]:
             if country == "sy":
                 if "syria" not in low_loc and not tx.cities_from_text(loc_txt):
                     continue
-                cities = tx.cities_from_text(f"{loc_txt} {title}") or ["دمشق"]
+                cities = tx.cities_from_text(f"{loc_txt} {title}")
             else:
                 if not any(k in low_loc for k in ("turkiye", "türkiye", "turkey")) and not tx.tr_cities_from_text(loc_txt):
                     continue

@@ -41,3 +41,50 @@ def test_jobs_of_one_post_with_one_link_stay_apart(tmp_path):
     for t in ("مدير إنشاءات", "مهندس أجهزة وتحكم"):
         assert db.upsert(con, _job(t, page, "syria10102"))[1]
     assert db.merge_same_job_pages(con) == 0
+
+
+def _add(con, title, url, source, city, **more):
+    j = _job(title, url, source)
+    j.cities, j.employer = [city] if city else [], more.get("employer")
+    j.deadline = more.get("deadline")
+    return db.upsert(con, j)[0]
+
+
+def test_same_link_and_title_become_one_ad(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    url = "https://employ.example.org/index.php/positions/view/12581"
+    con.execute("PRAGMA foreign_keys=OFF")
+    a = _add(con, "Head of Base", url, "ngossyria", "")
+    con.execute("DELETE FROM job_keys")
+    con.execute("UPDATE jobs SET fp='x' WHERE id=?", (a,))
+    b = _add(con, "Head of Base", url, "ngosquare", "الحسكة", employer="العمل ضد الجوع")
+    assert a != b and db.merge_same_job_pages(con) == 1
+    r = con.execute("SELECT id, cities FROM jobs WHERE status='live'").fetchall()
+    assert [tuple(x) for x in r] == [(b, "|الحسكة|")]
+
+
+def test_same_link_in_two_cities_stays_two_ads(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    url = "https://dca.career.emply.com/en/national-positions"
+    a = _add(con, "Interpreter", url, "worklink", "الحسكة")
+    con.execute("DELETE FROM job_keys")
+    b = _add(con, "Interpreter", url, "worklink2", "الرقة")
+    assert a != b and db.merge_same_job_pages(con) == 0
+
+
+def test_a_hidden_twin_read_again_goes_to_the_open_ad(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    a = _add(con, "محاسب", "https://forms.gle/aaaaaaaa11111111", "a", "حلب")
+    b = _add(con, "سائق شاحنة", "https://forms.gle/bbbbbbbb22222222", "b", "حلب")
+    db.hide_twin(con, b, a)
+    assert _add(con, "سائق شاحنة", "https://forms.gle/bbbbbbbb22222222", "b", "حلب") == a
+    assert con.execute("SELECT status FROM jobs WHERE id=?", (b,)).fetchone()[0] == "rejected"
+
+
+def test_guessed_damascus_is_removed(tmp_path):
+    from app import polish
+    con = db.connect(str(tmp_path / "t.db"))
+    _add(con, "Head of Base", "https://employ.example.org/index.php/positions/view/1", "ngossyria", "دمشق")
+    _add(con, "محاسب في دمشق", "https://employ.example.org/index.php/positions/view/2", "ngossyria", "دمشق")
+    polish.run(con)
+    assert sorted(r[0] or "" for r in con.execute("SELECT cities FROM jobs")) == ["", "|دمشق|"]

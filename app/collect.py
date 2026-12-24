@@ -314,8 +314,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 db.export_resolve_cache(con, cache_file)
         if group in ("", "finish"):
             from . import polish
-            stats["same_job_pages"] = db.merge_same_job_pages(con)
             stats["polish"] = polish.run(con, since=started)
+            stats["same_job_pages"] = db.merge_same_job_pages(con)
             pruned = db.prune_old(con, config.HISTORY_DAYS)
             if pruned:
                 log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)

@@ -306,6 +306,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             from . import polish
             stats["polish"] = polish.run(con, since=started)
             stats["same_job_pages"] = db.merge_same_job_pages(con)
+            stats["reposted"] = db.merge_reposted_ads(con)
             pruned = db.prune_old(con, config.HISTORY_DAYS)
             if pruned:
                 log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)

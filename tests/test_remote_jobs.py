@@ -171,3 +171,13 @@ def test_real_work_from_anywhere_feed():
     got = rwfa_jobs(item("Support Engineer", "a-1") + item("Senior Sales - US", "b-2") + item("Junior Crypto Trader", "c-3"), now=NOW)
     assert sorted(j.country for j in got) == ["sy", "tr"]
     assert got[0].title == "Support Engineer" and got[0].employer == "Acme" and got[0].deadline == "2027-01-10"
+
+
+def test_jobs_tied_to_one_country_are_dropped():
+    from app.sources.remote_jobs import _JUNK_TITLE_RE as rx
+    for t in ("EMEA Commercial Account Executive - Germany", "Customer Support Representative (US-REMOTE)",
+              "Channel Partner Sales Executive, UKI", "Native Australian English Speakers - Remote Freelance Audio Project"):
+        assert rx.search(t), t
+    for t in ("Regional HR Manager - EMEA", "Affiliate Business Development Manager - MENA", "Software Engineer (AI-native)",
+              "Affiliate Manager (German Speaking)", "Acquisitions Manager, US Commercial Real Estate"):
+        assert not rx.search(t), t

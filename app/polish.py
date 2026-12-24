@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "5"
+POLISH_VERSION = "6"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -189,7 +189,8 @@ def settle_employer(emp: str | None, source: str, post_url: str) -> str | None:
     if source == "ngosquare":
         # the listing guessed the name from any part of the address («amal» inside «al-mayadin»): the end of it is exact
         e = employer_from_slug(post_url) or ("" if _FAKE_EMP_RE.match(e) else e)
-    if not e or _FAKE_EMP_RE.match(e):
+    from .db import NO_NAME_RE
+    if not e or _FAKE_EMP_RE.match(e) or NO_NAME_RE.search(e):
         return None
     return next((n for rx, n in _CANON if rx.search(e)), e)
 

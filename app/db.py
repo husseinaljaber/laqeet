@@ -1034,6 +1034,10 @@ def _strip_ui_junk(text: str | None) -> str:
     return re.sub(r"[ \t]+", " ", s).strip()
 
 
+# Left by a board's own AI reader where the ad names no company
+NO_NAME_RE = re.compile(r"exact name of|company name|(?:not|no) (?:explicitly )?(?:specified|mentioned|stated)|empty string", re.I)
+
+
 def _clean_employer_val(emp: str | None, official: bool = False) -> str:
     raw = _strip_ui_junk(emp)
     raw = re.sub(r"\s+(?:عبر|عن)$", "", raw).strip(" -–:،,")
@@ -1048,7 +1052,7 @@ def _clean_employer_val(emp: str | None, official: bool = False) -> str:
         and not re.match(r"^(?:شركة|مؤسسة|مكتب|مركز|معمل|مطعم|مصنع|صاحب عمل|جهة|فرع)$", raw_stripped)
     ):
         raw = raw_stripped
-    if not raw or raw.lower() in _PLACEHOLDER_EMP or _PORTAL_EMP_RE.search(raw) or _LOCATION_AS_EMP_RE.search(raw):
+    if not raw or NO_NAME_RE.search(raw) or raw.lower() in _PLACEHOLDER_EMP or _PORTAL_EMP_RE.search(raw) or _LOCATION_AS_EMP_RE.search(raw):
         return "جهة حكومية رسمية" if official else ""
     return raw
 
@@ -1234,6 +1238,74 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
                     sync_fts(con, kid, d)
                 hide_twin(con, x["r"]["id"], kid)
                 gone += 1
+    con.commit()
+    return gone
+
+
+_WORD_RE = re.compile(r"[\u0621-\u064Aa-zA-ZğüşıöçĞÜŞİÖÇ]{3,}")
+_TITLE_FILLER = frozenset(_norm(w) for w in ("مطلوب", "للعمل", "العمل", "لشركة", "شركة", "إسطنبول", "اسطنبول", "بإسطنبول", "ضمن", "لدى"))
+
+
+def merge_reposted_ads(con: sqlite3.Connection) -> int:
+    """Turkey: job boards there copy each other's ads, often without the phone or the employer. Two open ads become one
+    when their text, title, city and week agree and nothing in them disagrees (another phone, email or company)."""
+    from . import taxonomy as tx
+    ads = []
+    for r in con.execute("SELECT id, title, source, posted_at, deadline, data FROM jobs WHERE status='live' AND country='tr' "
+                         "AND source != 'employer' ORDER BY id"):
+        if r["source"] in REMOTE_SOURCES:
+            continue
+        d = json.loads(r["data"])
+        words = {_norm(w) for w in _WORD_RE.findall(d.get("raw") or "")}
+        title = {_norm(w) for w in _WORD_RE.findall(r["title"] or "")} - _TITLE_FILLER
+        if len(words) < 15 or not title:
+            continue
+        ads.append({"r": r, "d": d, "words": words, "title": title, "day": date.fromisoformat(r["posted_at"][:10]),
+                    "phones": {p for p in (_norm_phone(x, "tr") for x in d.get("phones") or []) if p},
+                    "email": (d.get("email") or "").strip().lower(),
+                    "cities": {c for c in d.get("cities") or [] if c not in _NO_CITY},
+                    "latin": set(re.findall(r"[a-zğüşıöç]{3,}", (d.get("employer") or "").lower()))})
+
+    def same(a: dict, b: dict) -> bool:
+        if abs((a["day"] - b["day"]).days) > 7 or (a["cities"] and b["cities"] and not a["cities"] & b["cities"]):
+            return False
+        if a["phones"] and b["phones"] and not a["phones"] & b["phones"]:
+            return False
+        if a["email"] and b["email"] and a["email"] != b["email"]:
+            return False
+        if a["d"].get("post_url") and a["d"].get("post_url") == b["d"].get("post_url"):
+            return False
+        small, big = sorted((a["title"], b["title"]), key=len)
+        if len(small & big) < len(small):
+            return False
+        shared = len(a["words"] & b["words"]) / min(len(a["words"]), len(b["words"]))
+        if a["latin"] and b["latin"] and not a["latin"] & b["latin"] and shared < 0.95:
+            return False
+        # the longer the title they agree on, the less the text has to prove
+        return shared >= (0.75 if small == big and len(small) >= 3 else 0.85)
+
+    gone = 0
+    kept: list[dict] = []
+    for x in sorted(ads, key=lambda x: (bool(x["phones"] or x["email"]), bool(x["d"].get("employer")), len(x["words"]),
+                                        -x["r"]["id"]), reverse=True):
+        k = next((k for k in kept if same(k, x)), None)
+        if k is None:
+            kept.append(x)
+            continue
+        d, before = k["d"], json.dumps(k["d"], ensure_ascii=False)
+        if x["latin"] and not k["latin"]:  # «Faruk Logistics» says more than «شركة نقل»
+            d["employer"], k["latin"] = x["d"]["employer"], x["latin"]
+        for f in ("employer", "salary", "email", "shift", "experience", "apply_url", "phones"):
+            if not d.get(f) and x["d"].get(f):
+                d[f] = x["d"][f]
+        if (after := json.dumps(d, ensure_ascii=False)) != before:
+            d["apply_types"] = tx.infer_apply_types(d.get("apply_url"), d.get("phones") or [], bool(d.get("whatsapp")), d.get("email"))
+            after = json.dumps(d, ensure_ascii=False)
+            con.execute("UPDATE jobs SET data=?, apply_types=? WHERE id=?",
+                        (after, "|" + "|".join(d["apply_types"]) + "|" if d["apply_types"] else "", k["r"]["id"]))
+            sync_fts(con, k["r"]["id"], d)
+        hide_twin(con, x["r"]["id"], k["r"]["id"])
+        gone += 1
     con.commit()
     return gone
 
@@ -1547,7 +1619,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "4"
+QUALITY_FIX = "5"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:

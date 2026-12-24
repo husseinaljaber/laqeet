@@ -109,3 +109,42 @@ def test_a_guessed_city_gives_way_to_the_one_in_the_title(tmp_path):
     polish.run(con)
     r = con.execute("SELECT cities, education, data FROM jobs").fetchone()
     assert r["cities"] == "|الحسكة|" and r["education"] is None and "في دمشق" not in r["data"]
+
+
+_AD = ("نبحث عن موظفة للعمل في شركة نقل ولوجستيك براتب ممتاز وحوافز إضافية الدوام من التاسعة حتى السادسة خمسة أيام "
+       "بالأسبوع إجادة اللغة التركية وبرامج الأوفيس خبرة سابقة سنتين")
+
+
+def _tr(con, title, source, phones=(), employer=None, raw=_AD, day="2026-12-20"):
+    j = Job(title=title, source=source, post_url=f"https://example.org/{source}/{len(title)}{day}", posted_at=f"{day}T10:00:00+00:00",
+            apply_url=None if phones else f"https://jobs-in-istanbul.com/ar/jobs/x-{len(title)}{day}", phones=list(phones),
+            employer=employer, cities=["إسطنبول"], raw=raw, country="tr")
+    return db.upsert(con, j)[0]
+
+
+def test_an_ad_copied_between_turkish_boards_is_one(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    a = _tr(con, "موظفة مراسلات تجارية للعمل في شركة نقل", "jobsintr", phones=["05337193139"])
+    _tr(con, "موظفة مراسلات تجارية", "jobs_in_istanbul", employer="Faruk Logistics", day="2026-12-21")
+    assert db.merge_reposted_ads(con) == 1
+    r = con.execute("SELECT id, data FROM jobs WHERE status='live'").fetchall()
+    assert [x["id"] for x in r] == [a] and "Faruk Logistics" in r[0]["data"] and "7193139" in r[0]["data"]
+
+
+def test_different_phone_title_or_text_stays_apart(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    _tr(con, "موظفة مراسلات تجارية", "jobsintr", phones=["05337193139"])
+    _tr(con, "موظفة مراسلات تجارية وخدمة زبائن", "salamjobs", phones=["05445554433"])
+    _tr(con, "سكرتيرة", "jobs_in_istanbul")
+    _tr(con, "موظفة مراسلات تجارية", "wazifturk", day="2026-12-22", raw="مطلوب فورا لمصنع ألبسة جملة بمنطقة لالالي دوام صباحي فقط "
+        "راتب أسبوعي سكن مؤمن مواصلات تأمين صحي كامل يفضل متزوجة مقيمة قرب المترو بدون تدخين")
+    before = con.execute("SELECT count(*) FROM jobs WHERE status='live'").fetchone()[0]
+    assert before >= 3 and db.merge_reposted_ads(con) == 0
+
+
+def test_a_boards_prompt_is_not_a_company():
+    from app.polish import settle_employer
+    for bad in ("Exact name of the hiring company ONLY if explicitly stated in the ad; otherwise return empty string",
+                "Company Name not specified", "No company name mentioned"):
+        assert not db._clean_employer_val(bad) and settle_employer(bad, "jobs_in_istanbul", "") is None
+    assert db._clean_employer_val("Faruk Logistics") == "Faruk Logistics"

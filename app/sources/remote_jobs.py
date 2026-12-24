@@ -52,7 +52,13 @@ _JUNK_RE = re.compile(r"\b18\+|onlyfans|fan\s*chat|adult|internal\s+referral|ref
 _JUNK_TITLE_RE = re.compile(
     r"\btrader\b.*(?:firm|funded|coaching|profit\s+share)|\bprofit[\s-]+share\b|monthly\s+allowance|\byour\s+own\b|"
     r"^(?:start|launch|build)\s+your\b|(?:firm|funded)[\s-]+(?:capital|account).*coaching|"
-    r"\(\s*[A-Z][a-z]+\s+only\s*\)|\bTS/SCI\b|\|\s*(?:UK|US|USA|Canada)\s*\|", re.I)
+    r"\(\s*[A-Z][a-z]+\s+only\s*\)|\bTS/SCI\b|\|\s*(?:UK|US|USA|Canada)\s*\||"
+    # one country at the end of the title is where the person must be: «Account Executive - Germany», «… (US-REMOTE)»
+    r"[-–,|(]\s*(?:Germany|Ireland|Spain|Netherlands|France|Italy|Poland|Portugal|Sweden|Norway|Denmark|Finland|Belgium|Austria|"
+    r"Switzerland|Greece|Romania|Ukraine|Hungary|UKI?|United Kingdom|USA?|United States|US[\s-]remote|Canada|Mexico|Brazil|"
+    r"Argentina|Colombia|India|Pakistan|Philippines|Indonesia|Vietnam|Singapore|Japan|Korea|Australia|New Zealand|Nigeria|"
+    r"Kenya|South Africa|Israel)\s*\)?\s*$|"
+    r"\bnative\s+(?:Australian|British|American|Canadian|Irish)\b", re.I)
 _TITLE_NOISE_RE = re.compile(
     r"\s*[\(\[]\s*(?:(?:full|part)[\s-]?time\s*,\s*)?(?:remote|worldwide|anywhere|global|remote\s*/\s*global|"
     r"(?:full|part)[\s-]?time\s*,?\s*remote)\s*[\)\]]|"

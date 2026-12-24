@@ -882,72 +882,61 @@ def _extract_jobinsyria_employer(raw_title: str) -> str:
     return ""
 
 
-def scrape_jobinsyria(client: httpx.Client, max_pages: int = 25) -> list[Job]:
-    """Scrape active Syrian jobs across pages via Job In Syria WP REST API."""
+def scrape_jobinsyria(client: httpx.Client, max_items: int = 320) -> list[Job]:
+    """Job In Syria: the job pages its sitemap lists, newest first (its robots.txt closes the REST API)."""
+    now = datetime.now(timezone.utc)
+    today_str, cutoff = now.date().isoformat(), (now - timedelta(days=config.FORMAL_DAYS)).date().isoformat()
+    entries: dict[str, str] = {}
+    try:
+        index = client.get("https://jobinsyria.com/sitemap_index.xml", timeout=20)
+        for sm in re.findall(r"<loc>\s*(https://jobinsyria\.com/job_listing-sitemap\d*\.xml)", index.text) if index.status_code == 200 else ():
+            for loc, mod in re.findall(r"<loc>\s*(https://jobinsyria\.com/job/[^<\s]+)\s*</loc>\s*<lastmod>\s*([\d-]{10})", client.get(sm, timeout=25).text):
+                if mod >= cutoff:
+                    entries[loc] = mod
+    except Exception as e:
+        log.warning("JobInSyria sitemap failed: %s", e)
     jobs: list[Job] = []
-    seen_links: set[str] = set()
-    today_str = datetime.now(timezone.utc).date().isoformat()
-    for page in range(1, max_pages + 1):
+    for link, _ in sorted(entries.items(), key=lambda x: x[1], reverse=True)[:max_items]:
         try:
-            r = client.get(f"https://jobinsyria.com/wp-json/wp/v2/job_listing?per_page=100&page={page}", timeout=20)
-            if r.status_code != 200 or not r.text.lstrip().startswith("["):
-                break
-            batch = r.json()
-            if not batch:
-                break
-            open_on_page = 0
-            recent_on_page = 0
-            for it in batch:
-                metas = it.get("metas") or {}
-                if str(metas.get("_job_filled") or "") in ("1", "true", "yes"):
-                    continue
-                exp = (metas.get("_job_expiry_date") or "").strip()[:10]
-                if exp and exp < today_str:
-                    continue
-                link = (it.get("link") or "").strip()
-                if not link or link in seen_links:
-                    continue
-                seen_links.add(link)
-                raw_t = (it.get("title") or {}).get("rendered") or ""
-                content_html = (it.get("content") or {}).get("rendered") or ""
-                posted = (it.get("date_gmt") or it.get("date") or "")[:19]
-                posted_iso = (posted + "+00:00") if posted else None
-                # Only the real application deadline. «_job_expiry_date» is the site's own listing end (always 30 days
-                # after posting): showing it as «آخر موعد» kept month-old WhatsApp ads looking open.
-                dl = (metas.get("_job_application_deadline_date") or "").strip()[:10] or None
-                if not _is_recent_iso(posted_iso, max_days=config.HISTORY_DAYS if (dl and dl >= today_str) else config.FORMAL_DAYS):
-                    continue
-                recent_on_page += 1
-                open_on_page += 1
-                loc_meta = metas.get("_job_location")
-                loc_str = " ".join(loc_meta.values()) if isinstance(loc_meta, dict) else (
-                    " ".join(loc_meta) if isinstance(loc_meta, list) else str(loc_meta or "")
-                )
-                extra_html = f"<p>{loc_str}</p><p>{metas.get('_job_apply_email') or ''}</p><p>{metas.get('_job_phone') or ''}</p>"
-                job = _make_wp_job(
-                    title=raw_t,
-                    source="jobinsyria",
-                    link=link,
-                    posted_iso=posted_iso,
-                    employer=_extract_jobinsyria_employer(raw_t),
-                    content_html=content_html + extra_html,
-                    default_cities=tx.cities_from_text(loc_str),
-                    default_field="other",
-                    tags=["شواغر محلية"],
-                    deadline=dl,
-                    sector="private",
-                )
-                if job:
-                    sal = str(metas.get("_job_salary") or "").strip()
-                    if sal:
-                        job.salary = sal
-                    jobs.append(job)
-            if page > 1 and (open_on_page == 0 or recent_on_page == 0):
-                break
+            r = client.get(link, timeout=20)
+            page = BeautifulSoup(r.text, "html.parser") if r.status_code == 200 else None
+            jp = page and next((d for t in page.select('script[type="application/ld+json"]') if (d := _ld_job(t.string))), None)
+            if not jp:
+                continue
+            posted_iso = str(jp.get("datePosted") or "") or None
+            if not _is_recent_iso(posted_iso, max_days=config.FORMAL_DAYS) or str(jp.get("validThrough") or today_str)[:10] < today_str:
+                continue
+            raw_t = str(jp.get("title") or "")
+            # «قبل أن تتقدّم» and what follows are the site's own advice, not the ad
+            text = re.split(r"قبل أن تتقد[ّ]?م|التقديم\s*للتواصل", str(jp.get("description") or ""), maxsplit=1)[0]
+            text = re.sub(r"التفاصيل\s*(?=للتواصل)", "\n", text)
+            links = "".join(f'<a href="{html.escape(a["href"], quote=True)}">.</a>' for a in page.select("a.btn-apply[href]"))
+            addr = ((jp.get("jobLocation") or {}).get("address") or {}) if isinstance(jp.get("jobLocation"), dict) else {}
+            place = " ".join(str(addr.get(k) or "") for k in ("streetAddress", "addressLocality", "addressRegion"))
+            job = _make_wp_job(
+                title=raw_t, source="jobinsyria", link=link, posted_iso=posted_iso,
+                employer=_extract_jobinsyria_employer(raw_t), content_html=f"<p>{html.escape(text)}</p>{links}",
+                default_cities=tx.cities_from_text(place), default_field="other", tags=["شواغر محلية"],
+                # validThrough is the site's own listing end (30 days after posting), not the employer's closing date
+                deadline=None, sector="private",
+            )
+            if job:
+                jobs.append(job)
         except Exception as e:
-            log.warning("JobInSyria page %s failed: %s", page, e)
-            break
+            log.debug("JobInSyria %s failed: %s", link, e)
     return jobs
+
+
+def _ld_job(text: str | None) -> dict | None:
+    """The JobPosting in one structured-data block, if it is one."""
+    try:
+        d = json.loads(text or "")
+    except ValueError:
+        return None
+    for x in d if isinstance(d, list) else d.get("@graph", [d]) if isinstance(d, dict) else []:
+        if isinstance(x, dict) and x.get("@type") == "JobPosting":
+            return x
+    return None
 
 
 def scrape_srd(client: httpx.Client) -> list[Job]:
@@ -2907,7 +2896,7 @@ def _tp_embedded(html_text: str, key_prefix: str) -> list[dict]:
 # Employers that post through the portal: each one's public page lists its ten newest jobs. The front page of the jobs
 # list shows only twelve for everyone together (and its API is closed to robots), so most jobs are found on these pages.
 _TP_COMPANIES = (34, 166, 23, 276, 57, 12, 94, 279, 93, 14, 364, 1, 399, 379, 101, 402, 367, 409, 365, 120, 404, 416, 21,
-                 389, 15, 403, 17, 16, 351, 410, 392, 424, 385, 11, 372, 371, 169, 19, 100, 417, 360, 323)
+                 389, 15, 403, 17, 16, 351, 410, 392, 424, 385, 11, 372, 371, 169, 19, 100, 417, 360, 323, 18, 3)
 _TP_QUICK_NEWEST, _TP_QUICK_OLDER = 40, 30  # job pages opened by a quick round
 # Pages that gather the jobs of many employers: their name is not the employer's
 _TP_GROUP_RE = re.compile(r"^(?:منظمات|شركات|خدمات التوظيف|منصة التوظيف|بوابة التوظيف|صلة للتوظيف|الهيئات والمؤسسات العامة)$")
@@ -3340,7 +3329,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         (lambda c: scrape_jobsy(c, window=60 if quick else 260)),
         # not in the same quarter as WorkLink, the other long one: a step has ten minutes
         (lambda c: scrape_tawzeefportal(c, quick=quick)),
-        (lambda c: scrape_jobinsyria(c, max_pages=4 if quick else 28)),
+        (lambda c: scrape_jobinsyria(c, max_items=25 if quick else 200)),
         scrape_srd,
         scrape_sened,
         scrape_bahar,

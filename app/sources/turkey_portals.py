@@ -97,13 +97,14 @@ def _clean_tr_title(title: str) -> str:
     return ex.normalize_title_display(t, keep_matlob=True)
 
 
-def _is_clean_tr_posting(title: str, body: str) -> bool:
+def _is_clean_tr_posting(title: str, body: str, posting: bool = False) -> bool:
     combined = f"{title}\n{body}"
     if not title or len(title) < 3 or "\ufffd" in title or not ex._good_title(title):
         return False
     if spam.is_spam(combined) or spam.is_tr_citizenship_only(combined):
         return False
-    if not spam.is_job_post(combined):
+    # a page marked up as a JobPosting needs no «مطلوب» in its text to be a job; the other checks still hold
+    if not spam.is_job_post(f"وظيفة شاغرة\n{combined}" if posting else combined):
         return False
     return True
 
@@ -126,10 +127,11 @@ def _build_tr_job(
     email: str | None = None,
     sector: str | None = None,
     tags: list[str] | None = None,
+    posting: bool = False,
 ) -> Job | None:
     clean_t = _clean_tr_title(title)
     clean_body = re.sub(r"\r\n?", "\n", body_text or "").strip()
-    if not _is_clean_tr_posting(clean_t, clean_body):
+    if not _is_clean_tr_posting(clean_t, clean_body, posting):
         return None
 
     combined = f"{clean_t}\n{clean_body}"
@@ -802,135 +804,81 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
     return jobs
 
 
-_WAZIFTURK_PATHS = (
-    "/search",
-    "/jobs/istanbul",
-    "/jobs/ankara",
-    "/jobs/gaziantep",
-    "/jobs/mersin",
-    "/jobs/bursa",
-    "/jobs/antalya",
-    "/jobs/izmir",
-    "/jobs/konya",
-    "/jobs/kocaeli",
-    "/jobs/adana",
-    "/jobs/category/sales-marketing",
-    "/jobs/category/accounting-finance",
-    "/jobs/category/technology",
-    "/jobs/category/customer-service",
-    "/jobs/category/restaurants-hotels",
-    "/jobs/category/transport-logistics",
-    "/jobs/category/education",
-    "/jobs/category/translation-languages",
-)
-_WAZIF_TS_RE = re.compile(r'\\?"(postedAt|applicationDeadline|expiresAt)\\?"\s*:\s*\\?"(\d{10,13})\\?"')
-_WAZIF_CITY_RE = re.compile(r'\\?"city\\?"\s*:\s*\\?"([^"\\]{2,40})\\?"')
+_WAZIF_SITEMAP = "https://wazifturk.com/sitemap.xml"
+_WAZIF_GENERIC_TITLE = re.compile(r"^(?:full|part)[\s-]?time(?:\s+position)?$|^دوام\s+(?:كامل|جزئي)$|^وظائف\s", re.I)
+_WAZIF_POSTED_RE = re.compile(r"تاريخ النشر\s*(\d{1,2})\s+(\S+)\s+(20\d\d)")
+_WAZIF_MONTHS = {m: i for i, m in enumerate(
+    ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"), 1)}
 
 
-def scrape_wazifturk_tr(client: httpx.Client) -> list[Job]:
-    """Scrape active Turkey jobs from wazifturk.com ONLY when direct contact (phone/email/external form) exists without login."""
-    jobs: list[Job] = []
-    seen_urls: set[str] = set()
+def _wazif_contacts(main) -> tuple[list[str], str | None, str | None]:
+    """Phone, email and form the employer gave: the page also carries share buttons and the site's own ad banner."""
+    for el in main.select("[class*='PromoBanner'], a[href^='/']"):
+        el.decompose()
+    phones, email, form = [], None, None
+    for a in main.select("a[href]"):
+        href = (a.get("href") or "").strip()
+        low = href.lower()
+        if low.startswith("tel:") or re.search(r"wa\.me/\+?\d|whatsapp\.com/send\?phone=\+?\d", low):
+            phones.extend(tx.phones_tr(href[4:]) if low.startswith("tel:") else da.extract_phone_from_wa(href, country="tr"))
+        elif low.startswith("mailto:") or "/cdn-cgi/l/email-protection#" in low:
+            em = href[7:].split("?", 1)[0].strip() if low.startswith("mailto:") else da._decode_cf_email(href.split("#", 1)[1].split("?", 1)[0])
+            if not email and da._good_email(em) and "wazifturk" not in em.lower():
+                email = em
+        elif low.startswith("http") and not form and not re.search(r"//(?:[\w-]+\.)*(?:wazifturk\.com|kunhq\.com|wa\.me|t\.me|mail\.google\.com|google\.com/maps)", low):
+            cu = da.strip_tracking(href)
+            # LinkedIn, eleman.net and the like need an account and are not the employer's own page
+            if cu and not da.is_disallowed_offline_url(cu) and not da.is_aggregator_or_wall(cu) and re.search(r"//[^/]+/[^/?#]", cu):
+                form = cu
+    return sorted(set(phones)), email, form
+
+
+def scrape_wazifturk_tr(client: httpx.Client, max_items: int = 400) -> list[Job]:
+    """wazifturk.com: jobs for Arabic speakers in Turkey. Its sitemap lists the open jobs and each page carries a
+    JobPosting plus the employer's own phone, email or form; an ad with none of those is left out."""
+    r = client.get(_WAZIF_SITEMAP, headers=_HEADERS, timeout=25, follow_redirects=True)
+    if r.status_code != 200:
+        return []
+    urls = {int(m.group(2)): m.group(1) for m in re.finditer(r"<loc>\s*(https://wazifturk\.com/job/(\d+)[^<\s]*)", r.text)}
     now_dt = datetime.now(timezone.utc)
     today_str = now_dt.date().isoformat()
-
-    for path in _WAZIFTURK_PATHS:
+    jobs: list[Job] = []
+    for _, u in sorted(urls.items(), reverse=True)[:max_items]:
         try:
-            r = client.get(f"https://wazifturk.com{path}", headers=_HEADERS, timeout=20, follow_redirects=True)
-            if r.status_code != 200:
-                continue
-            sp = BeautifulSoup(_decode_html(r), "html.parser")
-            for a in sp.select("a[href*='/job/']"):
-                u = urljoin("https://wazifturk.com", (a.get("href") or "").split("?", 1)[0]).rstrip("/")
-                if re.search(r"wazifturk\.com/(?:(?:ar|en|tr)/)?job/\d+", u, re.I) and u not in seen_urls:
-                    seen_urls.add(u)
-        except Exception as e:
-            log.debug("wazifturk list %s failed: %s", path, e)
-
-    for u in list(seen_urls):
-        try:
-            dr = client.get(u, headers=_HEADERS, timeout=18, follow_redirects=True)
+            dr = client.get(u, headers=_HEADERS, timeout=20, follow_redirects=True)
             if dr.status_code != 200:
                 continue
-            raw_html = _decode_html(dr)
-            ts_map: dict[str, str] = {}
-            for k, val in _WAZIF_TS_RE.findall(raw_html):
-                sec = int(val) / (1000.0 if len(val) >= 12 else 1.0)
-                dt = datetime.fromtimestamp(sec, tz=timezone.utc)
-                ts_map[k] = dt.isoformat(timespec="seconds") if k == "postedAt" else dt.date().isoformat()
-
-            posted_at = ts_map.get("postedAt") or now_dt.isoformat(timespec="seconds")
-            deadline = ts_map.get("applicationDeadline") or ts_map.get("expiresAt")
-            if deadline and deadline < today_str:
+            page = _decode_html(dr)
+            jp = _jii_posting(page)
+            main = BeautifulSoup(page, "html.parser").select_one("main")
+            if not jp or main is None:
                 continue
-            if not _is_recent_iso(posted_at, max_days=config.FORMAL_DAYS):
+            title = str(jp.get("title") or "").strip()
+            deadline = str(jp.get("validThrough") or "")[:10] or None
+            if (deadline and deadline < today_str) or _WAZIF_GENERIC_TITLE.match(title):
                 continue
-
-            ds = BeautifulSoup(raw_html, "html.parser")
-            main = ds.select_one("main") or ds
-            for noise in main.select("nav, footer, header, script, style, aside"):
-                noise.decompose()
-            txt = main.get_text("\n", strip=True)
-            title = (main.select_one("h1").get_text(" ", strip=True) if main.select_one("h1") else "")
-            if not title and ds.title:
-                title = ds.title.get_text(" ", strip=True).split("|", 1)[0].split("–", 1)[0]
-            if not title or spam.is_spam(f"{title}\n{txt}") or spam.is_tr_citizenship_only(f"{title}\n{txt}"):
+            # the structured date moves whenever the ad is touched: the page says when it was first published
+            posted = str(jp.get("datePosted") or "").replace("Z", "+00:00") or now_dt.isoformat(timespec="seconds")
+            if (m := _WAZIF_POSTED_RE.search(main.get_text(" ", strip=True))) and m.group(2) in _WAZIF_MONTHS:
+                posted = f"{m.group(3)}-{_WAZIF_MONTHS[m.group(2)]:02d}-{int(m.group(1)):02d}T09:00:00+00:00"
+            if not _is_recent_iso(posted, max_days=60):
                 continue
-
-            phones: list[str] = tx.phones_tr(txt)
-            emails: list[str] = [
-                e for e in tx.emails(txt)
-                if da._good_email(e) and "wazifturk" not in e.lower()
-            ]
-            ext_apply: str | None = None
-            for el in main.select("[data-cfemail]"):
-                em = da._decode_cf_email(el.get("data-cfemail") or "")
-                if da._good_email(em) and "wazifturk" not in em.lower():
-                    emails.append(em)
-            for a in main.select("a[href]"):
-                href = (a.get("href") or "").strip()
-                low = href.lower()
-                if low.startswith("tel:"):
-                    phones.extend(tx.phones_tr(href[4:]))
-                elif "wa.me/" in low or "whatsapp" in low:
-                    phones.extend(da.extract_phone_from_wa(href, country="tr"))
-                elif "/cdn-cgi/l/email-protection#" in low:
-                    em = da._decode_cf_email(href.split("#", 1)[1].split("?", 1)[0])
-                    if da._good_email(em) and "wazifturk" not in em.lower():
-                        emails.append(em)
-                elif low.startswith("mailto:"):
-                    em = href[7:].split("?", 1)[0].strip()
-                    if da._good_email(em) and "wazifturk" not in em.lower():
-                        emails.append(em)
-                elif low.startswith(("http://", "https://")) and not any(
-                    bad in low for bad in ("wazifturk.com", "facebook.com", "twitter.com", "x.com", "linkedin.com", "instagram.com", "t.me/", "wa.me/")
-                ):
-                    cu = da.strip_tracking(href)
-                    if cu and not da.is_disallowed_offline_url(cu) and da.is_direct_form_or_ats(cu):
-                        ext_apply = cu
-                        break
-
-            phones = sorted(set(phones))
-            emails = list(dict.fromkeys(emails))
-            # Enforce direct-apply-only rule: never add login-gated SignIn postings
-            if not phones and not emails and not ext_apply:
+            parts = [str(jp.get("description") or ""), str(jp.get("qualifications") or ""), str(jp.get("skills") or "")]
+            body = "\n".join(BeautifulSoup(x, "html.parser").get_text("\n", strip=True) for x in parts if x.strip())
+            if tx.workplace_abroad(body, False) and not tx.tr_cities_from_text(body):
+                continue  # filed under Istanbul, but the text itself puts the work in another country
+            phones, email, form = _wazif_contacts(main)
+            if not (phones or email or form):
                 continue
-
-            cm = _WAZIF_CITY_RE.search(raw_html)
-            city_hint = cm.group(1) if cm else ""
+            org = (jp.get("hiringOrganization") or {}).get("name") if isinstance(jp.get("hiringOrganization"), dict) else None
+            loc = jp.get("jobLocation") or {}
+            loc = loc[0] if isinstance(loc, list) and loc else loc
+            addr = (loc.get("address") if isinstance(loc, dict) else None) or {}
             job = _build_tr_job(
-                title=title,
-                source="wazifturk",
-                post_url=u,
-                posted_at=posted_at,
-                body_text=txt,
-                city_hint=city_hint,
-                deadline=deadline,
-                apply_url=ext_apply,
-                details_url=None,
-                phones=phones,
-                email=emails[0] if emails else None,
-                tags=["تركيا"],
+                title=title, source="wazifturk", post_url=u, posted_at=posted, body_text=body,
+                employer=None if not org or _JII_GENERIC_EMPLOYER.search(org) or re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", org) else org,
+                city_hint=str(addr.get("addressLocality") or ""), deadline=deadline, apply_url=form,
+                phones=phones, email=email, tags=["تركيا"], posting=True,
             )
             if job and ex.expires_on(job) >= today_str:
                 jobs.append(job)
@@ -1246,6 +1194,7 @@ def scrape_jobs_in_istanbul(client: httpx.Client, max_items: int = 450) -> list[
                 salary_hint=sal_hint,
                 apply_url=u,
                 tags=["تركيا"],
+                posting=True,
             )
             if job and ex.expires_on(job) >= today_str:
                 jobs.append(job)
@@ -1350,7 +1299,7 @@ def fetch_all_tr_portal_jobs(
             ("jobsintr_web", lambda c: scrape_jobsintr_web(c, max_pages=min(max_pages, 8), extra_limit=14 if quick else None)),
             ("adwhit_web", lambda c: scrape_adwhit_web(c, max_pages=min(max_pages, 8))),
             ("salamjobs", lambda c: scrape_salamjobs_tr(c, max_pages=max_pages)),
-            ("wazifturk", scrape_wazifturk_tr),
+            ("wazifturk", lambda c: scrape_wazifturk_tr(c, max_items=50 if quick else 400)),
             ("jobs_in_istanbul", lambda c: scrape_jobs_in_istanbul(c, max_items=80 if quick else 450)),
             ("mahereen", lambda c: scrape_mahereen(c, max_items=40 if quick else 200)),
             ("sened_tr", scrape_sened_tr),

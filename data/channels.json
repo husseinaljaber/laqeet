@@ -508,5 +508,21 @@
     "official": false,
     "country": "sy",
     "sector": "gov"
+  },
+  "ALMATJR": {
+    "source": "almatjr",
+    "label": "المتجر الوسيط في سوريا",
+    "kind": "formal",
+    "official": false,
+    "country": "sy",
+    "sector": "private"
+  },
+  "kahllon": {
+    "source": "kahllon",
+    "label": "فريلانس سوريا – Syria job",
+    "kind": "formal",
+    "official": false,
+    "country": "sy",
+    "sector": "private"
   }
 }

@@ -1246,6 +1246,8 @@ _WORD_RE = re.compile(r"[\u0621-\u064Aa-zA-ZğüşıöçĞÜŞİÖÇ]{3,}")
 _TITLE_FILLER = frozenset(_norm(w) for w in ("مطلوب", "للعمل", "العمل", "لشركة", "شركة", "إسطنبول", "اسطنبول", "بإسطنبول", "ضمن", "لدى"))
 
 
+_ANY_JOB_WORDS = frozenset(_norm(w) for w in ("موظف", "موظفة", "موظفين", "موظفات", "موظفو", "عامل", "عاملة", "مدير", "مسؤول", "خبرة",
+                                               "manager", "assistant", "specialist", "مساعد", "مساعدة", "تركيا", "باللغة"))
 _LATIN_FILLER = frozenset(("company", "clinic", "group", "center", "centre", "training", "the", "and", "ltd", "istanbul", "turkey", "medical",
                            "international", "property", "estate", "real", "şirketi", "holding", "tourism", "dental"))
 
@@ -1280,6 +1282,10 @@ def merge_reposted_ads(con: sqlite3.Connection) -> int:
             return False
         if a["d"].get("post_url") and a["d"].get("post_url") == b["d"].get("post_url"):
             return False
+        # one employer's ad, reworded each time it goes up: same contact, same kind of work, mostly the same text
+        if (a["phones"] & b["phones"] or (a["email"] and a["email"] == b["email"])) and min(len(a["words"]), len(b["words"])) >= 15 \
+                and (a["title"] & b["title"]) - _ANY_JOB_WORDS and len(a["words"] & b["words"]) / min(len(a["words"]), len(b["words"])) >= 0.6:
+            return True
         small, big = sorted((a["title"], b["title"]), key=len)
         if len(small & big) < len(small):
             return False

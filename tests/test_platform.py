@@ -490,24 +490,17 @@ def test_cloudflare_email_footer_ignore_and_new_portals():
             ))
         if "syria.un.org/en/jobs" in u:
             return httpx.Response(200, text="")
-        if "jobinsyria.com/wp-json/wp/v2/job_listing" in u:
-            if "&page=1" in u:
-                return httpx.Response(200, json=[{
-                    "link": "https://jobinsyria.com/job/j1",
-                    "date_gmt": NOW.isoformat(),
-                    "title": {"rendered": "محاسب — شركة الأمل، دمشق"},
-                    "content": {"rendered": '<p><a href="https://wa.me/963933112233">واتساب</a></p>'},
-                    "metas": {"_job_expiry_date": future_s, "_job_location": {"1": "دمشق"}},
-                }])
-            if "&page=2" in u:
-                return httpx.Response(200, json=[{
-                    "link": "https://jobinsyria.com/job/j2",
-                    "date_gmt": NOW.isoformat(),
-                    "title": {"rendered": "مراسل — جمعية جذور، حلب"},
-                    "content": {"rendered": '<p><a href="https://forms.gle/jisForm2">Form</a></p>'},
-                    "metas": {"_job_expiry_date": future_s, "_job_location": {"1": "حلب"}},
-                }])
-            return httpx.Response(200, json=[])
+        if u.endswith("jobinsyria.com/sitemap_index.xml"):
+            return httpx.Response(200, text="<loc>https://jobinsyria.com/job_listing-sitemap1.xml</loc>")
+        if "job_listing-sitemap1.xml" in u:
+            return httpx.Response(200, text="".join(f"<loc>https://jobinsyria.com/job/{x}</loc><lastmod>{NOW.isoformat()}</lastmod>" for x in ("j1", "j2")))
+        for slug, title, city, link in (("j1", "محاسب — شركة الأمل، دمشق", "دمشق", "https://wa.me/963933112233"),
+                                        ("j2", "مراسل — جمعية جذور، حلب", "حلب", "https://forms.gle/jisForm2")):
+            if u.endswith(f"/job/{slug}"):
+                return httpx.Response(200, text=(
+                    f'<script type="application/ld+json">{{"@type":"JobPosting","title":"{title}","description":"شاغر متاح",'
+                    f'"datePosted":"{NOW.isoformat()}","jobLocation":{{"address":{{"addressLocality":"{city}"}}}}}}</script>'
+                    f'<a class="btn-apply" href="{link}">قدّم الآن</a>'))
         return httpx.Response(404)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:

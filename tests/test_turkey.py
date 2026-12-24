@@ -276,15 +276,23 @@ def test_expanded_turkey_feeds_dedup_and_direct_apply_only():
         '<div class="ck-content">مطلوب فني للعمل في معمل تواصل 05317166420</div>'
     )
 
-    wazif_list = '<main><a href="/job/101-direct-role">A</a><a href="/job/102-login-wall">B</a></main>'
-    wazif_direct = (
-        '<main><h1>مطلوب مترجم فرنسي للعمل في إسطنبول</h1><p>فرصة عمل دوام كامل - إرسال السيرة الذاتية على hr@company.tr</p></main>'
-        f'<script>self.__next_f.push([1,"\\"postedAt\\":\\"{now_ms}\\",\\"expiresAt\\":\\"{fut_ms}\\",\\"city\\":\\"İstanbul\\""])</script>'
-    )
-    wazif_login_only = (
-        '<main><h1>مطلوب محاسب للعمل في إسطنبول</h1><p>فرصة عمل دوام كامل - قدّم عبر الموقع فقط</p></main>'
-        f'<script>self.__next_f.push([1,"\\"postedAt\\":\\"{now_ms}\\",\\"expiresAt\\":\\"{fut_ms}\\",\\"city\\":\\"İstanbul\\""])</script>'
-    )
+    def wazif_page(contact: str, text: str = "تبحث شركة في إسطنبول عن مترجم فرنسي بدوام كامل") -> str:
+        ld = {"@type": "JobPosting", "title": "مترجم فرنسي", "description": text,
+              "datePosted": datetime.fromtimestamp(now_ms / 1000, timezone.utc).isoformat(),
+              "validThrough": datetime.fromtimestamp(fut_ms / 1000, timezone.utc).isoformat(),
+              "hiringOrganization": {"name": "Confidential"}, "jobLocation": {"address": {"addressLocality": "İstanbul"}}}
+        return (f'<main><script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script><h1>مترجم فرنسي</h1>{contact}'
+                '<a href="https://wa.me/?text=share">WhatsApp</a>'
+                '<a class="PromoBanner-module__x" href="https://wa.me/905321112233">إعلان الموقع</a></main>')
+
+    wazif_list = "".join(f"<url><loc>https://wazifturk.com/job/{x}</loc></url>" for x in
+                         ("101-direct-role", "102-login-wall", "103-linkedin", "104-riyadh"))
+    wazif_pages = {
+        "101-direct-role": wazif_page('<a href="mailto:hr@company.tr">راسل</a>'),
+        "102-login-wall": wazif_page(""),
+        "103-linkedin": wazif_page('<a href="https://www.linkedin.com/jobs/view/4312345678">قدّم</a>'),
+        "104-riyadh": wazif_page('<a href="mailto:x@gmail.com">راسل</a>', "مطلوب مترجم للعمل في الرياض السعودية"),
+    }
 
     def handler(req: httpx.Request) -> httpx.Response:
         u = str(req.url)
@@ -294,12 +302,10 @@ def test_expanded_turkey_feeds_dedup_and_direct_apply_only():
             return httpx.Response(200, text=jobsintr_list_gaz)
         if u in ("https://jobsintr.net/jobs/main1", "https://jobsintr.net/jobs/gaz1"):
             return httpx.Response(200, text=jobsintr_detail)
-        if u == "https://wazifturk.com/search":
+        if u == "https://wazifturk.com/sitemap.xml":
             return httpx.Response(200, text=wazif_list)
-        if "wazifturk.com/job/101-direct-role" in u:
-            return httpx.Response(200, text=wazif_direct)
-        if "wazifturk.com/job/102-login-wall" in u:
-            return httpx.Response(200, text=wazif_login_only)
+        if u.rsplit("/", 1)[-1] in wazif_pages:
+            return httpx.Response(200, text=wazif_pages[u.rsplit("/", 1)[-1]])
         return httpx.Response(404)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:
@@ -312,7 +318,7 @@ def test_expanded_turkey_feeds_dedup_and_direct_apply_only():
         assert len(wt_jobs) == 1
         assert wt_jobs[0].source == "wazifturk"
         assert wt_jobs[0].email == "hr@company.tr"
-        assert wt_jobs[0].apply_url is None
+        assert wt_jobs[0].apply_url is None and wt_jobs[0].phones == [] and wt_jobs[0].employer is None
 
 
 def test_scrape_abilan_tr_extracts_ngo_email_apply_url_and_filters_expired():

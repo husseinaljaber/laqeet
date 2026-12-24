@@ -1164,6 +1164,7 @@ def hide_twin(con: sqlite3.Connection, twin: int, keep: int) -> None:
                 "SELECT ?, source, post_url, posted_at FROM job_sources WHERE job_id=?", (keep, twin))
 
 
+_VACANCY_NO_RE = re.compile(r"رقم الشاغر\s*:?\s*(\d{2,})")
 _NO_CITY = frozenset({"", "غير محدد", "عدة محافظات", "عدة ولايات في تركيا"})
 
 
@@ -1171,9 +1172,10 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
     """Open ads that are one job become one: ads that link to the same one-job page, and ads with the same link and
     the same title, unless they name different cities. The Arabic, fuller one stays and takes what only the other had."""
     from .direct_apply import strip_tracking
+    from .titles import tidy_title
     pages: dict[tuple, list] = {}
     links: dict[tuple, list] = {}
-    for r in con.execute("SELECT id, title, country, deadline, expires_on, data FROM jobs "
+    for r in con.execute("SELECT id, title, source, country, deadline, expires_on, data FROM jobs "
                          "WHERE status='live' AND source != 'employer' ORDER BY id"):
         d = json.loads(r["data"])
         link = strip_tracking(d.get("apply_url") or "")
@@ -1183,13 +1185,23 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
         if u and _ONE_JOB_LINK_RE.search(u):
             con.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (f"one:{u}", r["id"]))
             pages.setdefault((r["country"], u), []).append(x)
-        elif tk := _title_key(r["title"] or ""):
+        elif tk := _title_key(tidy_title(r["title"] or "", r["source"], d.get("employer") or "",
+                                         text=d.get("raw") or "")[0] or r["title"] or ""):  # the title people see
             links.setdefault((r["country"], link, tk), []).append(x)
 
     def worth(x: dict) -> tuple:
         d = x["d"]
         return (bool(_ARABIC_RE.search(x["r"]["title"] or "")), bool(d.get("employer")), bool(x["cities"]),
                 bool(d.get("deadline")), len(d.get("raw") or ""), -x["r"]["id"])
+
+    def same_job(k: dict, x: dict) -> bool:
+        if k["cities"] and x["cities"] and not k["cities"] & x["cities"]:
+            return False
+        if k["d"].get("post_url") and k["d"].get("post_url") == x["d"].get("post_url") and k["r"]["title"] != x["r"]["title"]:
+            # two lines of one post are two jobs («مساعد (برنامج أ)», «مساعد (برنامج ب)») unless the vacancy number says otherwise
+            a, b = (_VACANCY_NO_RE.findall(f"{y['r']['title']} {y['d'].get('raw') or ''}"[:600]) for y in (k, x))
+            return bool(a and b and a[0] == b[0])
+        return True
 
     gone = 0
     for one_page, groups in ((True, pages), (False, links)):
@@ -1201,7 +1213,7 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
                 continue  # several jobs of one post, given one link by mistake
             kept: list[dict] = []
             for x in sorted(rows, key=worth, reverse=True):
-                k = next((k for k in kept if one_page or not k["cities"] or not x["cities"] or k["cities"] & x["cities"]), None)
+                k = next((k for k in kept if one_page or same_job(k, x)), None)
                 if k is None:
                     kept.append(x)
                     continue

@@ -88,3 +88,24 @@ def test_guessed_damascus_is_removed(tmp_path):
     _add(con, "محاسب في دمشق", "https://employ.example.org/index.php/positions/view/2", "ngossyria", "دمشق")
     polish.run(con)
     assert sorted(r[0] or "" for r in con.execute("SELECT cities FROM jobs")) == ["", "|دمشق|"]
+
+
+def test_titles_that_look_the_same_on_the_card_are_one_ad(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    url = "https://employ.example.org/index.php/positions/view/12581/Head-of-Base"
+    _add(con, "Head of Base (Expat), Hassakah, Syria", url, "ngossyria", "")
+    _add(con, "Head of Base - Hassakeh (Expat)", url, "ngosquare", "الحسكة")
+    assert con.execute("SELECT count(*) FROM jobs WHERE status='live'").fetchone()[0] == 2
+    assert db.merge_same_job_pages(con) == 1
+
+
+def test_a_guessed_city_gives_way_to_the_one_in_the_title(tmp_path):
+    from app import polish
+    con = db.connect(str(tmp_path / "t.db"))
+    j = _job("Cleaner, Hassakeh, Syria", "https://employ.example.org/index.php/positions/view/12506", "ngossyria")
+    j.cities, j.education, j.education_from = ["دمشق"], "bachelor", "stated"
+    j.summary = "شاغر Cleaner, Hassakeh, Syria في دمشق — التقديم عبر استمارة"
+    db.upsert(con, j)
+    polish.run(con)
+    r = con.execute("SELECT cities, education, data FROM jobs").fetchone()
+    assert r["cities"] == "|الحسكة|" and r["education"] is None and "في دمشق" not in r["data"]

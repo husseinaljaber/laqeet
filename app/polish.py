@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "4"
+POLISH_VERSION = "5"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -333,10 +333,17 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
             n["fields"] += 1
             before = ""  # the column and the JSON may disagree: write both
 
+        # the summary is left out: it was written from the guess («… في دمشق — التقديم عبر»)
         if src in _GUESSED_DAMASCUS and d.get("cities") == ["دمشق"] and not _DAMASCUS_RE.search(
-                f"{title} {raw} {d.get('summary') or ''} {post} {d.get('apply_url') or ''}"):
-            d["cities"] = []
+                f"{title} {raw} {post} {d.get('apply_url') or ''}"):
+            d["cities"] = tx.cities_from_text(title)
+            if "في دمشق" in (d.get("summary") or ""):
+                d["summary"] = None
             n["cities"] += 1
+        if src == "ngossyria" and d.get("education_from") == "stated":  # its reader wrote «bachelor, stated» for every job
+            d["education"], d["education_from"] = tx.guess_education(title, raw)
+            con.execute("UPDATE jobs SET education=?, education_from=? WHERE id=?",
+                        (d["education"], d["education_from"], r["id"]))
 
         expires = r["expires_on"]
         if r["deadline"] and r["deadline"] != d.get("deadline"):

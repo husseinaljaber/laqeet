@@ -84,3 +84,16 @@ def test_quick_round_opens_a_limited_number_of_new_links():
            for n in (1, 3, 2, 4)]
     left = _newest_links_first(ads, {("https://example.org/jobs/1", "sy"): {}}, limit=2)
     assert [j.apply_url[-1] for j in left] == ["1", "3", "4"]  # 1 is remembered, 2 waits for the next round
+
+
+def test_the_last_step_cleans_before_it_checks_links(tmp_path, monkeypatch):
+    """The link checks wait for other sites and may be stopped: the cleaning must be done by then."""
+    from app import collect, config, db, polish
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.db")
+    done = []
+    monkeypatch.setattr(polish, "run", lambda con, since=None: done.append("polish") or {})
+    monkeypatch.setattr(db, "merge_same_job_pages", lambda con: done.append("merge") or 0)
+    monkeypatch.setattr(collect, "verify_live_jobs", lambda *a, **k: done.append("links") or {})
+    monkeypatch.setattr(collect, "check_board_links", lambda *a, **k: done.append("boards") or {})
+    collect.collect(quick=True, part="finish")
+    assert done[-4:] == ["polish", "merge", "links", "boards"]

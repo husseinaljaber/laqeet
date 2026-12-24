@@ -69,19 +69,27 @@ COLLECT_MAX_SECONDS = 50 * 60
 STEP_MAX_SECONDS = 10 * 60  # one slow site must not hold the others back
 
 
+_last_round: dict[str, str] = {}  # each step of the running or last collection: how long it took, how it failed
+
+
 def _collect_apart(stop: threading.Event, quick: bool) -> None:
     """One collection, each step in a process of its own at the lowest priority. Inside the web process it shared
     Python's lock with every visitor (a new search took up to 40 s on the free server); as one long process it filled
     the server's memory and the site went down with it. A step that fails doesn't take the others with it."""
     from .collect import PARTS
     until, started = time.monotonic() + COLLECT_MAX_SECONDS, db.now()
+    _last_round.clear()
     for part in PARTS:
+        began = time.monotonic()
         cmd = [sys.executable, "-m", "app.collect", "--nice", "--verify", "20", "--part", part, "--started", started]
         try:
             _run_apart(stop, cmd + (["--quick"] if quick else []),
                        min(until, time.monotonic() + STEP_MAX_SECONDS))
         except (RuntimeError, MemoryError, TimeoutError) as e:
             log.warning("collection, %s: %s", part, e)
+            _last_round[part] = f"{time.monotonic() - began:.0f}s, {type(e).__name__}: {e}"[:120]
+        else:
+            _last_round[part] = f"{time.monotonic() - began:.0f}s"
         if stop.is_set() or time.monotonic() > until:
             return
 
@@ -503,7 +511,8 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
 
 @app.get("/api/health")
 def health():
-    out = {"ok": True, "updated_at": db.get_meta(con, "updated_at"), "memory_mb": mem.rss_mb()}
+    out = {"ok": True, "updated_at": db.get_meta(con, "updated_at"), "memory_mb": mem.rss_mb(),
+           "last_round": dict(_last_round)}
     from . import persist
     if persist.configured():  # no secrets: only whether saving to Turso works and when it last saved
         k = persist.keeper()

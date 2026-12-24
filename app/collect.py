@@ -297,16 +297,6 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     log.warning("%s collect failed: %s", key, e)
                     db.record_health(con, key, "group", 0, f"{type(e).__name__}: {e}")
                     con.commit()
-            checks = verify_limit if verify_limit is not None else (150 if quick else 350)
-            if checks > 0 and group in ("", "finish"):
-                try:
-                    stats["live_audit"] = verify_live_jobs(con, cache=resolve_cache, max_checks=checks)
-                except Exception as e:
-                    log.warning("live_audit failed: %s", e)
-                try:
-                    stats["board_links"] = check_board_links(con, max_checks=60 if quick else 150)
-                except Exception as e:
-                    log.warning("board_links failed: %s", e)
         if not offline:
             saved = db.save_resolve_cache(con, resolve_cache, remembered)
             log.info("resolve cache: %d remembered from earlier runs, %d new", len(remembered), saved)
@@ -319,6 +309,18 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             pruned = db.prune_old(con, config.HISTORY_DAYS)
             if pruned:
                 log.info("pruned %d jobs older than %d days", pruned, config.HISTORY_DAYS)
+        con.commit()
+        # After the cleaning: these wait for other people's sites, and a step that takes too long is stopped
+        checks = verify_limit if verify_limit is not None else (150 if quick else 350)
+        if not offline and checks > 0 and group in ("", "finish"):
+            try:
+                stats["live_audit"] = verify_live_jobs(con, cache=resolve_cache, max_checks=checks)
+            except Exception as e:
+                log.warning("live_audit failed: %s", e)
+            try:
+                stats["board_links"] = check_board_links(con, max_checks=60 if quick else 150)
+            except Exception as e:
+                log.warning("board_links failed: %s", e)
         db.set_meta(con, "updated_at", db.now())
         con.commit()
     finally:
@@ -334,6 +336,9 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
 
 
 _LISTING_PATH_RE = re.compile(r"^/(?:(?:remote-)?jobs/?)?$")
+
+
+CHECK_SECONDS = 120
 
 
 def check_board_links(con, max_checks: int = 150) -> dict:
@@ -353,7 +358,11 @@ def check_board_links(con, max_checks: int = 150) -> dict:
     if not targets:
         return {"checked": 0, "closed": 0}
 
+    until = time.monotonic() + CHECK_SECONDS
+
     def _status(u: str) -> tuple[int, str]:
+        if time.monotonic() > until:  # a site that keeps asking us to wait: the rest is checked next time
+            return 0, ""
         try:
             with polite.Client(headers={"User-Agent": USER_AGENT}, timeout=12.0, follow_redirects=True) as c:
                 with c.stream("GET", u) as resp:

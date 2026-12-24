@@ -1246,9 +1246,13 @@ _WORD_RE = re.compile(r"[\u0621-\u064Aa-zA-ZğüşıöçĞÜŞİÖÇ]{3,}")
 _TITLE_FILLER = frozenset(_norm(w) for w in ("مطلوب", "للعمل", "العمل", "لشركة", "شركة", "إسطنبول", "اسطنبول", "بإسطنبول", "ضمن", "لدى"))
 
 
+_LATIN_FILLER = frozenset(("company", "clinic", "group", "center", "centre", "training", "the", "and", "ltd", "istanbul", "turkey", "medical",
+                           "international", "property", "estate", "real", "şirketi", "holding", "tourism", "dental"))
+
+
 def merge_reposted_ads(con: sqlite3.Connection) -> int:
     """Turkey: job boards there copy each other's ads, often without the phone or the employer. Two open ads become one
-    when their text, title, city and week agree and nothing in them disagrees (another phone, email or company)."""
+    when their text, title and city agree and nothing in them disagrees (another phone, email or company)."""
     from . import taxonomy as tx
     ads = []
     for r in con.execute("SELECT id, title, source, posted_at, deadline, data FROM jobs WHERE status='live' AND country='tr' "
@@ -1258,16 +1262,17 @@ def merge_reposted_ads(con: sqlite3.Connection) -> int:
         d = json.loads(r["data"])
         words = {_norm(w) for w in _WORD_RE.findall(d.get("raw") or "")}
         title = {_norm(w) for w in _WORD_RE.findall(r["title"] or "")} - _TITLE_FILLER
-        if len(words) < 15 or not title:
+        if not words or not title:
             continue
-        ads.append({"r": r, "d": d, "words": words, "title": title, "day": date.fromisoformat(r["posted_at"][:10]),
+        ads.append({"r": r, "d": d, "words": words, "title": title, "raw": (d.get("raw") or "").lower(), "day": date.fromisoformat(r["posted_at"][:10]),
                     "phones": {p for p in (_norm_phone(x, "tr") for x in d.get("phones") or []) if p},
                     "email": (d.get("email") or "").strip().lower(),
                     "cities": {c for c in d.get("cities") or [] if c not in _NO_CITY},
                     "latin": set(re.findall(r"[a-zğüşıöç]{3,}", (d.get("employer") or "").lower()))})
 
     def same(a: dict, b: dict) -> bool:
-        if abs((a["day"] - b["day"]).days) > 7 or (a["cities"] and b["cities"] and not a["cities"] & b["cities"]):
+        days = abs((a["day"] - b["day"]).days)
+        if days > 45 or (a["cities"] and b["cities"] and not a["cities"] & b["cities"]):
             return False
         if a["phones"] and b["phones"] and not a["phones"] & b["phones"]:
             return False
@@ -1278,11 +1283,20 @@ def merge_reposted_ads(con: sqlite3.Connection) -> int:
         small, big = sorted((a["title"], b["title"]), key=len)
         if len(small & big) < len(small):
             return False
-        shared = len(a["words"] & b["words"]) / min(len(a["words"]), len(b["words"]))
+        fewest = min(len(a["words"]), len(b["words"]))
+        shared = len(a["words"] & b["words"]) / fewest
+        if fewest < 15:  # too short to prove anything alone: the contact and the title must be the same too
+            return days <= 7 and small == big and shared >= 0.9 and bool(a["phones"] & b["phones"] or (a["email"] and a["email"] == b["email"]))
         if a["latin"] and b["latin"] and not a["latin"] & b["latin"] and shared < 0.95:
             return False
+        if days > 7:  # put up again weeks later: only word for word
+            return fewest >= 20 and shared >= 0.9
+        # a board that rewrites the ad keeps the company's name: it is in the other one's text
+        named = any(x["latin"] - _LATIN_FILLER and all(w in y["raw"] for w in x["latin"] - _LATIN_FILLER) for x, y in ((a, b), (b, a)))
+        if named and len(small) >= 2 and shared >= 0.4:
+            return True
         # the longer the title they agree on, the less the text has to prove
-        return shared >= (0.75 if small == big and len(small) >= 3 else 0.85)
+        return shared >= (0.75 if len(small) >= 3 else 0.85)
 
     gone = 0
     kept: list[dict] = []

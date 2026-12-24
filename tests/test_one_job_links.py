@@ -148,3 +148,22 @@ def test_a_boards_prompt_is_not_a_company():
                 "Company Name not specified", "No company name mentioned"):
         assert not db._clean_employer_val(bad) and settle_employer(bad, "jobs_in_istanbul", "") is None
     assert db._clean_employer_val("Faruk Logistics") == "Faruk Logistics"
+
+
+def test_put_up_again_weeks_later_only_word_for_word(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    _tr(con, "موظفة مراسلات تجارية للعمل في شركة نقل", "jobsintr", phones=["05337193139"], day="2026-11-25",
+        raw=_AD + " تأمين صحي مواصلات مؤمنة عطلة أسبوعية يومين")
+    _tr(con, "موظفة مراسلات تجارية", "jobs_in_istanbul", raw=_AD + " تأمين صحي مواصلات مؤمنة عطلة أسبوعية يومين")
+    assert db.merge_reposted_ads(con) == 1
+
+
+def test_a_rewritten_ad_is_known_by_its_company(tmp_path):
+    con = db.connect(str(tmp_path / "t.db"))
+    a = ("مطلوب موظفة لشركة طيران وسياحة Palmyra Tourism شهادة جامعية في التسويق أو إدارة الأعمال أو السياحة لغة عربية "
+         "وإنجليزية وتركية خبرة حجوزات الطيران")
+    b = ("نبحث عن موظفة لديها شهادة جامعية في مجال التسويق أو إدارة الأعمال أو السياحة وينبغي أن تكون على دراية جيدة "
+         "باللغات عربية وإنجليزية وتركية ولديها معرفة ببرامج مكتبية")
+    _tr(con, "موظفة طيران وسياحة", "jobsintr", raw=a)
+    _tr(con, "موظفة طيران وسياحة في تركيا", "jobs_in_istanbul", raw=b, employer="Palmyra Tourism", day="2026-12-21")
+    assert db.merge_reposted_ads(con) == 1

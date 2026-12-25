@@ -6,6 +6,7 @@ set (a free key from jooble.org/api/about; it goes in the URL path, so it lives 
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import logging
 import os
@@ -109,7 +110,8 @@ def fetch_jooble_jobs(client: httpx.Client, key: str | None = None, pages: int =
     key = clean_key(key or os.environ.get("JOOBLE_API_KEY"))
     last_report.clear()
     last_report.update(at=datetime.now(timezone.utc).isoformat(timespec="seconds"), key=bool(key),
-                       whole_key=bool(_KEY_RE.fullmatch(key)))
+                       whole_key=bool(_KEY_RE.fullmatch(key)),
+                       mark=hashlib.sha256(key[:8].encode()).hexdigest()[:2])  # 1 of 256: only tells a new key from the old
     if not key:
         return []
     own = os.environ.get("JOOBLE_HOST", "").strip()
@@ -122,8 +124,14 @@ def fetch_jooble_jobs(client: httpx.Client, key: str | None = None, pages: int =
                     r = client.post(f"https://{host}/api/{key}", json={"keywords": q, "location": place, "page": str(page)}, timeout=20)
                     if r.status_code != 200:
                         rep["error"] = f"HTTP {r.status_code}"
+                        # a wall in front of the site, or the API itself saying no to the key?
+                        rep["by"] = " ".join(filter(None, (r.headers.get("server"), r.headers.get("cf-mitigated"),
+                                                           r.headers.get("content-type"), f"{len(r.content)}b")))[:90]
                         break
-                    items = (r.json() or {}).get("jobs") or []
+                    found = r.json() or {}
+                    items = found.get("jobs") or []
+                    rep.setdefault("total", {})[q] = found.get("totalCount")
+                    rep["places"] = sorted({*rep.get("places", []), *(_text(i.get("location"))[:30] for i in items)})[:12]
                 except (httpx.HTTPError, ValueError) as e:
                     rep["error"] = type(e).__name__  # never the message: it holds the URL, and the URL holds the key
                     break

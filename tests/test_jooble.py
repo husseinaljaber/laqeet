@@ -62,3 +62,4 @@ def test_key_pasted_with_quotes_and_report_without_it(monkeypatch):
     assert len(jobs) == 1 and all(u.endswith("/api/" + key) for u in asked)
     assert jooble.last_report["tr.jooble.org"]["error"] == "HTTP 403" and jooble.last_report["kept"] == 1
     assert key not in str(jooble.last_report) and jooble.last_report["jooble.org"]["no_arabic"]
+    assert jooble.last_report["whole_key"] is True

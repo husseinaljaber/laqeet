@@ -108,7 +108,8 @@ def _why_not(it: dict) -> str:
 def fetch_jooble_jobs(client: httpx.Client, key: str | None = None, pages: int = 2) -> list[Job]:
     key = clean_key(key or os.environ.get("JOOBLE_API_KEY"))
     last_report.clear()
-    last_report["key"] = bool(key)
+    last_report.update(at=datetime.now(timezone.utc).isoformat(timespec="seconds"), key=bool(key),
+                       whole_key=bool(_KEY_RE.fullmatch(key)))
     if not key:
         return []
     own = os.environ.get("JOOBLE_HOST", "").strip()

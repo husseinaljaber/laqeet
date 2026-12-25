@@ -1,0 +1,170 @@
+"""Open jobs in Syria and Turkey read from companies' own hiring pages, through Jobrona's public jobs API.
+
+Jobrona reads the hiring systems companies use (Workday, BambooHR, Workable, Oracle…) and gives the result as free JSON
+without a key; its robots.txt and llms.txt open /api/v1/public/jobs to everyone (30 list calls a minute). Each job
+carries the employer's own link, and that is the link we show. What needs care:
+  * places are matched by name only, so Damascus in Maryland or Oregon, Berea and Syracuse come out as «Syria»;
+  * in Turkey we keep what our users can really get: Arabic or the Arab market asked for (see company_ats).
+"""
+from __future__ import annotations
+
+import logging
+import re
+import time
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from .. import config, polite
+from .. import extract as ex
+from .. import taxonomy as tx
+from ..models import Job
+from .company_ats import UA
+from .ingo_ats import _infer_field_and_sub, _make_ats_job
+
+log = logging.getLogger("jobrona")
+
+API = "https://app.jobrona.com/api/v1/public/jobs"
+LIST_GAP = 2.1          # the API allows 30 list calls a minute
+SOURCE = "jobrona"
+
+# hiring page → (name shown, sector): the API often gives only the page's code for the employer
+EMPLOYERS: tuple[tuple[str, str, str], ...] = (
+    ("folkehjelp.", "المساعدات الشعبية النرويجية (NPA)", "ngo"),
+    ("unhcr.", "المفوضية السامية لشؤون اللاجئين (UNHCR)", "ngo"),
+    ("theirc.", "لجنة الإنقاذ الدولية (IRC)", "ngo"),
+    ("neareast.bamboohr", "مؤسسة الشرق الأدنى (NEF)", "ngo"),
+    ("ri.bamboohr", "منظمة الإغاثة الدولية (Relief International)", "ngo"),
+    ("ekum.fa.em2.oraclecloud", "المجلس النرويجي للاجئين (NRC)", "ngo"),
+    ("fa-evlj-saasfaprod1.", "المنظمة الدولية للهجرة (IOM)", "ngo"),
+    ("worldvision.", "منظمة الرؤية العالمية (World Vision)", "ngo"),
+    ("impactinitiatives.", "IMPACT Initiatives", "ngo"),
+    ("globalsurvivorsfund", "Global Survivors Fund", "ngo"),
+    ("civilians.bamboohr", "Center for Civilians in Conflict (CIVIC)", "ngo"),
+    ("war-child-alliance.", "منظمة وور تشايلد (War Child)", "ngo"),
+    ("goalglobal.org", "منظمة غول الدولية (GOAL Syria)", "ngo"),
+    ("workable.com/hi-jobs", "Handicap International", "ngo"),
+    ("workable.com/mag-international", "المجموعة الاستشارية للألغام (MAG)", "ngo"),
+    ("karamfoundation.", "Karam Foundation", "ngo"),
+    ("toters.bamboohr", "Toters", "private"),
+    ("ingotbrokers.", "INGOT Brokers", "private"),
+    ("maalthahb.", "Maison de MAA", "private"),
+    ("acuityinternational.", "Acuity International", "private"),
+)
+# Hiring pages known to work in Syria: a bare «Aleppo, Aleppo» there is the Syrian city
+_IN_SYRIA = ("ri.bamboohr", "neareast.bamboohr", "toters.bamboohr", "karamfoundation.")
+
+_SYRIA_RE = re.compile(r"\bsyrian?\b|سوري[اةّ]", re.I)
+_ELSEWHERE_RE = re.compile(r"\b(?:qatar|dubai|uae|saudi|riyadh|jeddah|dhahran|kuwait|oman|bahrain|cairo|egypt|lebanon|jordan)\b|"
+                           r"قطر|السعودي[ةه]|الإمارات|دبي|الكويت", re.I)
+_CODE_NAME_RE = re.compile(r"[/_]|\.fa\.|^company$|oraclecloud", re.I)
+_ARAB_WORK_RE = re.compile(r"\barabic\b|arapça|\bmena\b|\bgcc\b", re.I)
+_CLOSE_RE = re.compile(r"(?:clos(?:e|ing)\s+date|deadline\b(?:\s+for\s+applications?)?|apply\s+(?:by|before)|آخر\s+موعد)[^\d.]{0,45}?"
+                       r"(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+20\d\d|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+20\d\d|20\d\d-\d\d-\d\d)", re.I)
+
+
+def closing_date(text: str) -> str | None:
+    """The date the ad itself says it closes («Close Date: 2 January 2027», «January 5, 2027»)."""
+    m = _CLOSE_RE.search(text or "")
+    if not m:
+        return None
+    s = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|[.,]", "", m.group(1))
+    for f in ("%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(" ".join(s.split()), f).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _employer(d: dict) -> tuple[str | None, str]:
+    url = d.get("url") or ""
+    for part, name, sector in EMPLOYERS:
+        if part in url:
+            return name, sector
+    name = " ".join(str(d.get("company") or "").split())
+    return (None if not name or _CODE_NAME_RE.search(name) else name), "private"
+
+
+def to_job(d: dict, country: str) -> Job | None:
+    """One job of the API as ours, or None when it is not really in the country, closed, or nameless."""
+    url, title, body = d.get("url") or "", d.get("title") or "", d.get("description") or ""
+    countries = d.get("countries") or []
+    if not url.startswith("https://") or "jobrona.com" in url or d.get("unconfirmed") or country.upper() not in countries or len(countries) > 3:
+        return None
+    raw = " / ".join(str(x.get("raw") or "") for x in d.get("locations") or [])
+    text = f"{title}\n{body}"
+    if country == "sy":
+        if not (_SYRIA_RE.search(raw) or any(p in url for p in _IN_SYRIA) or _SYRIA_RE.search(title) or (not raw and _SYRIA_RE.search(text))):
+            return None
+        if _ELSEWHERE_RE.search(title):
+            return None  # «Hairstylist (Luxury Salon – Qatar)»: recruited in Aleppo, the work is abroad
+        places = tx.cities_from_text(raw) or tx.cities_from_text(
+            " ".join(str(x.get(k) or "") for x in d.get("locations") or [] for k in ("city", "region_name"))) or tx.cities_from_text(title)
+        cities = places or ["عدة محافظات"]
+    else:
+        if not _ARAB_WORK_RE.search(text) or _ELSEWHERE_RE.search(title) or countries[0] != "TR" and "TR" not in countries[:2]:
+            return None
+        cities = tx.tr_cities_from_text(raw) or ["عدة ولايات في تركيا"]
+    employer, sector = _employer(d)
+    if not employer:
+        return None
+    remote = d.get("remote_type") == "remote"
+    job = _make_ats_job(
+        title=title, source=SOURCE, employer=employer, country=country, cities=cities, apply_url=url, details_url=url,
+        posted_at=(d.get("posted_at") or "")[:19] + "+00:00" if d.get("posted_at") else None,
+        deadline=closing_date(body) or None,
+        body_text=f"{title}\n{raw}\n{body}"[:9000], default_field="ngo" if sector == "ngo" else "other",
+        tags=(["منظمات دولية"] if sector == "ngo" else ["شركات"]) + (["عن بعد"] if remote else []), confidence=0.95,
+    )
+    if job:
+        job.sector = sector
+        # by the title alone: these long English ads say «delivery» and «systems» in every second line
+        by_title, sub = _infer_field_and_sub(job.title, "", default_field="other")
+        job.field, job.subfield = (by_title, sub) if by_title != "other" else ("ngo" if sector == "ngo" else "business", None)
+    return job
+
+
+def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, budget: float | None = None) -> list[Job]:
+    """Syria: everything open. Turkey: the newest ads. The quick pass reads only what was posted in the last three days."""
+    own = client is None
+    c = client or polite.Client(headers={"User-Agent": UA}, timeout=25, follow_redirects=True)
+    stop = time.monotonic() + (budget or (75 if quick else 600))
+    since = (datetime.now(timezone.utc) - timedelta(days=3 if quick else config.FORMAL_DAYS)).date().isoformat()
+    seen: dict[str, Job] = {}
+    try:
+        for country, pages in (("sy", 2 if quick else 15), ("tr", 2 if quick else 25)):
+            items: list[dict] = []
+            for page in range(1, pages + 1):
+                if page > 1 or country == "tr":
+                    time.sleep(LIST_GAP)
+                r = c.get(API, params={"country": country.upper(), "page": page}, timeout=25)
+                if r.status_code != 200:
+                    log.warning("jobrona %s page %d: HTTP %d", country, page, r.status_code)
+                    break
+                got = r.json().get("items") or []
+                fresh = [i for i in got if (i.get("posted_at") or "")[:10] >= since]
+                items += fresh
+                if len(got) < 20 or not fresh or time.monotonic() > stop:
+                    break
+            for it in items:
+                if time.monotonic() > stop:
+                    log.info("jobrona: out of time in %s", country)
+                    break
+                if country == "sy" and re.search(r"canonical", it.get("company") or "", re.I):
+                    continue
+                try:
+                    r = c.get(f"{API}/{it['id']}", timeout=20)
+                    job = to_job(r.json(), country) if r.status_code == 200 else None
+                except (httpx.HTTPError, ValueError, KeyError) as e:
+                    log.debug("jobrona %s: %s", it.get("id"), e)
+                    continue
+                # one job is often listed twice: «Damascus» and «Remote», or once per hiring-page language
+                key = f"{job.title}|{job.employer}|{','.join(job.cities)}".lower() if job else ""
+                if job and (key not in seen or job.deadline and not seen[key].deadline):
+                    seen[key] = job
+    finally:
+        if own:
+            c.close()
+    log.info("jobrona: %d jobs", len(seen))
+    return list(seen.values())

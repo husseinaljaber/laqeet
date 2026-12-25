@@ -114,6 +114,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "hpu_uni": "جامعة الحواش الخاصة (HPU)",
     "au_uni": "جامعة الأندلس الخاصة للعلوم الطبية",
     "httpOrganizationalExamTemplates": "بنك نماذج امتحانات المنظمات والوظائف",
+    "jobrona": "صفحات التوظيف عند الشركات والمنظمات نفسها",
     # company careers pages (app/sources/company_ats.py)
     "co_trendyol": "صفحة توظيف Trendyol",
     "co_insiderone": "صفحة توظيف Insider",

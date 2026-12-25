@@ -34,13 +34,14 @@ from .sources.reliefweb import fetch_reliefweb_jobs
 from .sources.turkey_portals import fetch_all_tr_portal_jobs
 from .sources.remote_jobs import fetch_remote_jobs
 from .sources.company_ats import fetch_company_ats_jobs
+from .sources.jobrona import fetch_jobrona_jobs
 
 from .sources.web_portals import fetch_all_web_portal_jobs
 from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 
 log = logging.getLogger("collect")
 # Jobs from APIs whose terms say to use the job link exactly as given (these boards also block link checkers)
-LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa"})
+LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa", "jobrona"})
 
 
 class PoliteClient(polite.Client):
@@ -209,7 +210,7 @@ def read_channel(channel: str, client: httpx.Client, stop_id: int, since: str, m
 # One collection in steps, each its own short process on the free server (api._collect_apart): what a step used goes
 # back to the system when it ends.
 PARTS = ("channels", "reliefweb", "ingo_ats", "web_portals:1/4", "web_portals:2/4", "web_portals:3/4", "web_portals:4/4",
-         "turkey_portals", "remote_jobs", "company_ats", "finish")
+         "turkey_portals", "remote_jobs", "company_ats", "jobrona", "finish")
 
 
 def collect(offline: bool = False, quick: bool = False, verify_limit: int | None = None,
@@ -269,6 +270,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
                 ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),
+                ("jobrona", lambda c, cache=None: fetch_jobrona_jobs(c, quick=quick)),
             ):
                 if group and group != key:
                     continue

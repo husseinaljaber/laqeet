@@ -51,6 +51,8 @@ EMPLOYERS: tuple[tuple[str, str, str], ...] = (
     ("maalthahb.", "Maison de MAA", "private"),
     ("acuityinternational.", "Acuity International", "private"),
     ("cnx.wd1.", "Concentrix", "private"),
+    ("gehc.wd5.", "GE HealthCare", "private"),
+    ("rippling.com/yaqeencareers", "Yaqeen Institute", "ngo"),
 )
 # Turkey has thousands of open jobs there and few suit our users, so besides the newest ones we ask for the words
 # that matter and read the kinds of work where Arabic is asked for
@@ -65,6 +67,11 @@ _IN_SYRIA = ("ri.bamboohr", "neareast.bamboohr", "toters.bamboohr", "karamfounda
 _SYRIA_RE = re.compile(r"\bsyrian?\b|سوري[اةّ]", re.I)
 _ELSEWHERE_RE = re.compile(r"\b(?:qatar|dubai|uae|saudi|riyadh|jeddah|dhahran|kuwait|oman|bahrain|cairo|egypt|lebanon|jordan)\b|"
                            r"قطر|السعودي[ةه]|الإمارات|دبي|الكويت", re.I)
+_STAFF_ONLY_RE = re.compile(r"\binternal\s+(?:applicants?|candidates?)\b", re.I)
+_TITLE_NOISE_RE = re.compile(r"\s*\(external\s+(?:applicants?|candidates?)\)|^\W*we\s+are\s+hiring\W+", re.I)
+# In these titles «programme» is not software and «delivery» is not a courier
+_NOT_CODE_RE = re.compile(r"\bprogram(?:me)?s?\s+(?:director|manager|officer|coordinator|assistant|lead|head)\b", re.I)
+_NOT_COURIER_RE = re.compile(r"\bdelivery\b(?!.*\b(?:driver|rider|courier)\b)", re.I)
 _CODE_NAME_RE = re.compile(r"[/_]|\.fa\.|^company$|oraclecloud", re.I)
 _ARAB_WORK_RE = re.compile(r"\barabic\b|arapça|\bmena\b|\bgcc\b", re.I)
 _CLOSE_RE = re.compile(r"(?:clos(?:e|ing)\s+date|deadline\b(?:\s+for\s+applications?)?|apply\s+(?:by|before)|آخر\s+موعد)[^\d.]{0,45}?"
@@ -96,9 +103,9 @@ def _employer(d: dict) -> tuple[str | None, str]:
 
 def to_job(d: dict, country: str) -> Job | None:
     """One job of the API as ours, or None when it is not really in the country, closed, or nameless."""
-    url, title, body = d.get("url") or "", d.get("title") or "", d.get("description") or ""
+    url, title, body = d.get("url") or "", _TITLE_NOISE_RE.sub("", d.get("title") or ""), d.get("description") or ""
     countries = d.get("countries") or []
-    if not url.startswith("https://") or "jobrona.com" in url or "internal-job-postings" in url or d.get("unconfirmed") or country.upper() not in countries or len(countries) > 3:
+    if not url.startswith("https://") or "jobrona.com" in url or "internal-job-postings" in url or d.get("unconfirmed") or _STAFF_ONLY_RE.search(title) or country.upper() not in countries or len(countries) > 3:
         return None
     seen = (d.get("seen_live_at") or "")[:10]
     today = datetime.now(timezone.utc).date()
@@ -134,7 +141,9 @@ def to_job(d: dict, country: str) -> Job | None:
         job.sector = sector
         job.seen_open = seen or None
         # by the title alone: these long English ads say «delivery» and «systems» in every second line
-        by_title, sub = _infer_field_and_sub(job.title, "", default_field="other")
+        by_title, sub = _infer_field_and_sub(_NOT_COURIER_RE.sub("", job.title), "", default_field="other")
+        if by_title == "computer" and _NOT_CODE_RE.search(job.title):
+            by_title = "other"
         job.field, job.subfield = (by_title, sub) if by_title != "other" else ("ngo" if sector == "ngo" else "business", None)
     return job
 
@@ -154,7 +163,7 @@ def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, 
     reads only what was posted in the last three days."""
     own = client is None
     c = client or polite.Client(headers={"User-Agent": UA}, timeout=25, follow_redirects=True)
-    stop = time.monotonic() + (budget or (75 if quick else 600))
+    stop = time.monotonic() + (budget or (75 if quick else 1200))
     today = datetime.now(timezone.utc).date()
     seen: dict[str, Job] = {}
     read: set[str] = set()

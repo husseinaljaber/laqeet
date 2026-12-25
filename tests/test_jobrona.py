@@ -92,6 +92,15 @@ def test_turkey_is_searched_for_arabic_and_no_ad_is_opened_twice(monkeypatch):
     assert {"arabic", "arapça"} <= {p.get("q") for p in asked} and "sales" in {p.get("role") for p in asked}
 
 
+def test_titles_are_read_as_what_they_mean():
+    f = lambda t: J.to_job(_d(title=t), "sy").field
+    assert f("Programme Director") not in ("computer", "driving")
+    assert f("Service and Solution Delivery Specialist") != "driving" and f("Delivery Driver") == "driving"
+    assert J.to_job(_d(title="Research Manager (Internal Applicants)"), "sy") is None
+    assert J.to_job(_d(title="Research Manager (External Applicants)"), "sy").title == "Research Manager"
+    assert J.to_job(_d(title="Internal Auditor"), "sy")
+
+
 def test_closing_date():
     assert J.closing_date("Close Date: 2 January 2027\nJob Profile") == "2027-01-02"
     assert J.closing_date("Deadline for Applications\nJanuary 5, 2027") == "2027-01-05"

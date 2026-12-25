@@ -512,7 +512,7 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
 @app.get("/api/health")
 def health():
     out = {"ok": True, "updated_at": db.get_meta(con, "updated_at"), "memory_mb": mem.rss_mb(),
-           "last_round": dict(_last_round)}
+           "last_round": dict(_last_round), "jooble": json.loads(db.get_meta(con, "jooble_report") or "null")}
     from . import persist
     if persist.configured():  # no secrets: only whether saving to Turso works and when it last saved
         k = persist.keeper()

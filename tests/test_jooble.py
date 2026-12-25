@@ -44,3 +44,21 @@ def test_fetch_is_off_without_key_and_never_needs_network(monkeypatch):
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:
         jobs = jooble.fetch_jooble_jobs(c, key="k3y", pages=1)
     assert len(jobs) == 1
+
+
+def test_key_pasted_with_quotes_and_report_without_it(monkeypatch):
+    monkeypatch.delenv("JOOBLE_HOST", raising=False)
+    key = "00000000-1111-2222-3333-444444444444"
+    asked = []
+
+    def handler(req):
+        asked.append(str(req.url))
+        if req.url.host == "tr.jooble.org":
+            return httpx.Response(403)
+        return httpx.Response(200, json={"jobs": [_item(), _item(title="Arabacı", snippet="şoför")]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        jobs = jooble.fetch_jooble_jobs(c, key=f' "{key}" ', pages=1)
+    assert len(jobs) == 1 and all(u.endswith("/api/" + key) for u in asked)
+    assert jooble.last_report["tr.jooble.org"]["error"] == "HTTP 403" and jooble.last_report["kept"] == 1
+    assert key not in str(jooble.last_report) and jooble.last_report["jooble.org"]["no_arabic"]

@@ -361,7 +361,7 @@ _ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free 
     r"https?://(?:www\.)?job\.sy/company/vacancy/view\.php\?id=\d+$"
 )
 # Jooble is the one aggregator we list on purpose, through its API and its own job links («عبر Jooble»)
-JOOBLE_LINK_RE = r"https?://(?:[a-z]{2}\.)?jooble\.org/(?:desc|away)/-?\d+[^\s]*"
+JOOBLE_LINK_RE = r"https?://(?:[a-z]{2}\.)?jooble\.org/(?:desc|away|jdp)/-?\d+[^\s]*"
 # Remote-job boards we list through their public APIs (app/sources/remote_jobs.py): their job pages are the source
 HIMALAYAS_JOB_RE = r"https?://(?:www\.)?himalayas\.app/companies/[a-z0-9-]+/jobs/[a-z0-9-]+/?"
 JOBICY_JOB_RE = r"https?://(?:www\.)?jobicy\.com/jobs/\d+-[a-z0-9-]+/?"

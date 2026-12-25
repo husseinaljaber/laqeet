@@ -82,29 +82,64 @@ def job_from_item(it: dict) -> Job | None:
     )
 
 
+# A key made on jooble.org may answer for one country's site only: the Turkish one first, then the general one
+HOSTS = (("tr.jooble.org", ""), ("jooble.org", "Turkey"))
+_KEY_RE = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
+# What the last call brought, in numbers only (shown in /api/health, so never the key or a URL)
+last_report: dict = {}
+
+
+def clean_key(value: str | None) -> str:
+    """The key as pasted from Jooble's mail: without the quotes, spaces or words around it."""
+    value = (value or "").strip()
+    m = _KEY_RE.search(value)
+    return m.group(0) if m else value.strip("\"'“”«» ")
+
+
+def _why_not(it: dict) -> str:
+    """The reason job_from_item left a result out, for the report."""
+    if not re.match(da.JOOBLE_LINK_RE, (it.get("link") or "").strip(), re.I):
+        return "link"
+    if _posted(it.get("updated")) == "":
+        return "old"
+    return "no_arabic"
+
+
 def fetch_jooble_jobs(client: httpx.Client, key: str | None = None, pages: int = 2) -> list[Job]:
-    key = key or os.environ.get("JOOBLE_API_KEY", "").strip()
+    key = clean_key(key or os.environ.get("JOOBLE_API_KEY"))
+    last_report.clear()
+    last_report["key"] = bool(key)
     if not key:
         return []
-    host = os.environ.get("JOOBLE_HOST", "jooble.org").strip() or "jooble.org"
-    url = f"https://{host}/api/{key}"
-    seen: set[str] = set()
-    jobs: list[Job] = []
-    for q in QUERIES:
-        for page in range(1, pages + 1):
-            try:
-                r = client.post(url, json={"keywords": q, "location": "Türkiye", "page": str(page)}, timeout=20)
-                r.raise_for_status()
-                items = (r.json() or {}).get("jobs") or []
-            except (httpx.HTTPError, ValueError) as e:
-                log.warning("jooble %r page %d failed: %s", q, page, type(e).__name__)  # never log the URL: it holds the key
-                break
-            for it in items:
-                j = job_from_item(it)
-                if j and j.post_url not in seen:
-                    seen.add(j.post_url)
-                    jobs.append(j)
-            if len(items) < 20:
-                break
-    log.info("jooble yielded %d jobs", len(jobs))
-    return jobs
+    own = os.environ.get("JOOBLE_HOST", "").strip()
+    jobs: dict[str, Job] = {}
+    for host, place in ((own, "Türkiye"),) if own else HOSTS:
+        rep = last_report[host] = {"received": 0}
+        for q in QUERIES:
+            for page in range(1, pages + 1):
+                try:
+                    r = client.post(f"https://{host}/api/{key}", json={"keywords": q, "location": place, "page": str(page)}, timeout=20)
+                    if r.status_code != 200:
+                        rep["error"] = f"HTTP {r.status_code}"
+                        break
+                    items = (r.json() or {}).get("jobs") or []
+                except (httpx.HTTPError, ValueError) as e:
+                    rep["error"] = type(e).__name__  # never the message: it holds the URL, and the URL holds the key
+                    break
+                rep["received"] += len(items)
+                for it in items:
+                    j = job_from_item(it)
+                    if j:
+                        jobs.setdefault(j.post_url, j)
+                    else:
+                        why = _why_not(it)
+                        rep[why] = rep.get(why, 0) + 1
+                if len(items) < 20:
+                    break
+            if rep.get("error") == "HTTP 403":
+                break  # the key is refused here: the other words would be too
+        if jobs:
+            break
+    last_report["kept"] = len(jobs)
+    log.info("jooble: %s", last_report)
+    return list(jobs.values())

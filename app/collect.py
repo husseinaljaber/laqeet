@@ -34,6 +34,7 @@ from .sources.reliefweb import fetch_reliefweb_jobs
 from .sources.turkey_portals import fetch_all_tr_portal_jobs
 from .sources.remote_jobs import fetch_remote_jobs
 from .sources.company_ats import fetch_company_ats_jobs
+from .sources import jooble
 from .sources.jobrona import fetch_jobrona_jobs
 
 from .sources.web_portals import fetch_all_web_portal_jobs
@@ -209,7 +210,7 @@ def read_channel(channel: str, client: httpx.Client, stop_id: int, since: str, m
 
 # One collection in steps, each its own short process on the free server (api._collect_apart): what a step used goes
 # back to the system when it ends.
-PARTS = ("channels", "reliefweb", "ingo_ats", "web_portals:1/4", "web_portals:2/4", "web_portals:3/4", "web_portals:4/4",
+PARTS = ("channels", "jooble", "reliefweb", "ingo_ats", "web_portals:1/4", "web_portals:2/4", "web_portals:3/4", "web_portals:4/4",
          "turkey_portals", "remote_jobs", "company_ats", "jobrona", "finish")
 
 
@@ -264,6 +265,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
         if not offline:
             today = date.today().isoformat()
             for key, fn in (
+                ("jooble", lambda c, cache=None: jooble.fetch_jooble_jobs(c, pages=1 if quick else 2)),
                 ("reliefweb", fetch_reliefweb_jobs),
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
                 ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick, piece=piece)),
@@ -276,6 +278,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     continue
                 try:
                     batch = fn(resolve_client, cache=resolve_cache)
+                    if key == "jooble":
+                        db.set_meta(con, "jooble_report", json.dumps(jooble.last_report))
                     db.record_batch_health(con, key, batch, whole=piece[1] == 1)
                     # Resolve external links BEFORE opening the SQLite write transaction so concurrent web requests never block.
                     ready = [

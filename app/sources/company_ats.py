@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from .. import polite
+from .. import config, polite
 from ..models import Job
 from .ingo_ats import _clean_html_text, _detect_sy_or_tr, _is_recent_iso, _make_ats_job
 
@@ -75,7 +75,7 @@ def _job(*, source: str, employer: str, title: str, url: str, apply_url: str, lo
     where = _detect_sy_or_tr(loc)
     if not where or not url.startswith("https://"):
         return None
-    if posted and not _is_recent_iso(posted):
+    if posted and not _is_recent_iso(posted, config.HISTORY_DAYS):
         return None
     country, cities = where
     if country == "tr" and not _OPEN_TO_ARABS_RE.search(f"{title}\n{body}"):
@@ -88,6 +88,7 @@ def _job(*, source: str, employer: str, title: str, url: str, apply_url: str, lo
     )
     if job:
         job.sector = "private"
+        job.seen_open = datetime.now(timezone.utc).date().isoformat()  # the board lists only what is open now
     return job
 
 
@@ -152,7 +153,7 @@ def smartrecruiters_jobs(c: httpx.Client, company: str, employer: str) -> list[J
             lo = it.get("location") or {}
             loc = " ".join(filter(None, [lo.get("city"), lo.get("region"), {"tr": "Turkey", "sy": "Syria"}[country]]))
             posted = _iso(it.get("releasedDate"))
-            if posted and not _is_recent_iso(posted):
+            if posted and not _is_recent_iso(posted, config.HISTORY_DAYS):
                 continue
             body = ""
             try:  # the list has no description: read the one posting

@@ -50,7 +50,15 @@ EMPLOYERS: tuple[tuple[str, str, str], ...] = (
     ("ingotbrokers.", "INGOT Brokers", "private"),
     ("maalthahb.", "Maison de MAA", "private"),
     ("acuityinternational.", "Acuity International", "private"),
+    ("cnx.wd1.", "Concentrix", "private"),
 )
+# Turkey has thousands of open jobs there and few suit our users, so besides the newest ones we ask for the words
+# that matter and read the kinds of work where Arabic is asked for
+TR_WORDS = ("arabic", "arapça", "mena", "gcc", "middle east")
+TR_ROLES = ("sales", "customer_support", "customer_success", "marketing", "operations", "content_writing", "hospitality_food",
+            "admin_office", "education", "healthcare_clinical", "project_management", "hr_recruiting", "logistics_warehouse",
+            "retail_store", "personal_services", "community")
+SEEN_WITHIN = 3         # days: an ad older than FORMAL_DAYS counts only if its page was seen open this recently
 # Hiring pages known to work in Syria: a bare «Aleppo, Aleppo» there is the Syrian city
 _IN_SYRIA = ("ri.bamboohr", "neareast.bamboohr", "toters.bamboohr", "karamfoundation.")
 
@@ -90,8 +98,13 @@ def to_job(d: dict, country: str) -> Job | None:
     """One job of the API as ours, or None when it is not really in the country, closed, or nameless."""
     url, title, body = d.get("url") or "", d.get("title") or "", d.get("description") or ""
     countries = d.get("countries") or []
-    if not url.startswith("https://") or "jobrona.com" in url or d.get("unconfirmed") or country.upper() not in countries or len(countries) > 3:
+    if not url.startswith("https://") or "jobrona.com" in url or "internal-job-postings" in url or d.get("unconfirmed") or country.upper() not in countries or len(countries) > 3:
         return None
+    seen = (d.get("seen_live_at") or "")[:10]
+    today = datetime.now(timezone.utc).date()
+    if (d.get("posted_at") or "9999")[:10] < (today - timedelta(days=config.FORMAL_DAYS)).isoformat() and \
+            seen < (today - timedelta(days=SEEN_WITHIN)).isoformat():
+        return None  # an old ad nobody has seen open lately
     raw = " / ".join(str(x.get("raw") or "") for x in d.get("locations") or [])
     text = f"{title}\n{body}"
     if country == "sy":
@@ -119,52 +132,74 @@ def to_job(d: dict, country: str) -> Job | None:
     )
     if job:
         job.sector = sector
+        job.seen_open = seen or None
         # by the title alone: these long English ads say «delivery» and «systems» in every second line
         by_title, sub = _infer_field_and_sub(job.title, "", default_field="other")
         job.field, job.subfield = (by_title, sub) if by_title != "other" else ("ngo" if sector == "ngo" else "business", None)
     return job
 
 
+def _searches(country: str, quick: bool) -> list[tuple[dict, int, int]]:
+    """(what to ask for, pages, how many days back) for one country."""
+    if country == "sy":
+        return [({}, 2 if quick else 15, 3 if quick else config.HISTORY_DAYS)]
+    words = [({"q": w}, 1 if quick else 3, 3 if quick else config.HISTORY_DAYS) for w in TR_WORDS]
+    if quick:
+        return words + [({}, 2, 3)]
+    return words + [({"role": x}, 15, config.FORMAL_DAYS) for x in TR_ROLES] + [({}, 25, config.FORMAL_DAYS)]
+
+
 def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, budget: float | None = None) -> list[Job]:
-    """Syria: everything open. Turkey: the newest ads. The quick pass reads only what was posted in the last three days."""
+    """Everything still open in Syria, and in Turkey the ads that ask for Arabic or the Arab market. The quick pass
+    reads only what was posted in the last three days."""
     own = client is None
     c = client or polite.Client(headers={"User-Agent": UA}, timeout=25, follow_redirects=True)
     stop = time.monotonic() + (budget or (75 if quick else 600))
-    since = (datetime.now(timezone.utc) - timedelta(days=3 if quick else config.FORMAL_DAYS)).date().isoformat()
+    today = datetime.now(timezone.utc).date()
     seen: dict[str, Job] = {}
+    read: set[str] = set()
     try:
-        for country, pages in (("sy", 2 if quick else 15), ("tr", 2 if quick else 25)):
-            items: list[dict] = []
-            for page in range(1, pages + 1):
-                if page > 1 or country == "tr":
-                    time.sleep(LIST_GAP)
-                r = c.get(API, params={"country": country.upper(), "page": page}, timeout=25)
-                if r.status_code != 200:
-                    log.warning("jobrona %s page %d: HTTP %d", country, page, r.status_code)
-                    break
-                got = r.json().get("items") or []
-                fresh = [i for i in got if (i.get("posted_at") or "")[:10] >= since]
-                items += fresh
-                if len(got) < 20 or not fresh or time.monotonic() > stop:
-                    break
-            for it in items:
-                if time.monotonic() > stop:
-                    log.info("jobrona: out of time in %s", country)
-                    break
-                if country == "sy" and re.search(r"canonical", it.get("company") or "", re.I):
-                    continue
-                try:
-                    r = c.get(f"{API}/{it['id']}", timeout=20)
-                    job = to_job(r.json(), country) if r.status_code == 200 else None
-                except (httpx.HTTPError, ValueError, KeyError) as e:
-                    log.debug("jobrona %s: %s", it.get("id"), e)
-                    continue
-                # one job is often listed twice: «Damascus» and «Remote», or once per hiring-page language
-                key = f"{job.title}|{job.employer}|{','.join(job.cities)}".lower() if job else ""
-                if job and (key not in seen or job.deadline and not seen[key].deadline):
-                    seen[key] = job
+        for country in ("sy", "tr"):
+            for ask, pages, days in _searches(country, quick):
+                since = (today - timedelta(days=days)).isoformat()
+                items: list[dict] = []
+                for page in range(1, pages + 1):
+                    if time.monotonic() > stop:
+                        break
+                    if page > 1 or country == "tr":
+                        time.sleep(LIST_GAP)
+                    try:
+                        r = c.get(API, params={"country": country.upper(), "page": page, **ask}, timeout=25)
+                        got = r.json().get("items") or [] if r.status_code == 200 else None
+                    except (httpx.HTTPError, ValueError) as e:
+                        r, got = None, None
+                        log.debug("jobrona %s %s: %s", country, ask, e)
+                    if got is None:
+                        log.warning("jobrona %s %s page %d: HTTP %s", country, ask, page, r.status_code if r is not None else "-")
+                        break
+                    fresh = [i for i in got if (i.get("posted_at") or "")[:10] >= since]
+                    items += fresh
+                    if len(got) < 20 or not fresh:
+                        break
+                for it in items:
+                    if time.monotonic() > stop:
+                        log.info("jobrona: out of time in %s", country)
+                        break
+                    if it["id"] in read or country == "sy" and re.search(r"canonical", it.get("company") or "", re.I):
+                        continue
+                    read.add(it["id"])
+                    try:
+                        r = c.get(f"{API}/{it['id']}", timeout=20)
+                        job = to_job(r.json(), country) if r.status_code == 200 else None
+                    except (httpx.HTTPError, ValueError, KeyError) as e:
+                        log.debug("jobrona %s: %s", it.get("id"), e)
+                        continue
+                    # one job is often listed twice: «Damascus» and «Remote», or once per hiring-page language
+                    key = f"{job.title}|{job.employer}|{','.join(job.cities)}".lower() if job else ""
+                    if job and (key not in seen or job.deadline and not seen[key].deadline):
+                        seen[key] = job
     finally:
         if own:
             c.close()
-    log.info("jobrona: %d jobs", len(seen))
+    log.info("jobrona: %d jobs from %d ads", len(seen), len(read))
     return list(seen.values())

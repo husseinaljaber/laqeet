@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from app import config, db
 from app.sources import jobrona as J
 
 NOW = datetime.now(timezone.utc).isoformat()
@@ -39,6 +40,56 @@ def test_turkey_only_when_arabic_or_the_arab_market_is_asked_for():
     j = J.to_job(_d(**tr, description="Fluent Arabic is required"), "tr")
     assert j.country == "tr" and j.cities == ["إسطنبول"]
     assert J.to_job(_d(**tr, title="Engineer - Dhahran", description="Arabic"), "tr") is None
+
+
+def _ago(n):
+    return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat()
+
+
+def test_an_old_ad_counts_only_while_its_page_is_still_seen_open():
+    assert J.to_job(_d(posted_at=_ago(60)), "sy") is None
+    assert J.to_job(_d(posted_at=_ago(60), seen_live_at=_ago(10)), "sy") is None
+    j = J.to_job(_d(posted_at=_ago(60), seen_live_at=_ago(1)), "sy")
+    assert j.seen_open == _ago(1)[:10]
+    assert db.expires_on(j) == _ago(1 - config.SEEN_OPEN_DAYS)[:10]
+    j.deadline = _ago(-2)[:10]
+    assert db.expires_on(j) == j.deadline   # a real closing date wins
+    assert J.to_job(_d(url="https://philips.wd3.myworkdayjobs.com/internal-job-postings-list/job/1"), "sy") is None
+
+
+def test_a_job_that_ran_out_by_age_comes_back_when_its_page_lists_it_but_not_after_its_deadline(tmp_path):
+    con = db.connect(tmp_path / "t.db")
+    status = lambda i: con.execute("SELECT status FROM jobs WHERE id=?", (i,)).fetchone()[0]
+    i, _ = db.upsert(con, J.to_job(_d(posted_at=_ago(29)), "sy"))
+    con.execute("UPDATE jobs SET posted_at=?, expires_on=?, status='expired' WHERE id=?", (_ago(40), _ago(10)[:10], i))
+    again = lambda **kw: db.upsert(con, J.to_job(_d(posted_at=_ago(40), **kw), "sy"))
+    assert again(seen_live_at=_ago(0)) == (i, False) and status(i) == "live"
+    con.execute("UPDATE jobs SET status='expired', expires_on=? WHERE id=?", (_ago(0)[:10], i))
+    again(seen_live_at=_ago(0))
+    assert status(i) == "expired"           # we found its page closed today: yesterday's sighting doesn't reopen it
+    con.execute("UPDATE jobs SET expires_on=?, deadline=? WHERE id=?", (_ago(10)[:10], _ago(10)[:10], i))
+    again(seen_live_at=_ago(0))
+    assert status(i) == "expired"
+
+
+def test_turkey_is_searched_for_arabic_and_no_ad_is_opened_twice(monkeypatch):
+    monkeypatch.setattr(J, "LIST_GAP", 0)
+    asked, opened = [], []
+
+    def handler(req):
+        p = dict(req.url.params)
+        if req.url.path.endswith("/jobs"):
+            asked.append(p)
+            hit = p["country"] == "TR" and p.get("role") != "sales"
+            return httpx.Response(200, json={"items": [{"id": "t", "posted_at": NOW}] if hit else []})
+        opened.append(req.url.path)
+        return httpx.Response(200, json=_d(countries=["TR"], description="Arabic", company="CNX", locations=[{"raw": "Istanbul"}],
+                                           url="https://cnx.wd1.myworkdayjobs.com/external_global/job/x"))
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        jobs = J.fetch_jobrona_jobs(c)
+    assert [j.employer for j in jobs] == ["Concentrix"] and len(opened) == 1
+    assert {"arabic", "arapça"} <= {p.get("q") for p in asked} and "sales" in {p.get("role") for p in asked}
 
 
 def test_closing_date():

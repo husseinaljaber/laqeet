@@ -1127,7 +1127,10 @@ def expires_on(job: Job) -> str:
     if job.deadline:
         return min(job.deadline, max_day)
     short = job.kind == "quick" or contact_only(getattr(job, "apply_types", None))
-    return min((start + timedelta(days=config.QUICK_DAYS if short else config.FORMAL_DAYS)).isoformat(), max_day)
+    end = (start + timedelta(days=config.QUICK_DAYS if short else config.FORMAL_DAYS)).isoformat()
+    if job.seen_open:  # still on the employer's own page: it stays while it is seen there, whatever its age
+        end = max(end, (date.fromisoformat(job.seen_open[:10]) + timedelta(days=config.SEEN_OPEN_DAYS)).isoformat())
+    return min(end, max_day)
 
 
 def _apply_str(job: Job) -> str:
@@ -1463,7 +1466,9 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         eff_dl = jd.get("deadline") if has_valid_new_dl else (row["deadline"] or jd.get("deadline"))
         if eff_dl:
             merged["deadline"] = eff_dl  # the card shows the date the lists go by, also when the employer extends it
-        if row["status"] == "expired" and not has_valid_new_dl:
+        # Ran out by age (or its page was down) and the employer's page has listed it since: it is open again
+        reopened = bool(job.seen_open and not old_expired_dl and job.seen_open[:10] > (row["expires_on"] or "")[:10] and closes >= today_str)
+        if row["status"] == "expired" and not has_valid_new_dl and not reopened:
             new_exp = row["expires_on"] or closes
             new_status = "expired"
         else:

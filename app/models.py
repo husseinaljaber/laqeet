@@ -25,6 +25,7 @@ class Job:
     shift: str | None = None
     salary: str | None = None
     deadline: str | None = None      # YYYY-MM-DD
+    seen_open: str | None = None     # YYYY-MM-DD: last day the employer's own page still listed it
     kind: str = "formal"             # formal (apply by deadline) | quick (call/WhatsApp, fills fast)
     apply_url: str | None = None
     phones: list[str] = dc_field(default_factory=list)

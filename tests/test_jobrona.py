@@ -101,6 +101,28 @@ def test_titles_are_read_as_what_they_mean():
     assert J.to_job(_d(title="Internal Auditor"), "sy")
 
 
+def test_misfiled_russian_ads_are_not_opened_and_a_busy_api_is_asked_again(monkeypatch):
+    monkeypatch.setattr(J, "LIST_GAP", 0)
+    monkeypatch.setattr(J.time, "sleep", lambda s: None)
+    asked, opened = [], []
+
+    def handler(req):
+        p = dict(req.url.params)
+        if not req.url.path.endswith("/jobs"):
+            opened.append(req.url.path.rsplit("/", 1)[-1])
+            return httpx.Response(200, json=_d())
+        asked.append(p)
+        if len(asked) == 1:
+            return httpx.Response(503, headers={"retry-after": "5"})
+        its = [{"id": "ru", "company": "МАГНИТ", "posted_at": NOW}, {"id": "ok", "company": "Folkehjelp", "posted_at": NOW}]
+        return httpx.Response(200, json={"items": its if p["country"] == "SY" else []})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        jobs = J.fetch_jobrona_jobs(c)
+    assert asked[0] == asked[1] and asked[0]["direct"] == "1" and opened == ["ok"] and len(jobs) == 1
+    assert J.to_job(_d(title="Customer Service - Arabic"), "sy").title.startswith("Customer Service Representative")
+
+
 def test_closing_date():
     assert J.closing_date("Close Date: 2 January 2027\nJob Profile") == "2027-01-02"
     assert J.closing_date("Deadline for Applications\nJanuary 5, 2027") == "2027-01-05"

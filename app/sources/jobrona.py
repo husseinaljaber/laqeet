@@ -72,6 +72,8 @@ _TITLE_NOISE_RE = re.compile(r"\s*\(external\s+(?:applicants?|candidates?)\)|^\W
 # In these titles «programme» is not software and «delivery» is not a courier
 _NOT_CODE_RE = re.compile(r"\bprogram(?:me)?s?\s+(?:director|manager|officer|coordinator|assistant|lead|head)\b", re.I)
 _NOT_COURIER_RE = re.compile(r"\bdelivery\b(?!.*\b(?:driver|rider|courier)\b)", re.I)
+_CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+_BARE_SERVICE_RE = re.compile(r"^customer\s+service(?=\s*[-–(])", re.I)   # «Customer Service - Arabic» names no job
 _CODE_NAME_RE = re.compile(r"[/_]|\.fa\.|^company$|oraclecloud", re.I)
 _ARAB_WORK_RE = re.compile(r"\barabic\b|arapça|\bmena\b|\bgcc\b", re.I)
 _CLOSE_RE = re.compile(r"(?:clos(?:e|ing)\s+date|deadline\b(?:\s+for\s+applications?)?|apply\s+(?:by|before)|آخر\s+موعد)[^\d.]{0,45}?"
@@ -103,7 +105,7 @@ def _employer(d: dict) -> tuple[str | None, str]:
 
 def to_job(d: dict, country: str) -> Job | None:
     """One job of the API as ours, or None when it is not really in the country, closed, or nameless."""
-    url, title, body = d.get("url") or "", _TITLE_NOISE_RE.sub("", d.get("title") or ""), d.get("description") or ""
+    url, title, body = d.get("url") or "", _BARE_SERVICE_RE.sub("Customer Service Representative", _TITLE_NOISE_RE.sub("", d.get("title") or "")), d.get("description") or ""
     countries = d.get("countries") or []
     if not url.startswith("https://") or "jobrona.com" in url or "internal-job-postings" in url or d.get("unconfirmed") or _STAFF_ONLY_RE.search(title) or country.upper() not in countries or len(countries) > 3:
         return None
@@ -151,11 +153,24 @@ def to_job(d: dict, country: str) -> Job | None:
 def _searches(country: str, quick: bool) -> list[tuple[dict, int, int]]:
     """(what to ask for, pages, how many days back) for one country."""
     if country == "sy":
-        return [({}, 2 if quick else 15, 3 if quick else config.HISTORY_DAYS)]
+        # The API gives 500 ads at most per question, and thousands of Russian ads are filed under Syria by mistake:
+        # ask first for what comes straight from employers' own hiring systems
+        days = 3 if quick else config.HISTORY_DAYS
+        return [({"direct": 1}, 2 if quick else 25, days), ({"q": "syria"}, 1 if quick else 5, days), ({}, 2 if quick else 10, days)]
     words = [({"q": w}, 1 if quick else 3, 3 if quick else config.HISTORY_DAYS) for w in TR_WORDS]
     if quick:
         return words + [({}, 2, 3)]
     return words + [({"role": x}, 15, config.FORMAL_DAYS) for x in TR_ROLES] + [({}, 25, config.FORMAL_DAYS)]
+
+
+def _get(c: httpx.Client, url: str, **kw) -> httpx.Response:
+    """The API now and then answers «temporarily unavailable»: wait as it asks and try once more."""
+    r = c.get(url, **kw)
+    if r.status_code in (429, 503):
+        wait = r.headers.get("retry-after") or ""
+        time.sleep(min(int(wait) if wait.isdigit() else 5, 20))
+        r = c.get(url, **kw)
+    return r
 
 
 def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, budget: float | None = None) -> list[Job]:
@@ -178,7 +193,7 @@ def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, 
                     if page > 1 or country == "tr":
                         time.sleep(LIST_GAP)
                     try:
-                        r = c.get(API, params={"country": country.upper(), "page": page, **ask}, timeout=25)
+                        r = _get(c, API, params={"country": country.upper(), "page": page, **ask}, timeout=25)
                         got = r.json().get("items") or [] if r.status_code == 200 else None
                     except (httpx.HTTPError, ValueError) as e:
                         r, got = None, None
@@ -194,11 +209,12 @@ def fetch_jobrona_jobs(client: httpx.Client | None = None, quick: bool = False, 
                     if time.monotonic() > stop:
                         log.info("jobrona: out of time in %s", country)
                         break
-                    if it["id"] in read or country == "sy" and re.search(r"canonical", it.get("company") or "", re.I):
+                    if it["id"] in read or _CYRILLIC_RE.search(f"{it.get('company')} {it.get('title')}") or \
+                            country == "sy" and re.search(r"canonical", it.get("company") or "", re.I):
                         continue
                     read.add(it["id"])
                     try:
-                        r = c.get(f"{API}/{it['id']}", timeout=20)
+                        r = _get(c, f"{API}/{it['id']}", timeout=20)
                         job = to_job(r.json(), country) if r.status_code == 200 else None
                     except (httpx.HTTPError, ValueError, KeyError) as e:
                         log.debug("jobrona %s: %s", it.get("id"), e)

@@ -416,6 +416,9 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
         today_s = _today()
         sql.append("AND expires_on >= ? AND (deadline IS NULL OR deadline='' OR deadline >= ?)")
         args.extend([today_s, today_s])
+    found = sq.fts_matches(con, q) if has_q else None
+    if found is not None:  # read only the ads the index finds: loading every ad's text took most of a search's time
+        sql.append(f"AND id IN ({','.join(map(str, found))})")
     if country == "remote":
         sql.append(_REMOTE_SQL)
     else:
@@ -505,7 +508,7 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
         sql.append("ORDER BY posted_at DESC")
     rows = con.execute(" ".join(sql), args).fetchall()
     if q and q.strip():
-        rows, _ = sq.search_and_rank(con, rows, q, sort=sort or "relevance")
+        rows, _ = sq.search_and_rank(con, rows, q, sort=sort or "relevance", found=found)
     return rows
 
 

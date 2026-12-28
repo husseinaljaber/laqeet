@@ -72,6 +72,22 @@ def test_a_job_that_ran_out_by_age_comes_back_when_its_page_lists_it_but_not_aft
     assert status(i) == "expired"
 
 
+def test_an_ad_waiting_for_its_title_goes_live_once_the_title_names_a_job_unless_it_was_reported(tmp_path):
+    con = db.connect(tmp_path / "t.db")
+    status = lambda i: con.execute("SELECT status FROM jobs WHERE id=?", (i,)).fetchone()[0]
+    ad = _d(seen_live_at=_ago(0))
+    i, _ = db.upsert(con, J.to_job(ad, "sy"), status="review")
+    con.execute("UPDATE jobs SET reports=1 WHERE id=?", (i,))
+    db.upsert(con, J.to_job(ad, "sy"))
+    assert status(i) == "review"            # a visitor reported it: a person decides
+    con.execute("UPDATE jobs SET reports=0 WHERE id=?", (i,))
+    db.upsert(con, J.to_job(ad, "sy"))
+    assert status(i) == "live"
+    k, _ = db.upsert(con, J.to_job(_d(title="GCC Python", seen_live_at=_ago(0)), "sy"), status="review")
+    db.upsert(con, J.to_job(_d(title="GCC Python", seen_live_at=_ago(0)), "sy"))
+    assert status(k) == "review"            # still names no job
+
+
 def test_turkey_is_searched_for_arabic_and_no_ad_is_opened_twice(monkeypatch):
     monkeypatch.setattr(J, "LIST_GAP", 0)
     asked, opened = [], []

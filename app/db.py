@@ -1425,6 +1425,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
             merged["title"] = new_t or old_t
         # A title that was a requirement line («وشخصية قوية», «خبرة من 2») gives way to a real one from a newer reading
         from .extract import is_broken_title
+        from .jobtitle import names_a_job
         if is_broken_title(merged.get("title") or "") and new_t and not is_broken_title(new_t):
             merged["title"] = new_t
         if same_page and not is_broken_title(new_t):  # one job read in two languages: the Arabic title stays
@@ -1477,8 +1478,13 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
                 new_exp = min(new_exp, eff_dl)
             still_open = new_exp >= today_str and not (eff_dl and eff_dl < today_str)
             has_merged_contact = bool(merged.get("apply_url") or merged.get("phones") or merged.get("email"))
+            # Waited for a person because its title named no job; the employer's page still lists it and the title now
+            # does. Ads that visitors reported stay hidden.
+            cleared = bool(row["status"] == "review" and job.seen_open and job.confidence >= config.REVIEW_BELOW and not job.spam
+                           and has_merged_contact and names_a_job(merged.get("title")) and not is_broken_title(merged["title"])
+                           and not con.execute("SELECT reports FROM jobs WHERE id=?", (jid,)).fetchone()[0])
             new_status = status if status is not None else (
-                "live" if row["status"] == "expired" and still_open else (
+                "live" if still_open and (row["status"] == "expired" or cleared) else (
                     ("review" if job.confidence < config.REVIEW_BELOW else "live")
                     if row["status"] == "rejected" and still_open and has_merged_contact and not job.spam else (
                         "expired" if row["status"] == "live" and not still_open else row["status"]

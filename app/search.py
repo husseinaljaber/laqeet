@@ -363,15 +363,39 @@ def score_job_match(q_folded: str, groups: list[dict], zones: tuple[str, str, st
     return total + bm25_bonus
 
 
+def fts_matches(con: sqlite3.Connection, q: str) -> dict[int, float] | None:
+    """{job id: text score} for every ad the index finds for `q`, before any other check. None: the index can't tell
+    (empty query, no index), so every ad has to be looked at."""
+    fq = search_fold(q)
+    groups = expand_query_groups(q)
+    if not fq or not groups:
+        return None
+    try:
+        fts_expr = build_fts_query(groups)
+        # Also include phrase synonym OR in FTS5 when multi-word synonym exists
+        if len(groups) > 1 and fq in _SYN_MAP:
+            extra = [_fts_quote(s) for s in _SYN_MAP[fq] if _fts_quote(s)]
+            if extra:
+                fts_expr = f"({fts_expr}) OR (" + " OR ".join(extra) + ")"
+        if not fts_expr:
+            return None
+        return {rid: max(0.0, float(rnk or 0.0)) for rid, rnk in con.execute(
+            "SELECT job_id, -bm25(jobs_fts, 10.0, 5.0, 3.0, 1.0, 0.8) AS rank FROM jobs_fts WHERE jobs_fts MATCH ? LIMIT 2000",
+            (fts_expr,)).fetchall()}
+    except sqlite3.OperationalError:
+        return None
+
+
 def search_and_rank(
     con: sqlite3.Connection,
     candidate_rows: list,
     q: str,
     sort: str = "relevance",
+    found: dict[int, float] | None = None,
 ) -> tuple[list, list[str]]:
     """Filter candidate DB rows using FTS5 + strict boundary verification and rank by relevance or date.
 
-    Returns (ranked_rows, highlight_terms).
+    Returns (ranked_rows, highlight_terms). `found`: what fts_matches gave for this query, when already asked.
     """
     fq = search_fold(q)
     groups = expand_query_groups(q)
@@ -386,29 +410,13 @@ def search_and_rank(
                 hl_terms.append(v)
 
     # Fast FTS5 pre-filter when jobs_fts exists
-    fts_scores: dict[str, float] = {}
-    row_by_id = {r["id"]: r for r in candidate_rows}
-    fts_ok = False
-    try:
-        fts_expr = build_fts_query(groups)
-        # Also include phrase synonym OR in FTS5 when multi-word synonym exists
-        if len(groups) > 1 and fq in _SYN_MAP:
-            extra = [_fts_quote(s) for s in _SYN_MAP[fq] if _fts_quote(s)]
-            if extra:
-                fts_expr = f"({fts_expr}) OR (" + " OR ".join(extra) + ")"
-        if fts_expr:
-            sql = (
-                "SELECT job_id, -bm25(jobs_fts, 10.0, 5.0, 3.0, 1.0, 0.8) AS rank "
-                "FROM jobs_fts WHERE jobs_fts MATCH ? LIMIT 2000"
-            )
-            for rid, rnk in con.execute(sql, (fts_expr,)).fetchall():
-                if rid in row_by_id:
-                    fts_scores[rid] = max(0.0, float(rnk or 0.0))
-            fts_ok = True
-    except sqlite3.OperationalError:
-        fts_ok = False
-
-    pool = [row_by_id[rid] for rid in fts_scores] if fts_ok else candidate_rows
+    found = found if found is not None else fts_matches(con, q)
+    fts_scores: dict[int, float] = {}
+    pool = candidate_rows
+    if found is not None:
+        row_by_id = {r["id"]: r for r in candidate_rows}
+        fts_scores = {rid: sc for rid, sc in found.items() if rid in row_by_id}
+        pool = [row_by_id[rid] for rid in fts_scores]
 
     scored: list[tuple[float, int, str, sqlite3.Row]] = []
     for r in pool:
@@ -472,8 +480,10 @@ def fuzzy_suggestion(con: sqlite3.Connection, q: str) -> str | None:
     if suggestion == fq:
         return None
     # Confirm the suggestion actually matches at least 1 live job
-    all_open = con.execute("SELECT id, official, posted_at, data FROM jobs WHERE status = 'live' AND expires_on >= ?", (today,)).fetchall()
-    hits, _ = search_and_rank(con, all_open, suggestion)
+    found = fts_matches(con, suggestion)
+    ids = "" if found is None else f" AND id IN ({','.join(map(str, found))})"  # ids from our own index
+    all_open = con.execute(f"SELECT id, official, posted_at, data FROM jobs WHERE status = 'live' AND expires_on >= ?{ids}", (today,)).fetchall()
+    hits, _ = search_and_rank(con, all_open, suggestion, found=found)
     return suggestion if hits else None
 
 

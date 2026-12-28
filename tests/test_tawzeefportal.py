@@ -99,9 +99,9 @@ def test_one_ministry_call_names_every_governorate(tmp_path):
     assert "درعا — رمز الشاغر: MD26002073، العدد المطلوب: 13" in raw and raw.count("MD26002074") == 1
 
 
-def test_quick_rounds_open_the_unread_pages_first(monkeypatch):
+def test_quick_rounds_open_the_pages_not_stored_first(monkeypatch):
+    """Each round is a program of its own, so what was read comes from the database."""
     import app.sources.web_portals as wp
-    monkeypatch.setattr(wp, "_TP_READ", set())
     monkeypatch.setattr(wp, "_tp_list", lambda c, q: [{"slug": f"job-{i}", "expiresAt": "2099-01-01"} for i in range(200)])
     opened = []
 
@@ -112,7 +112,13 @@ def test_quick_rounds_open_the_unread_pages_first(monkeypatch):
         def get(self, url, **k):
             opened.append(url)
             return Page()
-    for _ in range(3):
-        wp.scrape_tawzeefportal(Client(), quick=True)
-    assert len(opened) == len(set(opened)) == 200
-    assert opened[0].endswith("job-199")
+    stored: set[str] = set()
+    for _ in range(5):
+        opened.clear()
+        wp.scrape_tawzeefportal(Client(), quick=True, stored=stored)
+        assert len(opened) <= wp._TP_QUICK_NEWEST + wp._TP_QUICK_OLDER
+        stored |= set(opened)
+    assert len(stored) == 200
+    opened.clear()
+    wp.scrape_tawzeefportal(Client(), quick=True, stored=stored)
+    assert opened[0].endswith("job-199")  # everything is in: the newest again, for changed dates

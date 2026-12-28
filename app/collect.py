@@ -268,7 +268,9 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 ("jooble", lambda c, cache=None: jooble.fetch_jooble_jobs(c, pages=1 if quick else 2)),
                 ("reliefweb", fetch_reliefweb_jobs),
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
-                ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(c, cache=cache, quick=quick, piece=piece)),
+                ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(
+                    c, cache=cache, quick=quick, piece=piece,
+                    stored={r[0] for r in con.execute("SELECT post_url FROM job_sources WHERE source='tawzeefportal'")})),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
                 ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),

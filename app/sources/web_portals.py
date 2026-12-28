@@ -2968,7 +2968,6 @@ def _tp_embedded(html_text: str, key_prefix: str) -> list[dict]:
 _TP_COMPANIES = (34, 166, 23, 276, 57, 12, 94, 279, 93, 14, 364, 1, 399, 379, 101, 402, 367, 409, 365, 120, 404, 416, 21,
                  389, 15, 403, 17, 16, 351, 410, 392, 424, 385, 11, 372, 371, 169, 19, 100, 417, 360, 323, 18, 3)
 _TP_QUICK_NEWEST, _TP_QUICK_OLDER = 40, 30  # job pages opened by a quick round
-_TP_READ: set[str] = set()  # job pages this server has opened since it started
 # Pages that gather the jobs of many employers: their name is not the employer's
 _TP_GROUP_RE = re.compile(r"^(?:منظمات|شركات|خدمات التوظيف|منصة التوظيف|بوابة التوظيف|صلة للتوظيف|الهيئات والمؤسسات العامة)$")
 
@@ -3017,9 +3016,11 @@ def _tp_list(client: httpx.Client, quick: bool) -> list[dict]:
     return list(found.values())
 
 
-def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, quick: bool = False) -> list[Job]:
+def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, quick: bool = False,
+                         stored: frozenset[str] | set[str] = frozenset()) -> list[Job]:
     """tawzeefportal.com: the open jobs on its public pages, then each job's own page for the apply link, email or
-    phone. `quick`: the newest ones and a part of the others, so new postings are caught as they appear."""
+    phone. `quick`: the newest ones and a part of the others, so new postings are caught as they appear.
+    `stored`: links of the job pages already in the database; a quick round opens the others first."""
     today_str = datetime.now(timezone.utc).date().isoformat()
 
     def number(it: dict) -> int:
@@ -3032,10 +3033,9 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, qui
              if (it.get("expiresAt") and str(it["expiresAt"])[:10] >= today_str)
              or (not it.get("expiresAt") and str(it.get("publishedAt") or "9999")[:10] >= recent)]
     items.sort(key=number, reverse=True)
-    unread = [it for it in items if str(it["slug"]) not in _TP_READ] if quick else []
-    if unread:  # a ministry can post three hundred at once: the pages never opened go first, not the same newest forty
-        items = unread[:_TP_QUICK_NEWEST + _TP_QUICK_OLDER]
-    elif quick:
+    if quick:
+        if stored:  # a ministry can post three hundred at once: pages not in yet go first, not the same newest forty
+            items.sort(key=lambda it: f"{_TP_BASE}/jobs/{it['slug']}" in stored)
         older = items[_TP_QUICK_NEWEST:]  # a different part of the others each hour, so all are read within a day
         parts = max(1, -(-len(older) // _TP_QUICK_OLDER))
         at = int(datetime.now(timezone.utc).timestamp() // 3600) % parts * _TP_QUICK_OLDER
@@ -3052,7 +3052,6 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, qui
             dr = client.get(url, timeout=25)
             if dr.status_code != 200:
                 continue
-            _TP_READ.add(slug)
             det = next(iter(_tp_embedded(dr.text, "JOB_DETAILS/")), None)
             if not det or not det.get("title"):
                 continue
@@ -3383,7 +3382,7 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> N
 
 
 def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | None = None, quick: bool = False,
-                              piece: tuple[int, int] = (1, 1)) -> list[Job]:
+                              piece: tuple[int, int] = (1, 1), stored: frozenset[str] | set[str] = frozenset()) -> list[Job]:
     """Fetch all verified Syrian web portal jobs and unwrap every link to a direct apply path. `piece` (2, 4): only the
     second quarter of the sites."""
     own = client is None
@@ -3403,7 +3402,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         (lambda c: scrape_forsa_sy(c, max_items=60 if quick else 600)),
         (lambda c: scrape_jobsy(c, window=60 if quick else 260)),
         # not in the same quarter as WorkLink, the other long one: a step has ten minutes
-        (lambda c: scrape_tawzeefportal(c, quick=quick)),
+        (lambda c: scrape_tawzeefportal(c, quick=quick, stored=stored)),
         (lambda c: scrape_jobinsyria(c, max_items=25 if quick else 200)),
         scrape_srd,
         scrape_sened,

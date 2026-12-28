@@ -3094,6 +3094,7 @@
 
   function rebuildCityMultiSelect(countryCode) {
     const isTr = countryCode === 'tr';
+    if ($('q')) $('q').placeholder = `مثلاً: ${isTr ? 'مبيعات بإسطنبول' : countryCode === 'remote' ? 'مترجم أو مبرمج' : 'محاسب بدمشق'}`;
     const govList = isTr
       ? TURKISH_PROVINCES
       : ((META && META.cities && META.cities.length) ? META.cities : SYRIAN_GOVERNORATES);

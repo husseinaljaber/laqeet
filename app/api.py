@@ -222,7 +222,7 @@ _LIGHT_COLS = (
     "field, subfield, kind, official, cities, experience, deadline, posted_at, expires_on, "
     "status, reports, first_seen, updated_at, "
     "json_extract(data, '$.gender') AS j_gender, json_extract(data, '$.shift') AS j_shift, "
-    "json_extract(data, '$.tags') AS j_tags, json_extract(data, '$.salary') AS j_salary"
+    "json_extract(data, '$.tags') AS j_tags, json_extract(data, '$.salary') AS j_salary, json_extract(data, '$.employer') AS j_employer"
 )
 
 # Quick options on the board («خيارات سريعة»): each is a yes/no question about an ad, counted on the current results
@@ -807,13 +807,8 @@ def _country_summary(country_code: str) -> dict:
     """Compute live/6-month metrics, sector breakdown, and city counts for one market ('sy' | 'tr')."""
     open_rows = _query(country=country_code, light=True)
     all_rows = _query(expired=True, country=country_code, light=True)
-    emp_count = con.execute(
-        "SELECT COUNT(DISTINCT json_extract(data, '$.employer')) FROM jobs "
-        "WHERE status IN ('live', 'expired') AND posted_at >= ? AND country=? "
-        "AND source NOT IN ('himalayas', 'jobicy', 'weworkremotely', 'workingnomads', 'remotive', 'rwfa') "
-        "AND json_extract(data, '$.employer') IS NOT NULL AND json_extract(data, '$.employer') != ''",
-        (_since(), country_code),
-    ).fetchone()[0]
+    # who is hiring now: the names on open ads (it used to count six months of ads: «314 employers» over 279 jobs)
+    emp_count = len({r["j_employer"] for r in open_rows if r["j_employer"]})
     demand = Counter()
     city_counts = Counter()
     field_counts = Counter()

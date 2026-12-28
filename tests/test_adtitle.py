@@ -93,3 +93,11 @@ def test_old_channel_ads_for_the_fund_give_way_to_its_portal(con):
     assert polish.drop_closed_fund_ads(con) == 1
     st = dict(con.execute("SELECT id, status FROM jobs").fetchall())
     assert st[old] == "expired" and st[called] == "live" and {st[i] for i in kept} == {"live"}
+
+
+def test_channel_reader_takes_the_name_from_the_body():
+    """A post that opens with a slogan still goes in under the job it offers."""
+    from app import extract
+    ad = "انضم إلى فريقنا المميز\nتعلن شركة الأمل في دمشق عن حاجتها إلى محاسب مستودعات\nخبرة سنتين\nللتواصل: 0933123456"
+    jobs = extract.extract(ad, "x", "https://t.me/x/1", None, "local", [], country="sy")
+    assert [j.title for j in jobs] == ["محاسب مستودعات"]

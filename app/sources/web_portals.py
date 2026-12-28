@@ -2968,6 +2968,7 @@ def _tp_embedded(html_text: str, key_prefix: str) -> list[dict]:
 _TP_COMPANIES = (34, 166, 23, 276, 57, 12, 94, 279, 93, 14, 364, 1, 399, 379, 101, 402, 367, 409, 365, 120, 404, 416, 21,
                  389, 15, 403, 17, 16, 351, 410, 392, 424, 385, 11, 372, 371, 169, 19, 100, 417, 360, 323, 18, 3)
 _TP_QUICK_NEWEST, _TP_QUICK_OLDER = 40, 30  # job pages opened by a quick round
+_TP_READ: set[str] = set()  # job pages this server has opened since it started
 # Pages that gather the jobs of many employers: their name is not the employer's
 _TP_GROUP_RE = re.compile(r"^(?:منظمات|شركات|خدمات التوظيف|منصة التوظيف|بوابة التوظيف|صلة للتوظيف|الهيئات والمؤسسات العامة)$")
 
@@ -3031,7 +3032,10 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, qui
              if (it.get("expiresAt") and str(it["expiresAt"])[:10] >= today_str)
              or (not it.get("expiresAt") and str(it.get("publishedAt") or "9999")[:10] >= recent)]
     items.sort(key=number, reverse=True)
-    if quick:
+    unread = [it for it in items if str(it["slug"]) not in _TP_READ] if quick else []
+    if unread:  # a ministry can post three hundred at once: the pages never opened go first, not the same newest forty
+        items = unread[:_TP_QUICK_NEWEST + _TP_QUICK_OLDER]
+    elif quick:
         older = items[_TP_QUICK_NEWEST:]  # a different part of the others each hour, so all are read within a day
         parts = max(1, -(-len(older) // _TP_QUICK_OLDER))
         at = int(datetime.now(timezone.utc).timestamp() // 3600) % parts * _TP_QUICK_OLDER
@@ -3048,6 +3052,7 @@ def scrape_tawzeefportal(client: httpx.Client, seen: set[str] | None = None, qui
             dr = client.get(url, timeout=25)
             if dr.status_code != 200:
                 continue
+            _TP_READ.add(slug)
             det = next(iter(_tp_embedded(dr.text, "JOB_DETAILS/")), None)
             if not det or not det.get("title"):
                 continue

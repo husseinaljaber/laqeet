@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
+from . import adtitle
+from .jobtitle import names_a_job
 from . import config
 from . import direct_apply as da
 from . import taxonomy as tx
@@ -1308,6 +1310,8 @@ def extract(text: str, source: str, post_url: str, posted_at: str | None = None,
             src = tr_pair.group(0)
         else:
             title, src = _single_title(body, lines)
+            if not items and (not names_a_job(title) or is_broken_title(title)) and (named := adtitle.from_ad(body)):
+                title = src = named  # «شاغر وظيفي», «دوام»: the ad names its job on another line
         grade = None
         i_url = None
         g = _GRADE_LINE.match(F(title))

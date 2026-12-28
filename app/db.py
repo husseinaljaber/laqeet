@@ -1146,6 +1146,19 @@ _SINGLE_POST_URL_SOURCES = frozenset({"jobrona", "forsa_sy", "mahereen", "himala
 
 
 _ARABIC_RE = re.compile(r"[\u0621-\u064A]{3,}")
+_VACANCY_CODE_RE = re.compile(r"رمز الشاغر\s*:\s*([A-Z]{1,4}\d{6,})")
+_VACANCY_COUNT_RE = re.compile(r"العدد المطلوب\s*:\s*(\d+)")
+
+
+def _join_call(merged: dict, old: dict, new: dict) -> None:
+    """A ministry asks for the same job in every governorate, each under its own code. It is one card that names them all,
+    so a person in Homs finds it too, and the text gives the code and the number wanted for each place."""
+    code = _VACANCY_CODE_RE.search(new.get("raw") or "")
+    if not code or not _VACANCY_CODE_RE.search(old.get("raw") or "") or code.group(1) in (old.get("raw") or "") or not new.get("cities"):
+        return
+    merged["cities"] = list(dict.fromkeys((old.get("cities") or []) + new["cities"]))
+    n = _VACANCY_COUNT_RE.search(new["raw"])
+    merged["raw"] = (f"{old['raw'].rstrip()}\n{'، '.join(new['cities'])} — رمز الشاغر: {code.group(1)}" + (f"، العدد المطلوب: {n.group(1)}" if n else ""))[:4000]
 
 
 def _same_job_page(con: sqlite3.Connection, job: Job) -> sqlite3.Row | None:
@@ -1438,6 +1451,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
             merged["cities"] = new_cs
         elif old_cs and not any(c in generic_cities for c in old_cs):
             merged["cities"] = old_cs
+        _join_call(merged, old, {"raw": job.raw, "cities": new_cs})  # merged may be jd itself, whose cities just changed
         merged["phones"] = sorted({
             _norm_phone(p, job.country)
             for p in (old.get("phones") or []) + (jd.get("phones") or [])

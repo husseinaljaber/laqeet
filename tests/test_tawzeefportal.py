@@ -78,3 +78,41 @@ def test_group_pages_are_not_employers():
     assert wp._tp_employer({"companyName": "وظائف منظمات"}) is None
     assert wp._tp_employer({"companyName": "خدمات التوظيف"}) is None
     assert wp._tp_employer({"companyName": "وظائف منظمة سامز "}) == "منظمة سامز"
+
+
+def test_one_ministry_call_names_every_governorate(tmp_path):
+    """The same post under a code for each governorate is one card that a person in any of them finds."""
+    from app import db
+    from app.models import Job
+    con = db.connect(str(tmp_path / "m.db"))
+
+    def ad(city, code, n):
+        return Job(title="فني صحي (صيدلة)", source="tawzeefportal", post_url=f"https://tawzeefportal.com/jobs/{code}", posted_at=db.now(),
+                   apply_url="https://moad.gov.sy/recruitment/jobs?group=26122701", employer="وزارة الصحة", cities=[city], country="sy", official=True,
+                   raw=f"فني صحي (صيدلة)\nمكان العمل: المراكز الصحية في محافظة {city}\nرمز الشاغر: {code}. العدد المطلوب: {n}. الجهة: وزارة الصحة")
+    calls = [("القنيطرة", "MD26002072", 6), ("درعا", "MD26002073", 13), ("حمص", "MD26002074", 9)]
+    ids = {db.upsert(con, ad(*c))[0] for c in calls + calls}  # read twice: nothing doubles
+    assert len(ids) == 1
+    row = con.execute("SELECT cities, data FROM jobs").fetchone()
+    assert row["cities"] == "|القنيطرة|درعا|حمص|"
+    raw = __import__("json").loads(row["data"])["raw"]
+    assert "درعا — رمز الشاغر: MD26002073، العدد المطلوب: 13" in raw and raw.count("MD26002074") == 1
+
+
+def test_quick_rounds_open_the_unread_pages_first(monkeypatch):
+    import app.sources.web_portals as wp
+    monkeypatch.setattr(wp, "_TP_READ", set())
+    monkeypatch.setattr(wp, "_tp_list", lambda c, q: [{"slug": f"job-{i}", "expiresAt": "2099-01-01"} for i in range(200)])
+    opened = []
+
+    class Page:
+        status_code, text = 200, ""
+
+    class Client:
+        def get(self, url, **k):
+            opened.append(url)
+            return Page()
+    for _ in range(3):
+        wp.scrape_tawzeefportal(Client(), quick=True)
+    assert len(opened) == len(set(opened)) == 200
+    assert opened[0].endswith("job-199")

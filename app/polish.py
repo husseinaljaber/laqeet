@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "6"
+POLISH_VERSION = "7"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -262,12 +262,13 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
     """Apply every rule to the rows people can see. Safe to run again: a clean table doesn't change. With `since`, rows not
     stored after that moment (already clean) are only compared with the new ones: seconds instead of half a minute on the
     free server."""
-    from . import db
-    from . import extract
+    from . import adtitle, db, extract
     from .sources.company_ats import _OPEN_TO_ARABS_RE
 
     n = dict.fromkeys(("titles", "hidden", "review", "fields", "employers", "cities", "deadlines", "expired", "twins"), 0)
     today = date.today().isoformat()
+    n["revived"] = revive(con)
+    n["expired"] += drop_closed_fund_ads(con)
     rows = con.execute("SELECT id, title, source, posted_at, kind, country, field, sector, deadline, expires_on, updated_at, data FROM jobs "
                        "WHERE status='live' AND source != 'employer' ORDER BY posted_at DESC, id DESC").fetchall()
     named = {json.loads(r["data"]).get("post_url") for r in rows if jt.names_a_job(r["title"])}
@@ -316,6 +317,8 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
                     cand = ""
                 if cand and len(cand) <= 70 and jt.names_a_job(cand) and not jt.is_vague(cand) and not extract.is_broken_title(cand):
                     better = cand
+                else:
+                    better = adtitle.from_ad(raw)
             if better:
                 title = better
             elif jt.names_a_job(title) and (d.get("specialty") or d.get("field") not in (None, "", "other")):
@@ -377,6 +380,55 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
     if any(n.values()):
         logging.getLogger("polish").info("polish: %s", n)
     return n
+
+
+def revive(con: sqlite3.Connection) -> int:
+    """Ads that wait for a person only because their title named no job, while the ad itself names it: give them that
+    title and show them. One row for each post, and none that a visitor reported or that no one can apply to."""
+    from . import adtitle, config, db, extract, spam
+
+    today = date.today().isoformat()
+    shown = {(json.loads(r["data"]).get("post_url") or "") for r in con.execute("SELECT data FROM jobs WHERE status='live'")}
+    back = 0
+    for r in con.execute("SELECT id, title, source, data FROM jobs WHERE status='review' AND reports=0 AND source != 'employer' "
+                         "AND COALESCE(expires_on, '9999') >= ? AND COALESCE(deadline, '9999') >= ? ORDER BY id", (today, today)).fetchall():
+        d = json.loads(r["data"])
+        raw, post = d.get("raw") or "", d.get("post_url") or ""
+        if (d.get("confidence") or 0) < config.REVIEW_BELOW or d.get("spam") or (post and post in shown) \
+                or not (d.get("phones") or d.get("email") or d.get("apply_url")) or not adtitle.is_job_offer(raw) or spam.is_spam(raw):
+            continue
+        title = polish_title(r["title"] or "")
+        if not jt.names_a_job(title) or jt.is_vague(title) or extract.is_broken_title(title):
+            title = adtitle.from_ad(raw)
+        if not title:
+            continue
+        d["title"] = title
+        con.execute("UPDATE jobs SET title=?, status='live', data=?, updated_at=? WHERE id=?",
+                    (title, json.dumps(d, ensure_ascii=False), db.now(), r["id"]))
+        db.sync_fts(con, r["id"], d)
+        shown.add(post)
+        back += 1
+    con.commit()
+    return back
+
+
+_FUND = "recruitment.ssf.gov.sy"
+
+
+def drop_closed_fund_ads(con: sqlite3.Connection) -> int:
+    """The fund's portal lists every vacancy it has open, and we read all of it. An older ad from a channel that only
+    links to the portal's front page is one of those (already here with its own page) or has closed."""
+    today = date.today().isoformat()
+    open_now = [json.loads(r["data"]) for r in con.execute("SELECT data FROM jobs WHERE status='live' AND data LIKE ?", (f"%{_FUND}/Jobs/Details/%",))]
+    seen = max((d.get("seen_open") or "" for d in open_now), default="")
+    if len(open_now) < 5 or not seen:
+        return 0
+    gone = [r["id"] for r in con.execute("SELECT id, posted_at, data FROM jobs WHERE status='live' AND posted_at < ? AND data LIKE ?", (seen, f"%{_FUND}%"))
+            if _FUND in ((d := json.loads(r["data"])).get("apply_url") or "") and "/Details/" not in d["apply_url"]
+            and not d.get("phones") and not d.get("email") and seen <= today]
+    con.executemany("UPDATE jobs SET status='expired' WHERE id=?", [(i,) for i in gone])
+    con.commit()
+    return len(gone)
 
 
 def run_once(con: sqlite3.Connection) -> dict[str, int] | None:

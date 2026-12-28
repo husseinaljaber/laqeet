@@ -37,7 +37,7 @@ _ROLE_STEMS = """
 مسعف محشد مروج امراه بلاط محاضره كوميك روضه ناقل موظفتا محاسبو مسوولي مديري مساعدي موظفي فنيي كاتبي مشرفي مدققي امناء رؤساء روساء قاده خبازين طباخين منسقي ميسري مندوبي وكلاء مصرفيين حدادي نجاري
 موظفو مندوبو مهندسو مساعدو فنيو عاملو سائقي سائقين صيدلانيه جراح بيطري مخبريه عاملا عاملتا موظفتان موظفتين مشرفو معلمتان
 مقيم نجارو صناعي مكتبي ملحق محقق مثبت محضر مزين مدبر مراجع مامور مؤهل قيم مشغله ترجمان مفسر مركبي مشغلو نساج حائك غزال صباغ
-جباله بليط لياس مستخدمين معلمين
+جباله بليط لياس مستخدمين معلمين عداد عدادين معد معده قابلات محام
 """.split()
 _END = r"(?:ه|ا|ين|ون|ات|ان|يه|يين|يون|ي|و|ي?ه?\s*/\s*ه|تين|تان)?"
 _ROLE_RE = re.compile(r"(?<![ء-ي])(?:ال|و|لل|ل|ب|ك|وال|بال)?(?:" + "|".join(sorted({fold(s) for s in _ROLE_STEMS}, key=len, reverse=True)) +
@@ -64,7 +64,7 @@ _EN_RE = re.compile(
     r"supporter|helper|hand|superintendent|commander|captain|pilot|crew|broker|dispatcher|estimator|paralegal|ambassador|"
     r"freelancer|contractor|virtual|generalist|engineering|operations|marketing|support|support worker|team|rater|linguist|"
     r"attendant|medic|paramedic|nutritionist|chemist|journalist|physiotherapist|collector|mobili[sz]er|searcher|coach|contributor|mentor|"
-    r"agronomist|draftsman|draughtsman|accounts payable|accounts receivable|transcriptionist|trader|offr|directore?|associste|data entry|call center|help desk|builder|matchmaker|council|solutions|science|"
+    r"agronomist|vet|veterinarian|draftsman|draughtsman|accounts payable|accounts receivable|transcriptionist|trader|offr|directore?|associste|data entry|call center|help desk|builder|matchmaker|council|solutions|science|"
     r"personel\w*|eleman\w*|uzman\w*|sorumlu\w*|müdür\w*|asistan\w*|çalışan\w*|öğretmen\w*|doktor\w*|hemşire\w*|mühendis\w*|"
     r"danışman\w*|tercüman\w*|temsilci\w*|koordinatör\w*|yönetici\w*|kolaylaştırıcı\w*|görevli\w*|şoför\w*|garson\w*|aşçı\w*|kurye\w*|"
     r"satış|muhasebe\w*|sekreter\w*|usta\w*|işçi\w*|psikolog\w*|avukat\w*|vendeurs?|vendeuses?|conseillers?|conseillères?|assistante?s?|chargée?|"

@@ -2635,6 +2635,76 @@ def scrape_hknsyria(client: httpx.Client) -> list[Job]:
     return jobs
 
 
+def _parse_ssf_detail(page_url: str, html_text: str, today_str: str) -> Job | None:
+    """One vacancy of the Syrian sovereign fund's own portal, with the closing date the fund itself gives."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    main = soup.find("main") or soup
+    h1 = main.find("h1")
+    title = re.sub(r"\s+", " ", h1.get_text(" ", strip=True)).strip() if h1 else ""
+    # no «apply» button: the vacancy is closed, though its page is still there
+    if len(title) < 3 or not main.find("a", href=re.compile(r"/Applications/Apply/\d+")):
+        return None
+    meta = [re.sub(r"\s+", " ", s.get_text(" ", strip=True)) for s in main.select(".jd-meta > span")]
+    posted = main.select_one(".jd-meta time[datetime]")
+    deadline = None
+    for box in main.select(".jd-facts > div"):
+        dt, when = box.find("dt"), box.find("time")
+        if dt and when and "آخر موعد" in dt.get_text():
+            deadline = (when.get("datetime") or "")[:10] or None
+    if deadline and deadline < today_str:
+        return None
+    article = main.find("article") or main
+    text = "\n".join(ln for ln in (re.sub(r"\s+", " ", x).strip() for x in article.get_text("\n").splitlines())
+                     if ln and ln not in ("تقدّم الآن", "كل الوظائف"))
+    posted_day = (posted.get("datetime") or "")[:10] if posted else ""
+    edu, edu_from = tx.guess_education(title, text)
+    return Job(
+        title=title[:120],
+        source="ssf_gov",
+        post_url=page_url,
+        posted_at=(posted_day or today_str) + "T09:00:00+00:00",
+        employer="الصندوق السيادي السوري",
+        cities=tx.cities_from_text(" ".join(meta[1:2])),
+        education=edu,
+        education_from=edu_from,
+        field=tx.field_from_text(title, " ".join(meta[:1])),
+        kind="formal",
+        official=True,
+        country="sy",
+        sector="gov",
+        apply_url=page_url,
+        details_url=page_url,
+        deadline=deadline,
+        apply_types=["site", "form"],
+        confidence=0.95,
+        seen_open=today_str,
+        raw=f"{title} — الصندوق السيادي السوري\n{' | '.join(meta)}\n{text[:1500]}",
+    )
+
+
+def scrape_ssf(client: httpx.Client, max_items: int = 80) -> list[Job]:
+    """Open vacancies on recruitment.ssf.gov.sy, ten to a page as its «more» button loads them."""
+    base, today_str = "https://recruitment.ssf.gov.sy", datetime.now(timezone.utc).date().isoformat()
+    ids: list[str] = []
+    while len(ids) < max_items:
+        r = client.get(f"{base}/Jobs/LoadMore?skip={len(ids)}", headers={"X-Requested-With": "fetch"}, timeout=20)
+        fresh = [i for i in dict.fromkeys(re.findall(r'data-job-id="(\d+)"', r.text)) if i not in ids] if r.status_code == 200 else []
+        ids += fresh
+        if len(fresh) < 10:
+            break
+    jobs = []
+    for i in ids[:max_items]:
+        page_url = f"{base}/Jobs/Details/{i}"
+        try:
+            r = client.get(page_url, timeout=20)
+            job = _parse_ssf_detail(page_url, r.text, today_str) if r.status_code == 200 else None
+        except httpx.HTTPError:
+            continue
+        if job:
+            jobs.append(job)
+    return jobs
+
+
 def scrape_elffa_sy(client: httpx.Client) -> list[Job]:
     """Scrape software & digital media openings from Elffa tech portal."""
     url = "https://www.elffa.com/careers"
@@ -3346,6 +3416,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         (lambda c: scrape_careers_page_hcd(c, max_pages=2 if quick else 3)),
         scrape_beeorder_sy,
         scrape_hknsyria,
+        scrape_ssf,
         scrape_elffa_sy,
         scrape_onecash_sy,
         scrape_syrian_private_universities,

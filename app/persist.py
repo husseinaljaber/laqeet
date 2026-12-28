@@ -25,6 +25,7 @@ import logging
 import sqlite3
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 from . import backup, config, db
 
@@ -77,6 +78,10 @@ def _has(con, table: str) -> bool:
     return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
 
 
+def _days_ago(n: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat(timespec="seconds")
+
+
 def collect(con: sqlite3.Connection) -> dict:
     data = backup.export_data(con)
     data.pop("exported_at", None)
@@ -90,6 +95,9 @@ def collect(con: sqlite3.Connection) -> dict:
         "user_alerts_full": _rows(con, "SELECT * FROM user_alerts") if _has(con, "user_alerts") else [],
         "alert_sent": [dict(r, fp=fp_of.get(r["job_id"])) for r in _rows(con, "SELECT * FROM alert_sent")]
         if _has(con, "alert_sent") else [],
+        "channel_posts": [dict(r) for r in _rows(con, "SELECT p.channel, p.kind, p.at, j.fp FROM channel_posts p JOIN jobs j "
+                                                      "ON j.id=p.item_id WHERE p.at >= ?", (_days_ago(7),))]
+        if _has(con, "channel_posts") else [],
     }
     return {"version": VERSION, "backup": data, "extras": extras}
 
@@ -140,6 +148,11 @@ def restore_into(con: sqlite3.Connection, snap: dict) -> dict:
         if jid is not None and r["user_id"] in known:
             con.execute("INSERT OR IGNORE INTO alert_sent (user_id, job_id, channel, sent_at) VALUES (?,?,?,?)",
                         (r["user_id"], jid, r["channel"], r["sent_at"]))
+    if posts := extras.get("channel_posts"):
+        from .city_channels import SCHEMA
+        con.executescript(SCHEMA)
+        con.executemany("INSERT OR IGNORE INTO channel_posts VALUES (?,?,?,?)",
+                        [(p["channel"], p["kind"], id_by_fp[p["fp"]], p["at"]) for p in posts if p["fp"] in id_by_fp])
     con.commit()
     stats["users"] = len(known)
     return stats

@@ -45,10 +45,16 @@ if not os.getenv("PYTEST_CURRENT_TEST"):
         log.info("Turso: %s", _persist.keeper().restore(con))
 
 
+def _memory_back() -> bool:
+    """False while what was already sent hasn't been read back after a restart: sending now would repeat it."""
+    from . import persist
+    return not persist.configured() or persist.keeper().ready
+
+
 def _send_alerts() -> None:
     """App notifications (and Telegram digests for linked accounts). Runs after each round, and also between rounds so
     daily summaries go out on time."""
-    from . import alerts, bot
+    from . import alerts, bot, city_channels
     try:
         c = db.connect()
         try:
@@ -56,9 +62,12 @@ def _send_alerts() -> None:
             res = alerts.run(c, tg=tg)
             if res["users"]:
                 log.info("alerts: %s", res)
-            if tg:  # people who set up alerts in the bot itself (no app account)
-                if sent := bot.notify(c, tg):
+            hour = (datetime.now(timezone.utc) + timedelta(hours=3)).hour  # Damascus and Istanbul
+            if tg and 8 <= hour < 23 and _memory_back():
+                if sent := bot.notify(c, tg):  # people who set up alerts in the bot itself (no app account)
                     log.info("bot alerts: %d", sent)
+                if posted := city_channels.publish(c, tg):
+                    log.info("channels: %s", posted)
         finally:
             c.close()
     except Exception:
@@ -516,6 +525,9 @@ def _query(edu=None, lower=False, field=None, sub=None, city=None, kind=None, q=
 def health():
     out = {"ok": True, "updated_at": db.get_meta(con, "updated_at"), "memory_mb": mem.rss_mb(),
            "last_round": dict(_last_round), "jooble": json.loads(db.get_meta(con, "jooble_report") or "null")}
+    if config.TELEGRAM_BOT_TOKEN:
+        from . import bot
+        out["telegram"] = dict(bot.state)
     from . import persist
     if persist.configured():  # no secrets: only whether saving to Turso works and when it last saved
         k = persist.keeper()

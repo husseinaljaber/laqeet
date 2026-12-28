@@ -39,27 +39,48 @@ def test_routing():
     assert cc.load_map("not json") == {} and cc.load_map('{"دمشق": "@d"}') == {"دمشق": "@d"}
 
 
-def test_first_run_starts_now_then_posts_each_item_once():
+def test_only_fresh_ads_are_posted_each_once_with_a_link_to_the_site_and_no_source():
     con = _db()
-    _job(con, "كاشير قديم", ["دمشق"])  # was there before the feature was switched on
-    tg = FakeTG()
-    assert cc.publish(con, tg, CMAP, sleep=lambda s: None) == {}  # first run only records the start time
-    con.execute("UPDATE meta SET value='2000-01-01' WHERE key='city_pub_since'")  # pretend it started long ago…
-    con.execute("UPDATE jobs SET first_seen='1999-01-01'")                        # …but the old job is older still
+    _job(con, "كاشير قديم", ["دمشق"])
+    con.execute("UPDATE jobs SET first_seen='1999-01-01'")
     _job(con, "معلم شاورما", ["دمشق"])
     con.commit()
-    sent = cc.publish(con, tg, CMAP, sleep=lambda s: None)
-    assert sent == {"@d": 1, "@sy": 1}
-    texts = dict((ch, t) for ch, t in tg.sent)
-    assert "معلم شاورما" in texts["@d"] and "/j/" in texts["@d"] and "#دمشق" in texts["@d"]
-    assert "كاشير قديم" not in " ".join(texts.values())
+    tg = FakeTG()
+    assert cc.publish(con, tg, CMAP, sleep=lambda s: None) == {"@d": 1, "@sy": 1}
+    text = dict(tg.sent)["@d"]
+    assert "معلم شاورما" in text and "/j/" in text and "#دمشق" in text
+    assert "t.me/x" not in text and "0944" not in text      # how to apply is on the site
+    assert "كاشير قديم" not in " ".join(t for _, t in tg.sent)
     assert cc.publish(con, tg, CMAP, sleep=lambda s: None) == {}  # nothing twice
+
+
+def test_worldwide_remote_jobs_only_go_to_their_own_channel():
+    con = _db()
+    for c in ("sy", "tr"):
+        db.upsert(con, Job(title="Python Developer", source="himalayas", post_url=f"https://himalayas.app/{c}", posted_at=NOW,
+                           country=c, apply_url="https://himalayas.app/x", tags=["عن بعد"], employer="Acme"))
+    con.commit()
+    assert cc.publish(con, FakeTG(), CMAP, sleep=lambda s: None) == {}
+    assert cc.publish(con, FakeTG(), {**CMAP, "*remote": "@r"}, sleep=lambda s: None) == {"@r": 1}
+
+
+def test_what_was_posted_survives_a_wiped_disk():
+    from app import accounts, persist
+    con = _db()
+    accounts.ensure_schema(con)
+    _job(con, "معلم شاورما", ["دمشق"])
+    cc.publish(con, FakeTG(), CMAP, sleep=lambda s: None)
+    snap = persist._decode(persist._encode(persist.collect(con))[0])
+    fresh = _db()
+    accounts.ensure_schema(fresh)
+    _job(fresh, "محاسب", ["حلب"])        # ids are different after a rebuild
+    _job(fresh, "معلم شاورما", ["دمشق"])
+    persist.restore_into(fresh, snap)
+    assert cc.publish(fresh, FakeTG(), CMAP, sleep=lambda s: None) == {"@a": 1, "@sy": 1}
 
 
 def test_broken_channel_is_retried_next_run_and_caps_hold(monkeypatch):
     con = _db()
-    db.set_meta(con, "city_pub_since", "2000-01-01")
-    con.commit()
     monkeypatch.setattr(cc, "MAX_PER_CHANNEL", 2)
     for title, phone in [("عامل مستودع", "0944111201"), ("كاشير", "0944111202"), ("سائق توصيل", "0944111203"), ("محاسب", "0944111204")]:
         db.upsert(con, Job(title=title, source="syrianjobs", post_url=f"https://t.me/x/{phone}", posted_at=NOW,

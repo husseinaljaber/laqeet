@@ -109,7 +109,9 @@ def import_data(con, data: dict) -> dict:
         have_apps.add((jid, a["phone"]))
     for m in data.get("moderation", []):
         if m["fp"] in id_by_fp:
-            con.execute("UPDATE jobs SET status=?, reports=MAX(reports, ?) WHERE fp=?", (m["status"], m["reports"], m["fp"]))
+            # An ad that waited only for a readable title and is live in the newer collection stays live
+            con.execute("UPDATE jobs SET status=?, reports=MAX(reports, ?) WHERE fp=? AND NOT (? = 'review' AND ? = 0 AND status='live')",
+                        (m["status"], m["reports"], m["fp"], m["status"], m["reports"] or 0))
             stats["moderation"] += 1
     have_reports = {(r["job_id"], r["at"]) for r in con.execute("SELECT job_id, at FROM reports")}
     for r in data.get("reports", []):

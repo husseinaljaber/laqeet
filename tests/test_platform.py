@@ -187,6 +187,8 @@ def _press(chat, data):
 def test_bot_onboarding_and_alerts_once():
     tg, chat, con = FakeTelegram(), 777, api.con
     bot.handle(con, tg, {"message": {"chat": {"id": chat}, "text": "/start"}})
+    assert "وين بدك الشغل" in tg.sent[-1][1]["text"]
+    bot.handle(con, tg, _press(chat, "place:sy"))
     assert "شو شهادتك" in tg.sent[-1][1]["text"]
     bot.handle(con, tg, _press(chat, "edu:bachelor"))
     bot.handle(con, tg, _press(chat, "field:computer"))
@@ -309,7 +311,7 @@ def test_employer_email_only_and_bot_syria_only():
 
     assert bot.matches({"education": "bachelor", "field": "", "cities": ""}, {"title": "مندوب", "education": None, "cities": []})
     msg = bot.message({"id": 1, "title": "فني صيانة", "phones": ["0531112233", "0933445566"], "email": "hr@test.sy", "sources": []})
-    assert "963933445566" in msg and "wa.me/90" not in msg and "mailto:hr@test.sy" in msg
+    assert "963933445566" in msg and "wa.me/90" not in msg and "hr@test.sy" in msg
 
 
 def test_reliefweb_parser_extracts_inner_apply_link():

@@ -6,24 +6,29 @@ Set CITY_CHANNELS to a JSON map from city to channel, plus optional catch-all ke
                    "*tr": "@laqeet_turkey"}
 
 - a job goes to the channel of each of its cities, and to "*sy" / "*tr" (its country's channel) if set
-- only what arrives after the feature is switched on is posted (no flood of old ads), each item once per channel
+- only ads that arrived in the last day and a half are posted (no flood of old ones), each once per channel
+- jobs from the worldwide remote boards go only to "*remote", if set
 - the bot must be an admin of every channel:  python -m app.city_channels --check
-The scheduler (app/run.py) calls publish() after each collection run.
+The web process (app/api.py) or the scheduler (app/run.py) calls publish() after each collection run.
 """
 from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+
+import httpx
 
 from . import config, db
 from . import taxonomy as tx
-from .bot import Telegram, _h, message
+from .bot import Telegram, _h, headline, state
 
 log = logging.getLogger("city_channels")
-MAX_PER_CHANNEL = 15        # per run; runs every UPDATE_MINUTES, so a busy channel still catches up
+MAX_PER_CHANNEL = 3         # per run; runs every hour in the daytime, so about 45 a day at most
+FRESH_HOURS = 36            # an ad that found no place by then is no longer news
 GAP_SECONDS = 3.1           # Telegram allows about 20 posts a minute in one channel
 
 SCHEMA = """
@@ -66,58 +71,74 @@ def _tag(s: str) -> str:
 
 
 def job_post(job: dict) -> str:
-    """The bot's job message, plus hashtags people can tap to see more of the same, and the shareable page."""
+    """What a channel shows: the job, a link to its page on the site (how to apply is there), hashtags people can tap to
+    see more of the same, and the bot for those who want only what suits them."""
     tags = [_tag(c) for c in (job.get("cities") or []) if not c.startswith("عدة")][:3]
-    if job.get("education"):
-        tags.append(_tag(tx.EDU_LABEL.get(job["education"], "")))
     if job.get("field") and job["field"] != "other":
-        tags.append(_tag(tx.FIELD_LABEL.get(job["field"], "").split("(")[0]))
-    body = message(job).replace(f'{config.PUBLIC_URL}/#job-{job["id"]}', f'{config.PUBLIC_URL}/j/{job["id"]}')
-    return body + ("\n" + " ".join(_h(t) for t in tags if len(t) > 1) if tags else "")
+        tags.append(_tag(re.split(r"[(/،]", tx.FIELD_LABEL.get(job["field"], ""))[0].strip()))
+    lines = headline(job) + ["", f'<a href="{config.PUBLIC_URL}/j/{job["id"]}">👈 التفاصيل وطريقة التقديم</a>']
+    if config.TELEGRAM_BOT_USERNAME:
+        lines.append(f"🔔 تنبيهات على قدّ شهادتك ومدينتك: @{config.TELEGRAM_BOT_USERNAME}")
+    if tags := " ".join(_h(t) for t in tags if len(t) > 1):
+        lines += ["", tags]
+    return "\n".join(lines)
 
 
-def _posted(con, channel: str, kind: str, item_id: int) -> bool:
-    return con.execute("SELECT 1 FROM channel_posts WHERE channel=? AND kind=? AND item_id=?",
-                       (channel, kind, item_id)).fetchone() is not None
+def _strength(job: dict) -> int:
+    """Ads that tell people more go first when there are more new ads than places."""
+    return sum(bool(job.get(k)) for k in ("employer", "salary", "deadline", "education")) + 2 * bool(
+        job.get("cities")) + bool(job.get("phones") or job.get("email"))
 
 
 def publish(con, tg: Telegram, cmap: dict[str, str] | None = None, sleep=time.sleep) -> dict[str, int]:
-    """Post what's new since the feature was switched on. Returns posts sent per channel."""
+    """Post the best of what arrived in the last day and a half, each ad once per channel, a few per run so that people
+    don't mute the channel. Returns posts sent per channel."""
     cmap = load_map() if cmap is None else cmap
     if not cmap:
         return {}
     con.executescript(SCHEMA)
-    since = db.get_meta(con, "city_pub_since")
-    if not since:  # first run: start from now, so the channels don't get thousands of old ads at once
-        db.set_meta(con, "city_pub_since", db.now())
-        con.commit()
-        return {}
     today = date.today().isoformat()
-    queue: list[tuple[str, str, int, str]] = []  # (channel, kind, id, text)
-    jobs = con.execute(
-        "SELECT * FROM jobs WHERE status='live' AND first_seen >= ? AND expires_on >= ? "
-        "AND (deadline IS NULL OR deadline='' OR deadline >= ?) ORDER BY first_seen", (since, today, today)).fetchall()
-    for row in jobs:
+    since = (datetime.now(timezone.utc) - timedelta(hours=FRESH_HOURS)).isoformat(timespec="seconds")
+    done = {(r[0], r[1]) for r in con.execute("SELECT channel, item_id FROM channel_posts WHERE kind='job'")}
+    queues: dict[str, list[tuple[int, str, dict]]] = {}
+    for row in con.execute(
+            "SELECT * FROM jobs WHERE status='live' AND first_seen >= ? AND posted_at >= ? AND expires_on >= ? "
+            "AND (deadline IS NULL OR deadline='' OR deadline >= ?)",
+            (since, (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(), today, today)).fetchall():
         job = db.row_to_dict(con, row)
-        for ch in targets_for(job.get("cities") or [], job.get("country") or "sy", cmap):
-            if not _posted(con, ch, "job", row["id"]):
-                queue.append((ch, "job", row["id"], job_post(job)))
+        if row["source"] in db.REMOTE_SOURCES:  # worldwide boards: only where «عن بعد» was asked for, once
+            chans = [cmap["*remote"]] if cmap.get("*remote") and row["country"] == "sy" else []
+        else:
+            chans = targets_for(job.get("cities") or [], job.get("country") or "sy", cmap)
+        for ch in chans:
+            if (ch, row["id"]) not in done:
+                queues.setdefault(ch, []).append((_strength(job), row["posted_at"] or "", job))
     sent: dict[str, int] = {}
-    broken: set[str] = set()
-    for ch, kind, item_id, text in queue:
-        if ch in broken or sent.get(ch, 0) >= MAX_PER_CHANNEL:
-            continue
-        if sent:
-            sleep(GAP_SECONDS)
-        res = tg.call("sendMessage", chat_id=ch, text=text, parse_mode="HTML", disable_web_page_preview=True)
-        if not res:  # not an admin, wrong name, or rate-limited: try this channel again next run
-            broken.add(ch)
-            continue
-        con.execute("INSERT OR IGNORE INTO channel_posts VALUES (?,?,?,?)", (ch, kind, item_id, db.now()))
-        con.commit()
-        sent[ch] = sent.get(ch, 0) + 1
+    broken: dict[str, str] = {}
+    for ch, queue in queues.items():
+        titles: set[str] = set()
+        for _, _, job in sorted(queue, key=lambda x: x[:2], reverse=True):
+            if sent.get(ch, 0) >= MAX_PER_CHANNEL:
+                break
+            if job["title"] in titles:  # five accountants in a row look like one ad repeated: the next run has room
+                continue
+            if sent:
+                sleep(GAP_SECONDS)
+            try:
+                res = tg.call("sendMessage", chat_id=ch, text=job_post(job), parse_mode="HTML", disable_web_page_preview=True)
+            except httpx.HTTPError as e:
+                res = None
+                broken[ch] = type(e).__name__
+            if not res:  # not an admin, wrong name, or rate-limited: try this channel again next run
+                broken.setdefault(ch, getattr(tg, "last_error", None) or "refused")
+                break
+            con.execute("INSERT OR IGNORE INTO channel_posts VALUES (?,?,?,?)", (ch, "job", job["id"], db.now()))
+            con.commit()
+            titles.add(job["title"])
+            sent[ch] = sent.get(ch, 0) + 1
     if broken:
-        log.warning("city channels skipped this run (check the bot is admin): %s", ", ".join(sorted(broken)))
+        log.warning("channels skipped this run (check the bot is admin): %s", ", ".join(sorted(broken)))
+    state["channels"] = {ch: broken.get(ch, "ok") for ch in dict.fromkeys(cmap.values())}
     return sent
 
 

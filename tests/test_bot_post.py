@@ -43,3 +43,49 @@ def test_post_without_contact_asks_again_and_cancel_works():
     bot.handle(con, tg, _press(chat, "post:no"))
     assert "ألغينا" in tg.sent[-1][1]["text"]
     assert con.execute("SELECT COUNT(*) FROM employer_tokens").fetchone()[0] == n
+
+
+def test_people_choose_syria_turkey_or_remote_first():
+    from app import db
+    tg, chat, con = FakeTelegram(), 9003, api.con
+    bot.handle(con, tg, _msg(chat, "/start"))
+    assert "place:tr" in json.dumps(tg.sent[-1][1]["reply_markup"])
+    bot.handle(con, tg, _press(chat, "place:tr"))
+    bot.handle(con, tg, _press(chat, "edu:none"))
+    assert "إسطنبول" in json.dumps(tg.sent[-1][1]["reply_markup"], ensure_ascii=False)
+    bot.handle(con, tg, _press(chat, "done"))
+    assert "كل تركيا" in tg.sent[-1][1]["text"]
+    u = con.execute("SELECT * FROM bot_users WHERE chat_id=?", (chat,)).fetchone()
+    job = {"title": "x", "country": "tr", "cities": ["إسطنبول"], "source": "salamjobs"}
+    assert bot.matches(u, job) and not bot.matches(u, {**job, "country": "sy"}) and not bot.matches(u, {**job, "source": "himalayas"})
+    bot.handle(con, tg, _press(chat, "place:remote"))
+    bot.handle(con, tg, _press(chat, "edu:none"))      # no city question for work from home
+    assert "عن بعد" in tg.sent[-1][1]["text"] and "تمام" in tg.sent[-1][1]["text"]
+    u = con.execute("SELECT * FROM bot_users WHERE chat_id=?", (chat,)).fetchone()
+    assert bot.matches(u, {"title": "x", "country": "sy", "source": "himalayas"}) and not bot.matches(u, job)
+    con.execute("UPDATE bot_users SET active=0 WHERE chat_id=?", (chat,)); con.commit()
+
+
+def test_a_person_who_blocked_the_bot_is_left_alone():
+    con, chat = api.con, 9004
+    con.execute("INSERT OR REPLACE INTO bot_users (chat_id, created, active, cities, kind) VALUES (?, '2000', 1, '', '')", (chat,))
+
+    class Blocked(FakeTelegram):
+        last_error = "Forbidden: bot was blocked by the user"
+    tg = Blocked()
+    bot.notify_one(con, tg, chat, fresh_only=False)
+    assert len(tg.sent) <= 1
+    if tg.sent:
+        assert con.execute("SELECT active FROM bot_users WHERE chat_id=?", (chat,)).fetchone()[0] == 0
+    con.execute("DELETE FROM bot_users WHERE chat_id=?", (chat,)); con.commit()
+
+
+def test_telegram_client_reports_why_it_was_refused():
+    import httpx
+    answers = iter([httpx.Response(409, json={"ok": False, "description": "Conflict"}), httpx.Response(502, text="<html>"),
+                    httpx.Response(200, json={"ok": True, "result": {"username": "x"}})])
+    tg = bot.Telegram(" 1:a\n", httpx.Client(transport=httpx.MockTransport(lambda r: next(answers))))
+    assert tg.token == "1:a"
+    assert tg.call("getUpdates") is None and tg.last_error == "Conflict"
+    assert tg.call("getUpdates") is None and tg.last_error == "HTTP 502"
+    assert tg.call("getMe") == {"username": "x"} and tg.last_error is None

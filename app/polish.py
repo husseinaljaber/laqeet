@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "8"
+POLISH_VERSION = "9"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -473,7 +473,8 @@ def run_once(con: sqlite3.Connection) -> dict[str, int] | None:
     done = con.execute("SELECT value FROM meta WHERE key='polish'").fetchone()
     if done and done["value"] == POLISH_VERSION:
         return None
-    joined = join_requirement_rows(con)
+    from . import db
+    joined = join_requirement_rows(con) + db.split_mixed_calls(con) + db.merge_same_call(con)
     n = run(con) | {"joined": joined}
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('polish', ?)", (POLISH_VERSION,))
     con.commit()

@@ -122,3 +122,59 @@ def test_quick_rounds_open_the_pages_not_stored_first(monkeypatch):
     opened.clear()
     wp.scrape_tawzeefportal(Client(), quick=True, stored=stored)
     assert opened[0].endswith("job-199")  # everything is in: the newest again, for changed dates
+
+
+def test_one_ministry_call_stored_as_many_cards_becomes_one(tmp_path):
+    from datetime import date
+    from app import db
+    from app.models import Job
+    con = db.connect(str(tmp_path / "c.db"))
+    until = (date.today() + timedelta(days=9)).isoformat()
+
+    def add(title, city, code, body="وزارة الصحة – الرعاية الأولية"):
+        return db.upsert(con, Job(title=title, source="tawzeefportal", post_url=f"https://tawzeefportal.com/jobs/{code}", kind="formal", official=True,
+                                  apply_url=f"https://moad.gov.sy/recruitment/jobs/{code.lower()}/apply", cities=[city], country="sy", deadline=until,
+                                  posted_at=db.now(), confidence=1.0, employer="وزارة التنمية الإدارية",
+                                  raw=f"{title}\nرمز الشاغر: {code}. العدد المطلوب: 3. الجهة: {body}."), status="live")[0]
+    ids = [add("حارس", c, f"MD2600220{i}") for i, c in enumerate(("إدلب", "درعا", "حماة"))]
+    other = add("حارس", "حمص", "MD26009999", "وزارة التربية")
+    assert len(set(ids)) == 3
+    assert db.merge_same_call(con) == 2 and db.merge_same_call(con) == 0
+    live = {r["id"]: json.loads(r["data"]) for r in con.execute("SELECT id, data FROM jobs WHERE status='live'")}
+    card = next(d for i, d in live.items() if i != other)
+    assert len(live) == 2 and other in live
+    assert set(card["cities"]) == {"إدلب", "درعا", "حماة"} and all(f"MD2600220{i}" in card["raw"] for i in range(3))
+    assert card["apply_url"] == "https://moad.gov.sy/recruitment/jobs"
+    add("حارس", "درعا", "MD26002201")  # read again: it stays on the one card
+    assert con.execute("SELECT count(*) FROM jobs WHERE status='live'").fetchone()[0] == 2
+    assert json.loads(con.execute("SELECT data FROM jobs WHERE status='live' AND id != ?", (other,)).fetchone()[0])["cities"] == card["cities"]
+
+
+def test_two_calls_for_the_same_job_stay_two_cards(tmp_path):
+    from app import db
+    from app.models import Job
+    con = db.connect(str(tmp_path / "h.db"))
+
+    def ad(code, group, body, city="ريف دمشق", slug="health-centre-vacancy"):
+        return Job(title="حارس", source="tawzeefportal", post_url=f"https://tawzeefportal.com/jobs/moad-{code.lower()}-{slug}-1", posted_at=db.now(), kind="formal",
+                   apply_url=f"https://moad.gov.sy/recruitment/jobs?group={group}", employer="وزارة التنمية الإدارية", cities=[city], country="sy",
+                   official=True, deadline="2099-01-09", raw=f"حارس\nمكان العمل: {city}\nرمز الشاغر: {code}. {body}.")
+    hospital = ad("MD26001545", "26120401", "جهة العمل: الهيئة العامة لمستشفى البيروني الجامعي", slug="guard")
+    centres = [ad("MD26002205", "26122701", "الجهة: وزارة الصحة"), ad("MD26002206", "26122701", "الجهة: وزارة الصحة", "حمص")]
+    first = db.upsert(con, hospital, status="live")[0]
+    rest = {db.upsert(con, j, status="live")[0] for j in centres + centres}
+    assert len(rest) == 1 and first not in rest
+    rows = {r["id"]: json.loads(r["data"]) for r in con.execute("SELECT id, data FROM jobs")}
+    assert rows[first]["cities"] == ["ريف دمشق"] and rows[rest.pop()]["cities"] == ["ريف دمشق", "حمص"]
+    # a card mixed by an older version is taken apart
+    d = rows[first]
+    d["raw"] += "\nحمص — رمز الشاغر: MD26002206، العدد المطلوب: 41"
+    d["raw"] = d["raw"].replace("جهة العمل", "آخر موعد للتقديم: 13/12/2026.\nجهة العمل")
+    d["cities"].append("حمص")
+    con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), first))
+    con.execute("INSERT INTO job_sources (job_id, source, post_url) VALUES (?, 'tawzeefportal', ?)", (first, centres[1].post_url))
+    assert db.split_mixed_calls(con) == 1 and db.split_mixed_calls(con) == 0
+    row = con.execute("SELECT status, deadline, data FROM jobs WHERE id=?", (first,)).fetchone()
+    assert (row["status"], row["deadline"]) == ("expired", "2026-12-13")  # its own closing day, not the other call's
+    d = json.loads(row["data"])
+    assert d["cities"] == ["ريف دمشق"] and "MD26002206" not in d["raw"]

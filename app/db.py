@@ -1172,6 +1172,98 @@ def _join_call(merged: dict, old: dict, new: dict) -> None:
     merged["raw"] = (f"{old['raw'].rstrip()}\n{'، '.join(new['cities'])} — رمز الشاغر: {code.group(1)}" + (f"، العدد المطلوب: {n.group(1)}" if n else ""))[:4000]
 
 
+_CALL_BODY_RE = re.compile(r"(?:الجهة|جهة العمل)\s*:\s*([^.\n]{4,120})")
+_CALL_LINE_RE = re.compile(r"^(.+?) — رمز الشاغر: ([A-Z]{1,4}\d{6,})(?:، العدد المطلوب: (\d+))?$", re.M)
+_ONE_VACANCY_LINK_RE = re.compile(r"(moad\.gov\.sy/recruitment/jobs)/md\d+/apply.*$", re.I)
+
+
+def _another_call(old: dict, raw: str | None, apply_url: str | None) -> bool:
+    """«حارس» at one hospital and «حارس» at the health centres: same title, ministry and closing day, but two calls, each
+    with its own codes and its own page to apply on."""
+    a, b = old.get("raw") or "", raw or ""
+    code = _VACANCY_CODE_RE.search(b)
+    if not code or not _VACANCY_CODE_RE.search(a) or code.group(1) in a:
+        return False
+    x, y = _CALL_BODY_RE.search(a), _CALL_BODY_RE.search(b)
+    if x and y:
+        x, y = _norm(x.group(1)), _norm(y.group(1))
+        return x not in y and y not in x
+    g = [re.search(r"group=(\d+)", u or "") for u in (old.get("apply_url"), apply_url)]
+    return bool(g[0] and g[1] and g[0].group(1) != g[1].group(1))
+
+
+def split_mixed_calls(con: sqlite3.Connection) -> int:
+    """Take a call's vacancies back out of cards of other calls they were once added to, and give those cards their own
+    closing day again. The next round reads the vacancies' pages again and files them where they belong."""
+    from .extract import parse_deadline
+    n = 0
+    owner: dict[str, int] = {}
+    for r in con.execute("SELECT id, data FROM jobs WHERE status='live' AND data LIKE '%رمز الشاغر%'"):
+        own_text = _CALL_LINE_RE.sub("", json.loads(r["data"]).get("raw") or "")
+        owner.update(dict.fromkeys(re.findall(r"\b[A-Z]{1,4}\d{6,}\b", own_text), r["id"]))
+    for r in con.execute("SELECT id, posted_at, data FROM jobs WHERE status='live' AND data LIKE '% — رمز الشاغر: %'").fetchall():
+        d = json.loads(r["data"])
+        if "health-centre-vacancy" in (d.get("post_url") or ""):
+            continue
+        urls = [s["post_url"] for s in con.execute("SELECT post_url FROM job_sources WHERE job_id=?", (r["id"],))]
+        out = {code: (line, places.split("، ")) for line, places, code in re.findall(r"^((.+?) — رمز الشاغر: ([A-Z]{1,4}\d{6,}).*)$", d["raw"], re.M)
+               if owner.get(code, r["id"]) != r["id"] or any(f"moad-{code.lower()}-health-centre-vacancy" in (u or "") for u in urls)}
+        if not out:
+            continue
+        d["raw"] = "\n".join(x for x in d["raw"].split("\n") if x not in {line for line, _ in out.values()})
+        away = {c for _, places in out.values() for c in places}
+        own = re.search(r"مكان العمل\s*:\s*([^\n]+)", d["raw"])
+        d["cities"] = [c for c in d.get("cities") or [] if c not in away or (own and c in own.group(1))]
+        con.execute("DELETE FROM job_sources WHERE job_id=? AND post_url LIKE '%health-centre-vacancy%'", (r["id"],))
+        closes = parse_deadline(d["raw"], r["posted_at"])
+        if closes:
+            d["deadline"] = closes
+            con.execute("UPDATE jobs SET deadline=?, expires_on=?, status=? WHERE id=?",
+                        (closes, closes, "expired" if closes < date.today().isoformat() else "live", r["id"]))
+        con.execute("UPDATE jobs SET cities=?, data=?, updated_at=? WHERE id=?",
+                    ("|" + "|".join(d["cities"]) + "|" if d["cities"] else "", json.dumps(d, ensure_ascii=False), now(), r["id"]))
+        sync_fts(con, r["id"], d)
+        n += 1
+    con.commit()
+    return n
+
+
+def merge_same_call(con: sqlite3.Connection) -> int:
+    """The governorates of one ministry call («حارس» in Idlib, in Daraa…) that were stored as cards of their own, because
+    each page linked to its own vacancy: one card names them all, with the code and the number wanted in each place."""
+    calls: dict[tuple, list] = {}
+    for r in con.execute("SELECT id, title, deadline, data FROM jobs WHERE status='live' AND source != 'employer' "
+                         "AND deadline IS NOT NULL AND data LIKE '%رمز الشاغر%' ORDER BY first_seen, id").fetchall():
+        d = json.loads(r["data"])
+        raw = d.get("raw") or ""
+        body = _CALL_BODY_RE.search(raw)
+        if body and _VACANCY_CODE_RE.search(raw) and d.get("official"):
+            calls.setdefault((_title_key(r["title"]), r["deadline"], _norm(body.group(1))), []).append((r["id"], d))
+    gone = 0
+    for rows in calls.values():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda x: -len(x[1].get("cities") or []))  # the card that already names most places stays
+        keep, d = rows[0]
+        links = [x["apply_url"] for _, x in rows if x.get("apply_url")]
+        for twin, t in rows[1:]:
+            listed = _CALL_LINE_RE.findall(t["raw"])
+            own = [c for c in t.get("cities") or [] if not any(c in places for places, _, _ in listed)]
+            for cities, raw in [(own, t["raw"])] + [
+                    (places.split("، "), f"رمز الشاغر: {code}" + (f" العدد المطلوب: {n}" if n else "")) for places, code, n in listed]:
+                _join_call(d, dict(d), {"raw": raw, "cities": cities})
+            hide_twin(con, twin, keep)
+            gone += 1
+        # one governorate's own form is the wrong door for the others: the page of the whole call
+        whole = next((u for u in links if "group=" in u), None)
+        d["apply_url"] = whole or (_ONE_VACANCY_LINK_RE.sub(r"\1", d["apply_url"]) if d.get("apply_url") else None)
+        con.execute("UPDATE jobs SET cities=?, data=?, updated_at=? WHERE id=?",
+                    ("|" + "|".join(d["cities"]) + "|" if d.get("cities") else "", json.dumps(d, ensure_ascii=False), now(), keep))
+        sync_fts(con, keep, d)
+    con.commit()
+    return gone
+
+
 def _same_job_page(con: sqlite3.Connection, job: Job) -> sqlite3.Row | None:
     """The open ad that already links to this very job page. Several jobs read from one post are left apart: the post
     gave them one link by mistake."""
@@ -1388,6 +1480,10 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
     same_page = row is not None
     if not row:
         row = con.execute("SELECT id, data, status, expires_on, deadline FROM jobs WHERE fp=?", (fp,)).fetchone()
+        if row and _another_call(json.loads(row["data"]), job.raw, job.apply_url):
+            body = _CALL_BODY_RE.search(job.raw or "")
+            fp += "|" + _norm(body.group(1) if body else job.apply_url)
+            row = con.execute("SELECT id, data, status, expires_on, deadline FROM jobs WHERE fp=?", (fp,)).fetchone()
     if not row and job.post_url and job.source in _SINGLE_POST_URL_SOURCES:
         row = con.execute(
             "SELECT j.id, j.data, j.status, j.expires_on, j.deadline "
@@ -1398,7 +1494,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         q = f"SELECT j.id, j.data, j.status, j.expires_on, j.deadline FROM job_keys k JOIN jobs j ON j.id=k.job_id WHERE k.k IN ({','.join('?' * len(lookup_keys))}) AND j.country=?"
         for cand in con.execute(q, lookup_keys + [job.country]):
             old_cand = json.loads(cand["data"])
-            if _compatible_duplicate(old_cand, job):
+            if not _another_call(old_cand, job.raw, job.apply_url) and _compatible_duplicate(old_cand, job):
                 row = cand
                 break
     if not row and contact_keys:

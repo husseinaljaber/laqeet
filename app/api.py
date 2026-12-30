@@ -167,6 +167,18 @@ def _auto_collect_loop(stop: threading.Event) -> None:
         stop.wait(wait)
 
 
+def _stay_awake(stop: threading.Event, url: str, every: float = 600) -> None:
+    """Free Render stops a site after 15 minutes without a visit, and it wakes with the last published snapshot: what
+    the hourly rounds found since is gone. One light visit to its own public address every ten minutes prevents that.
+    GitHub's schedule was meant to do it but runs hours late; it still wakes the site if it ever stops."""
+    import httpx
+    while not stop.wait(every):
+        try:
+            httpx.get(url, timeout=30)
+        except httpx.HTTPError as e:
+            log.info("stay awake: %s", type(e).__name__)
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     stop = threading.Event()
@@ -180,6 +192,11 @@ async def _lifespan(app: FastAPI):
         from . import bot
         threading.Thread(target=bot.poll, args=(db.connect(), bot.Telegram(config.TELEGRAM_BOT_TOKEN)),
                          daemon=True, name="telegram-bot").start()
+    # Render sets RENDER on its servers. KEEP_AWAKE=0 turns it off (a paid server doesn't sleep).
+    if (os.getenv("RENDER") and os.getenv("KEEP_AWAKE", "1") == "1" and config.PUBLIC_URL.startswith("https://")
+            and not os.getenv("PYTEST_CURRENT_TEST")):
+        threading.Thread(target=_stay_awake, args=(stop, f"{config.PUBLIC_URL.rstrip('/')}/robots.txt"), daemon=True,
+                         name="stay-awake").start()
     keeper_thread = None
     if not os.getenv("PYTEST_CURRENT_TEST"):
         from . import persist

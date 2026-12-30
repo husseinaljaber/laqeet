@@ -1159,6 +1159,25 @@ _CHANNEL_DEFAULT_CITY = {
 }
 
 
+_ONE_LABEL = re.compile(r"^\W*(?:المسم[ىي]\s+الوظيف[يى]|اسم\s+الوظيف[ةه])\s*[:：]\s*(\S.{2,90})$", re.M)
+_CV_TIP = re.compile(F(r"سيرتك|سيرتكم|السيره الذاتيه|مقابله العمل|\bats\b"))
+_ASKS = re.compile(F(r"مطلوب|ارسل|ارسال|ابعث|للتقديم|حاجتها|حاجته|شاغر|توظيف|وظيفه|فرصه عمل|فرص عمل"))
+
+
+def is_cv_tip(first_line: str, body: str) -> bool:
+    """«سبب صامت يجعل سيرتك لا تصل…»: advice that sells CV writing, not a job."""
+    return bool(_CV_TIP.search(F(first_line)) and not _ASKS.search(F(first_line))
+                and not _EXPLICIT_VACANCY_HDR.search(F(body)) and "سيره ذاتيه" in F(body))
+
+
+def _the_labelled_job(body: str, items: list) -> str:
+    """The one «المسمى الوظيفي: …» of an ad whose bullets are its requirements, not more jobs; else an empty string."""
+    named = list(dict.fromkeys(m.strip() for m in _ONE_LABEL.findall(body)))
+    if len(named) != 1 or not names_a_job(named[0]) or sum(names_a_job(t) for t, *_ in items) * 2 > len(items):
+        return ""
+    return named[0]
+
+
 def extract(text: str, source: str, post_url: str, posted_at: str | None = None, default_kind: str = "formal",
             links: list[str] | None = None, country: str | None = None, sector: str | None = None) -> list[Job]:
     """All the jobs in one channel post. Returns [] for posts that are not job ads."""
@@ -1203,6 +1222,8 @@ def extract(text: str, source: str, post_url: str, posted_at: str | None = None,
     lines = _clean_lines(text)
     body = "\n".join(lines)
     if not body or _NOT_JOB.search(F(body)):
+        return []
+    if is_cv_tip(lines[0], body):
         return []
     if _SOFT_NOT_JOB.search(F(body)) and not _EXPLICIT_VACANCY_HDR.search(F(body)):
         return []
@@ -1289,6 +1310,8 @@ def extract(text: str, source: str, post_url: str, posted_at: str | None = None,
             item_urls = [url_map.get(F(it[0])) or url_map.get(F(_split_item_city(it[0], target_country)[0])) for it in items]
     if not items and _MOAD_LINK.search(text) and not strong:
         return []  # a re-post of a ministry announcement: the ministry adapter reads the real cards
+    if len(items) >= 2 and not sectioned and _the_labelled_job(body, items):
+        items, item_urls = [], []
     titles: list[tuple[str, str, list[str], str | None, str | None]] = []  # (title, source text, cities, grade, item_url)
     single = len(items) < 2
     if not single:

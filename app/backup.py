@@ -77,7 +77,8 @@ def import_data(con, data: dict) -> dict:
             con.execute("UPDATE jobs SET status=?, reports=?, expires_on=?, data=?, updated_at=? WHERE id=?",
                         (j["status"], j["reports"], j["expires_on"], j["data"], j["updated_at"], new_id))
         else:
-            row = {c: j.get(c) for c in cols if c != "id"}
+            row = {c: j.get(c) for c in cols if c != "id"} | {"id": old_id if old_id >= 10 ** 12 and not con.execute(
+                "SELECT 1 FROM jobs WHERE id=?", (old_id,)).fetchone() else db.stable_id(con, j["fp"])}
             cur = con.execute(f"INSERT INTO jobs ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
             new_id = cur.lastrowid
             id_by_fp[j["fp"]] = new_id

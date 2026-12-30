@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gc
+import hashlib
 import json
 import logging
 import re
@@ -690,6 +691,16 @@ def _norm_url(u: str | None) -> str:
 REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa"})  # app/sources/remote_jobs.py
 
 
+def stable_id(con: sqlite3.Connection, fp: str) -> int:
+    """The number a job keeps in its link (/j/<id>), worked out from its fingerprint. The server, and GitHub's rounds,
+    each find new jobs on their own: with a counter the same number meant two different jobs, so after a restart a link
+    someone had shared opened another job. Thirteen digits: exact in a browser and too many to meet by chance."""
+    n = 10 ** 12 + int.from_bytes(hashlib.sha1(fp.encode()).digest()[:8], "big") % (8 * 10 ** 12)
+    while con.execute("SELECT 1 FROM jobs WHERE id=?", (n,)).fetchone():
+        n += 1
+    return n
+
+
 def fingerprint(job: Job) -> str:
     """Normalized title + city + who (employer, else first phone) + deadline or posting week."""
     when = job.deadline
@@ -1169,7 +1180,7 @@ def _same_job_page(con: sqlite3.Connection, job: Job) -> sqlite3.Row | None:
         return None
     for r in con.execute(
             "SELECT j.id, j.data, j.status, j.expires_on, j.deadline FROM job_keys k JOIN jobs j ON j.id=k.job_id "
-            "WHERE k.k=? AND j.country=? AND j.status='live' ORDER BY j.id", (f"one:{u}", job.country)):
+            "WHERE k.k=? AND j.country=? AND j.status='live' ORDER BY j.first_seen, j.id", (f"one:{u}", job.country)):
         old = json.loads(r["data"])
         if old.get("post_url") != job.post_url or _title_key(old.get("title") or "") == _title_key(job.title):
             return r
@@ -1196,7 +1207,7 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
     pages: dict[tuple, list] = {}
     links: dict[tuple, list] = {}
     for r in con.execute("SELECT id, title, source, country, deadline, expires_on, data FROM jobs "
-                         "WHERE status='live' AND source != 'employer' ORDER BY id"):
+                         "WHERE status='live' AND source != 'employer' ORDER BY first_seen, id"):
         d = json.loads(r["data"])
         link = strip_tracking(d.get("apply_url") or "")
         if not link or "wa.me/" in link:
@@ -1274,7 +1285,7 @@ def merge_reposted_ads(con: sqlite3.Connection) -> int:
     from . import taxonomy as tx
     ads = []
     for r in con.execute("SELECT id, title, source, posted_at, deadline, data FROM jobs WHERE status='live' AND country='tr' "
-                         "AND source != 'employer' ORDER BY id"):
+                         "AND source != 'employer' ORDER BY first_seen, id"):
         if r["source"] in REMOTE_SOURCES:
             continue
         d = json.loads(r["data"])
@@ -1519,10 +1530,10 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         if status is None:
             status = "review" if job.confidence < config.REVIEW_BELOW else "live"
         cur = con.execute(
-            """INSERT INTO jobs (fp, title, source, country, sector, apply_types, education, education_from, field, subfield,
+            """INSERT INTO jobs (id, fp, title, source, country, sector, apply_types, education, education_from, field, subfield,
                kind, official, cities, experience, deadline, posted_at, expires_on, status, data, first_seen, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (fp, job.title, job.source, job.country, job.sector, _apply_str(job), job.education, job.education_from,
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (stable_id(con, fp), fp, job.title, job.source, job.country, job.sector, _apply_str(job), job.education, job.education_from,
              job.field, job.subfield, job.kind, int(job.official), "|" + "|".join(job.cities) + "|" if job.cities else "",
              job.experience, job.deadline, job.posted_at, closes, status,
              json.dumps(job.to_dict(), ensure_ascii=False), t, t))
@@ -1605,7 +1616,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     if done and done["value"] == TITLE_FIX:
         return 0
     changed = 0
-    rows = con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status IN ('live', 'review') ORDER BY id").fetchall()
+    rows = con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status IN ('live', 'review') ORDER BY first_seen, id").fetchall()
     fixed_posts: set[str] = set()
     good_posts: set[str] = set()  # posts that already have a job with a real title
     for r in rows:
@@ -1734,7 +1745,7 @@ def repair_remote_fps(con: sqlite3.Connection) -> int:
     if done and done["value"] == "1":
         return 0
     changed = 0
-    for r in con.execute("SELECT id, fp, status FROM jobs WHERE fp LIKE '__|remote|%' ORDER BY id").fetchall():
+    for r in con.execute("SELECT id, fp, status FROM jobs WHERE fp LIKE '__|remote|%' ORDER BY first_seen, id").fetchall():
         parts = r["fp"].split("|")
         if len(parts) != 6:
             continue

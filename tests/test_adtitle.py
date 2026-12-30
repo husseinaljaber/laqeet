@@ -62,6 +62,7 @@ def test_held_ads_come_back_with_their_name(con):
     con.commit()
     assert polish.revive(con) == 1
     rows = {r["id"]: r for r in con.execute("SELECT id, status, title, data FROM jobs")}
+    good, twin = (good, twin) if rows[good]["status"] == "live" else (twin, good)  # either piece carries the whole ad
     assert rows[good]["status"] == "live"
     assert rows[good]["title"] == json.loads(rows[good]["data"])["title"] == "مسؤول المتابعة والتقييم"
     assert {rows[i]["status"] for i in (twin, seeker, unsure, told_on)} == {"review"}
@@ -101,3 +102,53 @@ def test_channel_reader_takes_the_name_from_the_body():
     ad = "انضم إلى فريقنا المميز\nتعلن شركة الأمل في دمشق عن حاجتها إلى محاسب مستودعات\nخبرة سنتين\nللتواصل: 0933123456"
     jobs = extract.extract(ad, "x", "https://t.me/x/1", None, "local", [], country="sy")
     assert [j.title for j in jobs] == ["محاسب مستودعات"]
+
+
+_PARTNERSHIPS = """#حلب
+تعلن مؤسسة AVSI Foundation عن حاجتها لتعيين مسؤول شراكات سبل العيش، للعمل ضمن فريقها في مدينة حلب:
+👜 المسمى الوظيفي: مسؤول شراكات سبل العيش (Livelihood Partnership Officer)
+🔹 شهادة جامعية في الاقتصاد أو إدارة الأعمال.
+🔹 خبرة مثبتة في مجالين على الأقل من المجالات التالية:
+• برامج التدريب المهني.
+• التوظيف وربط الباحثين عن عمل بفرص العمل (Job Placement).
+• تأسيس الشراكات مع الشركات وأصحاب الأعمال المحليين.
+🔹 معرفة جيدة بسوق العمل والقطاع الصناعي في مدينة حلب.
+📍 مكان العمل: حلب.
+للتقديم: hr@avsi.org"""
+
+
+def test_requirements_under_one_named_job_are_not_jobs():
+    from app import extract
+    got = extract.extract(_PARTNERSHIPS, "x", "https://t.me/x/2", None, "formal", [], country="sy")
+    assert [j.title for j in got] == ["مسؤول شراكات سبل العيش (Livelihood Partnership Officer)"]
+    several = "المسمى الوظيفي: محاسب\nالشواغر التالية:\n• محاسب\n• ممرض\n• سائق\nدمشق\nللتقديم: hr@avsi.org"
+    assert len(extract.extract(several, "x", "https://t.me/x/3", None, "formal", [], country="sy")) >= 3
+
+
+def test_cv_advice_is_not_a_job():
+    from app import extract
+    tip = "سبب صامت يجعل سيرتك لا تصل للموظف أبداً\nالحل: بناء سيرة ذاتية بهيكل واضح\nلطلب إنشاء سيرة ذاتية احترافية:\nhttps://www.syrjob.net/p/create-ats-cv.html\n#التقديم_على_الوظائف"
+    assert extract.extract(tip, "x", "https://t.me/x/4", None, "formal", [], country="sy") == []
+
+
+def test_rows_made_from_requirements_become_the_one_job(con):
+    ids = []
+    for t in ("برامج التدريب المهني", "تأسيس الشراكات مع الشركات"):
+        ids.append(db.upsert(con, Job(title=t, source="takatuf", post_url="https://t.me/takatuf/9", posted_at=db.now(), cities=["حلب"], country="sy",
+                                      kind="formal", email="hr@avsi.org", confidence=1.0, raw=_PARTNERSHIPS), status="live")[0])
+    assert len(set(ids)) == 2
+    assert polish.join_requirement_rows(con) == 1
+    live = con.execute("SELECT title FROM jobs WHERE status='live'").fetchall()
+    assert [r["title"] for r in live] == ["مسؤول شراكات سبل العيش (Livelihood Partnership Officer)"]
+
+
+def test_a_job_keeps_its_number_in_every_database(tmp_path):
+    """The server and GitHub find the same job separately: its link must be the same in both, and no other job's."""
+    def ad(title):
+        return Job(title=title, source="takatuf", post_url=f"https://t.me/takatuf/{title}", posted_at="2026-12-28T09:00:00+00:00", cities=["حمص"],
+                   country="sy", kind="formal", email="a@b.org", confidence=1.0, raw=title)
+    one, two = db.connect(str(tmp_path / "1.db")), db.connect(str(tmp_path / "2.db"))
+    first = db.upsert(one, ad("محاسب"))[0]
+    db.upsert(two, ad("سائق شاحنة"))
+    assert db.upsert(two, ad("محاسب"))[0] == first
+    assert 10 ** 12 <= first < 2 ** 53 and db.upsert(two, ad("ممرض"))[0] != first

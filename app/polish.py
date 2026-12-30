@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "7"
+POLISH_VERSION = "8"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(
@@ -391,7 +391,7 @@ def revive(con: sqlite3.Connection) -> int:
     shown = {(json.loads(r["data"]).get("post_url") or "") for r in con.execute("SELECT data FROM jobs WHERE status='live'")}
     back = 0
     for r in con.execute("SELECT id, title, source, data FROM jobs WHERE status='review' AND reports=0 AND source != 'employer' "
-                         "AND COALESCE(expires_on, '9999') >= ? AND COALESCE(deadline, '9999') >= ? ORDER BY id", (today, today)).fetchall():
+                         "AND COALESCE(expires_on, '9999') >= ? AND COALESCE(deadline, '9999') >= ? ORDER BY first_seen, id", (today, today)).fetchall():
         d = json.loads(r["data"])
         raw, post = d.get("raw") or "", d.get("post_url") or ""
         if (d.get("confidence") or 0) < config.REVIEW_BELOW or d.get("spam") or (post and post in shown) \
@@ -410,6 +410,43 @@ def revive(con: sqlite3.Connection) -> int:
         back += 1
     con.commit()
     return back
+
+
+def join_requirement_rows(con: sqlite3.Connection) -> int:
+    """One ad whose requirements («برامج التدريب المهني») or places («دروشا ريف دمشق: 1») were read as jobs of their own:
+    it becomes the one job it names under «المسمى الوظيفي», and the other rows go. CV advice goes too."""
+    from . import db, extract
+    posts: dict[tuple, list] = {}
+    gone = 0
+    for r in con.execute("SELECT id, title, source, posted_at, kind, country, data FROM jobs WHERE status='live' AND source != 'employer' "
+                         "AND data LIKE '%https://t.me/%' ORDER BY first_seen, id").fetchall():
+        d = json.loads(r["data"])
+        raw = d.get("raw") or ""
+        if "t.me/" in (d.get("post_url") or "") and raw:
+            if extract.is_cv_tip(raw.strip().splitlines()[0], raw):
+                con.execute("UPDATE jobs SET status='rejected' WHERE id=?", (r["id"],))
+                gone += 1
+            else:
+                posts.setdefault((d["post_url"], raw), []).append((r, d))
+    for (url, raw), rows in posts.items():
+        if len(rows) < 2 or not extract._the_labelled_job(raw, [(r["title"],) for r, _ in rows]):
+            continue
+        r, d = rows[0]
+        found = extract.extract(raw, r["source"], url, r["posted_at"], r["kind"] or "formal", [d["apply_url"]] if d.get("apply_url") else [],
+                                country=r["country"])
+        if len(found) != 1 or not jt.names_a_job(found[0].title):
+            continue
+        d.update(title=found[0].title, cities=found[0].cities or d.get("cities") or [])
+        con.execute("UPDATE jobs SET title=?, cities=?, data=?, updated_at=? WHERE id=?",
+                    (d["title"], "|" + "|".join(d["cities"]) + "|" if d["cities"] else "", json.dumps(d, ensure_ascii=False), db.now(), r["id"]))
+        for k in db.dedupe_keys(found[0]):
+            con.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (k, r["id"]))
+        db.sync_fts(con, r["id"], d)
+        for other, _ in rows[1:]:
+            db.hide_twin(con, other["id"], r["id"])
+            gone += 1
+    con.commit()
+    return gone
 
 
 _FUND = "recruitment.ssf.gov.sy"
@@ -436,7 +473,8 @@ def run_once(con: sqlite3.Connection) -> dict[str, int] | None:
     done = con.execute("SELECT value FROM meta WHERE key='polish'").fetchone()
     if done and done["value"] == POLISH_VERSION:
         return None
-    n = run(con)
+    joined = join_requirement_rows(con)
+    n = run(con) | {"joined": joined}
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('polish', ?)", (POLISH_VERSION,))
     con.commit()
     return n

@@ -112,7 +112,7 @@ def test_search_index_rows_follow_the_job_number(tmp_path):
     a, b = _add(con, "محاسب", 1), _add(con, "طباخ", 2)
     for _ in range(3):
         db.sync_fts(con, b)
-    assert [tuple(r) for r in con.execute("SELECT rowid, job_id FROM jobs_fts ORDER BY rowid")] == [(a, a), (b, b)]
+    assert [tuple(r) for r in con.execute("SELECT rowid, job_id FROM jobs_fts ORDER BY rowid")] == sorted([(a, a), (b, b)])
     db.delete_jobs(con, [a])
     assert con.execute("SELECT count(*) FROM jobs_fts").fetchone()[0] == 1
     con.close()

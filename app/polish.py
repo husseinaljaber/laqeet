@@ -17,7 +17,7 @@ from .arabic import soft_fold
 from .models import Job
 from .translate import title_ar
 
-POLISH_VERSION = "9"
+POLISH_VERSION = "10"
 
 # --- titles ---------------------------------------------------------------------------------------------------------
 _SUBJECT_RE = re.compile(

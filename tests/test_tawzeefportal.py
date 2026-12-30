@@ -178,3 +178,21 @@ def test_two_calls_for_the_same_job_stay_two_cards(tmp_path):
     assert (row["status"], row["deadline"]) == ("expired", "2026-12-13")  # its own closing day, not the other call's
     d = json.loads(row["data"])
     assert d["cities"] == ["ريف دمشق"] and "MD26002206" not in d["raw"]
+
+
+def test_a_call_read_from_other_sites_and_channels_is_joined_too(tmp_path):
+    """worklink writes «الرمز الوظيفي» with the words run together; channels give the code only inside the link."""
+    from app import db
+    from app.models import Job
+    con = db.connect(str(tmp_path / "w.db"))
+
+    def add(src, city, code, raw):
+        return db.upsert(con, Job(title="فني صحي (أشعة)", source=src, post_url=f"https://worklink.sy/jobs/x_md{code}", posted_at=db.now(), kind="formal",
+                                  apply_url=f"https://moad.gov.sy/recruitment/jobs/MD{code}/apply", employer="وزارة الصحة", cities=[city], country="sy",
+                                  official=True, deadline=(datetime.now() + timedelta(days=9)).date().isoformat(), raw=raw), status="live")[0]
+    a = add("worklink", "حمص", "26002052", "فني صحي ( أشعة ) — وزارة الصحة\nالجهة: وزارة الصحةالفئة الوظيفية: الفئة الثانيةعدد الشواغر: 7الرمز الوظيفي: MD26002052المهام")
+    b = add("sy_jobb", "حماة", "26002053", "فني صحي ( أشعة )\n🏢 الجهة: وزارة الصحة\nhttps://worklink.sy/jobs/x_md26002053")
+    assert a != b and db.merge_same_call(con) == 1
+    d = json.loads(con.execute("SELECT data FROM jobs WHERE status='live'").fetchone()[0])
+    assert d["cities"] == ["حمص", "حماة"] and "حماة — رمز الشاغر: MD26002053" in d["raw"] and "عدد الشواغر: 7" in d["raw"]
+    assert db.merge_same_call(con) == 0

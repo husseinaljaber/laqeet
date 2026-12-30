@@ -34,7 +34,7 @@ WWR_RSS = "https://weworkremotely.com/remote-jobs.rss"
 WORKINGNOMADS_API = "https://www.workingnomads.com/api/exposed_jobs/"
 REMOTIVE_API = "https://remotive.com/api/remote-jobs"  # their terms: a few calls a day at most (we read it once a run)
 RWFA_RSS = "https://www.realworkfromanywhere.com/rss.xml"
-UA = {"User-Agent": "LaqeetJobs/1.0 (+https://laqeet.onrender.com/sources.html)"}
+UA = {"User-Agent": "LaqeetJobs/1.0 (+https://laqeet.work/sources.html)"}
 
 HIMALAYAS_JOB_RE = da.HIMALAYAS_JOB_RE
 JOBICY_JOB_RE = da.JOBICY_JOB_RE

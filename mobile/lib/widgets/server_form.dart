@@ -51,7 +51,7 @@ class _ServerFormState extends State<ServerForm> {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(widget.firstTime ? 'وين موقع لقيت؟' : 'عنوان الموقع', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
       const SizedBox(height: 8),
-      Text('اكتب عنوان الموقع يلي بيشتغل عليه لقيت، متل laqeet.onrender.com',
+      Text('اكتب عنوان الموقع يلي بيشتغل عليه لقيت، متل laqeet.work',
           textAlign: TextAlign.center, style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
       const SizedBox(height: 16),
       TextField(

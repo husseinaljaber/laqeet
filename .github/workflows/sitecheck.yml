@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Check
         env:
-          SITE: ${{ vars.SITE_URL || 'https://laqeet.onrender.com' }}
+          SITE: ${{ vars.SITE_URL || 'https://laqeet.work' }}
         run: |
           set -u
           fail=0

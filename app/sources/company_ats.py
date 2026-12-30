@@ -20,7 +20,7 @@ from .ingo_ats import _clean_html_text, _detect_sy_or_tr, _is_recent_iso, _make_
 
 log = logging.getLogger("company_ats")
 
-UA = "Mozilla/5.0 (compatible; LaqeetBot/1.0; +https://laqeet.onrender.com)"
+UA = "Mozilla/5.0 (compatible; LaqeetBot/1.0; +https://laqeet.work)"
 
 # (platform, board id, employer name shown on the site)
 COMPANIES: tuple[tuple[str, str, str], ...] = (

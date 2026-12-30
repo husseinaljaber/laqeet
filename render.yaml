@@ -11,7 +11,7 @@ services:
       - key: SITE_NAME
         value: لقيت
       - key: PUBLIC_URL
-        value: https://laqeet.onrender.com
+        value: https://laqeet.work
       - key: UPDATE_MINUTES
         value: "60"
       - key: AUTO_COLLECT

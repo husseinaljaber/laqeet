@@ -16,4 +16,4 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Ping
-        run: curl -fsS --max-time 90 "${{ vars.SITE_URL || 'https://laqeet.onrender.com' }}/api/health" -o /dev/null || echo "site didn't answer (waking up or down)"
+        run: curl -fsS --max-time 90 "${{ vars.SITE_URL || 'https://laqeet.work' }}/api/health" -o /dev/null || echo "site didn't answer (waking up or down)"

@@ -1457,6 +1457,34 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
     return gone
 
 
+def merge_board_copies(con: sqlite3.Connection) -> int:
+    """syria.jobsintr.net shortens the titles of ads that channels carry in full («مساعد جراح» for «مساعد جراح (أنثى)»). Its copy
+    goes when an ad from elsewhere has the same form or number, a place in common, and a title that holds the other's words."""
+    rows = []
+    for r in con.execute("SELECT id, title, source, data FROM jobs WHERE status='live' AND country='sy' AND source != 'employer' ORDER BY first_seen, id"):
+        d = json.loads(r["data"])
+        link = _norm_url(d.get("apply_url") or "")
+        contacts = {_norm_phone(p, "sy") for p in d.get("phones") or []} | ({link} if link and "wa.me/" not in link else set())
+        words = {w.removeprefix("ال") for w in _WORD_RE.findall(fold(r["title"] or "")) if _norm(w) not in _TITLE_FILLER}
+        rows.append((r["id"], r["source"], contacts - {None, ""}, words, {c for c in d.get("cities") or [] if c not in _NO_CITY}))
+    by_contact: dict[str, list] = {}
+    for x in rows:
+        if x[1] != "sy_jobsintr":
+            for c in x[2]:
+                by_contact.setdefault(c, []).append(x)
+    gone = 0
+    for jid, source, contacts, words, cities in rows:
+        if source != "sy_jobsintr" or len(words) < 2:
+            continue
+        for o in (o for c in contacts for o in by_contact.get(c, ())):
+            if len(o[3]) >= 2 and (words <= o[3] or o[3] <= words) and (not cities or not o[4] or cities & o[4]):
+                hide_twin(con, jid, o[0])
+                gone += 1
+                break
+    con.commit()
+    return gone
+
+
 _WORD_RE = re.compile(r"[\u0621-\u064Aa-zA-ZğüşıöçĞÜŞİÖÇ]{3,}")
 _TITLE_FILLER = frozenset(_norm(w) for w in ("مطلوب", "للعمل", "العمل", "لشركة", "شركة", "إسطنبول", "اسطنبول", "بإسطنبول", "ضمن", "لدى"))
 

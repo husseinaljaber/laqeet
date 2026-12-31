@@ -270,7 +270,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
                 ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(
                     c, cache=cache, quick=quick, piece=piece,
-                    stored={r[0] for r in con.execute("SELECT post_url FROM job_sources WHERE source IN ('tawzeefportal', 'moad_portal')")})),
+                    stored={r[0] for r in con.execute("SELECT post_url FROM job_sources WHERE source IN ('tawzeefportal', 'moad_portal', 'sy_jobsintr')")})),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
                 ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),
@@ -315,6 +315,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
             stats["polish"] = polish.run(con, since=started)
             stats["same_job_pages"] = db.merge_same_job_pages(con)
             stats["same_call"] = db.merge_same_call(con)
+            stats["board_copies"] = db.merge_board_copies(con)
             stats["reposted"] = db.merge_reposted_ads(con)
             pruned = db.prune_old(con, config.HISTORY_DAYS)
             if pruned:

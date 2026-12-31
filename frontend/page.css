@@ -40,3 +40,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.88rem}
 .legal ul{padding-inline-start:1.2em;margin:.3em 0}
 .legal li::marker{color:var(--mint)}
 .navlinks{display:flex;flex-wrap:wrap;gap:8px 16px}
+
+/* fourteen governorates in one badge: it wraps instead of pushing the page wider than the phone */
+.page .badges .b{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto}

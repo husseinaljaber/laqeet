@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
-from .arabic import soft_fold
+from .arabic import fold, soft_fold
 from .models import Job
 
 SCHEMA = """
@@ -914,7 +914,7 @@ def _same_contact_posting(
 # wording of their titles («Welding Supervisor» on the company's site, «مشرف لحام» on a job board)
 _ONE_JOB_LINK_RE = re.compile(
     r"(?:hknsyria\.com/careers/details/\d+|recruitment\.ipv-apps\.org/jobs/[a-z0-9-]+|career\.alboraq-syr\.com/jobs/\d+|"
-    r"recruitment\.ssf\.gov\.sy/jobs/details/\d+|career\.emply\.com/(?:[a-z]{2}/)?ad/[a-z0-9-]+/[a-z0-9]+|"
+    r"recruitment\.ssf\.gov\.sy/jobs/details/\d+|moad\.gov\.sy/recruitment/jobs/md\d{6,}/apply|career\.emply\.com/(?:[a-z]{2}/)?ad/[a-z0-9-]+/[a-z0-9]+|"
     r"myworkdayjobs\.com/(?:[^?#]*/)?job/[^?#]+)/?$", re.I)
 
 
@@ -1152,7 +1152,7 @@ _SINGLE_POST_URL_SOURCES = frozenset({"jobrona", "forsa_sy", "mahereen", "himala
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",
-    "syria_jobs", "ssf_gov", "jobinsyria", "worklink", "reliefweb",
+    "syria_jobs", "ssf_gov", "moad_portal", "jobinsyria", "worklink", "reliefweb",
 })
 
 
@@ -1164,17 +1164,36 @@ _VACANCY_COUNT_RE = re.compile(r"(?:العدد المطلوب|عدد الشوا�
 def _join_call(merged: dict, old: dict, new: dict) -> None:
     """A ministry asks for the same job in every governorate, each under its own code. It is one card that names them all,
     so a person in Homs finds it too, and the text gives the code and the number wanted for each place."""
-    code = _VACANCY_CODE_RE.search(new.get("raw") or "")
-    if not code or not _VACANCY_CODE_RE.search(old.get("raw") or "") or code.group(1) in (old.get("raw") or "") or not new.get("cities"):
+    raw = old.get("raw") or ""
+    code, told = _VACANCY_CODE_RE.search(new.get("raw") or ""), _VACANCY_CODE_RE.search(raw)
+    link = _ONE_VACANCY_LINK_RE.search(old.get("apply_url") or "")
+    own = told.group(1) if told else link.group(2).upper() if link else ""
+    if not code or not new.get("cities"):
         return
-    merged["cities"] = list(dict.fromkeys((old.get("cities") or []) + new["cities"]))
     n = _VACANCY_COUNT_RE.search(new["raw"])
-    merged["raw"] = (f"{old['raw'].rstrip()}\n{'، '.join(new['cities'])} — رمز الشاغر: {code.group(1)}" + (f"، العدد المطلوب: {n.group(1)}" if n else ""))[:4000]
+    line = f"{'، '.join(new['cities'])} — رمز الشاغر: {code.group(1)}" + (f"، العدد المطلوب: {n.group(1)}" if n else "")
+    if new.get("source") == "moad_portal" and _CALL_LINE_RE.search(raw) and f"— رمز الشاغر: {code.group(1)}" in raw:
+        merged["raw"] = _CALL_LINE_RE.sub(lambda m: line if m.group(2) == code.group(1) else m.group(0), raw)
+        merged["cities"] = list(dict.fromkeys((old.get("cities") or []) + new["cities"]))
+        return
+    if code.group(1) in raw or code.group(1) == own:
+        return
+    if not own and old.get("deadline") != new.get("deadline"):
+        return
+    if not raw.strip():  # a card that came without its text takes the text too
+        merged["cities"], merged["raw"] = list(dict.fromkeys((old.get("cities") or []) + new["cities"])), new["raw"]
+        return
+    lines = [raw.rstrip()[:2900] if not _CALL_LINE_RE.search(raw) else raw.rstrip()]
+    if own and not told and old.get("cities"):  # its code was only in its link, which may not stay
+        lines.append(f"{'، '.join(old['cities'])} — رمز الشاغر: {own}")
+    lines.append(line)
+    merged["cities"] = list(dict.fromkeys((old.get("cities") or []) + new["cities"]))
+    merged["raw"] = "\n".join(lines)[:4000]
 
 
 _CALL_BODY_RE = re.compile(r"(?:الجهة|جهة العمل)\s*:\s*([^.\n]{4,120}?)(?=الفئة الوظيفية|عدد الشواغر|رمز الشاغر|الرمز الوظيفي|[.\n]|$)")
 _CALL_LINE_RE = re.compile(r"^(.+?) — رمز الشاغر: ([A-Z]{1,4}\d{6,})(?:، العدد المطلوب: (\d+))?$", re.M)
-_ONE_VACANCY_LINK_RE = re.compile(r"(moad\.gov\.sy/recruitment/jobs)/md\d+/apply.*$", re.I)
+_ONE_VACANCY_LINK_RE = re.compile(r"(moad\.gov\.sy/recruitment/jobs)/(md\d+)(?:/apply.*)?$", re.I)
 
 
 def _another_call(old: dict, raw: str | None, apply_url: str | None) -> bool:
@@ -1231,6 +1250,42 @@ def split_mixed_calls(con: sqlite3.Connection) -> int:
 _CODE_IN_LINK_RE = re.compile(r"[_/-]md(\d{6,})\b", re.I)
 
 
+def _near_title(a: str, b: str) -> bool:
+    """«عامل عادي (خدمة ميدانية)», «عامل عادي (خدمات ميدانية)»: one vacancy, worded twice."""
+    x, y = (set(re.findall(r"\w{3,}", fold(re.sub(r"\bلل", "ال", t)))) for t in (a, b))
+    return len(x & y) * 2 >= min(len(x), len(y)) > 0
+
+
+_OFFICIAL_FIELDS = ("education", "education_from", "specialty", "experience", "age_min", "age_max", "tasks", "skills")
+
+
+def _fill_official(d: dict, more: dict) -> None:
+    """What the ministry's own page says about its vacancy replaces what others copied or left out."""
+    if more.get("source") != "moad_portal" and not more.get("by_ministry"):
+        return
+    for k in _OFFICIAL_FIELDS:
+        if more.get(k) not in (None, "", []):
+            d[k] = more[k]
+    if more.get("employer"):  # others name the ministry that runs the portal, not the one that hires
+        d["employer"] = more["employer"]
+    d["by_ministry"] = True
+
+
+def vacancy_places(d: dict) -> list[dict]:
+    """The governorates of a ministry call, each with its own code, number wanted and form."""
+    raw = d.get("raw") or ""
+    lines = [(places, code, n) for places, code, n in _CALL_LINE_RE.findall(raw)]
+    if not lines:
+        return []
+    base = _CALL_LINE_RE.sub("", raw)
+    code, n = _VACANCY_CODE_RE.search(base), _VACANCY_COUNT_RE.search(base)
+    own = [c for c in d.get("cities") or [] if not any(c in p.split("، ") for p, _, _ in lines)]
+    if code and own and not any(code.group(1) == c for _, c, _ in lines):
+        lines.insert(0, ("، ".join(own), code.group(1), n.group(1) if n else ""))
+    return [{"place": p, "code": c, "count": int(x) if x else None, "url": f"https://moad.gov.sy/recruitment/jobs/{c}/apply"}
+            for p, c, x in lines if c.startswith("MD")]
+
+
 def merge_same_call(con: sqlite3.Connection) -> int:
     """The governorates of one ministry call («حارس» in Idlib, in Daraa…) that were stored as cards of their own, because
     each page linked to its own vacancy: one card names them all, with the code and the number wanted in each place."""
@@ -1242,35 +1297,43 @@ def merge_same_call(con: sqlite3.Connection) -> int:
         raw = d.get("raw") or ""
         listed = [(places.split("، "), code, n) for places, code, n in _CALL_LINE_RE.findall(raw)]
         base = _CALL_LINE_RE.sub("", raw).rstrip()
+        in_base = set(re.findall(r"\bMD\d{6,}\b", base))  # a card can name two codes: one for each office that hires
         body, code = _CALL_BODY_RE.search(base), _VACANCY_CODE_RE.search(base)
         link = _CODE_IN_LINK_RE.search(" ".join((d.get("apply_url") or "", d.get("post_url") or "", base)))
-        if not body or not (code or link):
+        if not (code or link):
             continue
         n = _VACANCY_COUNT_RE.search(base)
         own = [c for c in d.get("cities") or [] if not any(c in places for places, _, _ in listed)]
-        vac = [(own, code.group(1) if code else "MD" + link.group(1), n.group(1) if n else "")] + listed
-        who, codes = _norm(body.group(1)), {v[1] for v in vac}
+        mine = code.group(1) if code else "MD" + link.group(1)
+        counts = dict(re.findall(r"\((MD\d{6,})\)\s*:\s*(\d+)", base))
+        vac = [(own or d.get("cities") or [], c, counts.get(c) or (n.group(1) if n and c == mine and len(in_base) < 2 else ""))
+               for c in dict.fromkeys([mine, *sorted(in_base)]) if not any(c == x for _, x, _ in listed)] + listed
+        who, codes = _norm(body.group(1)) if body else "", {v[1] for v in vac} | in_base
+        title = _title_key(r["title"])
         if "group=" in (d.get("apply_url") or ""):
             pages.append((r["deadline"], who, d["apply_url"]))
         # one page writes «وزارة الصحة», another «وزارة الصحة – إدارة الرعاية الصحية الأولية»
-        call = next((c for c in calls if c["title"] == _title_key(r["title"]) and (
-            c["codes"] & codes or (c["deadline"] == r["deadline"] and (c["who"] in who or who in c["who"])))), None)
+        call = next((c for c in calls if (c["title"] == title and (
+            c["codes"] & codes or (c["who"] and who and c["deadline"] == r["deadline"] and (c["who"] in who or who in c["who"]))))
+            or ((codes <= c["codes"] or c["codes"] <= codes) and _near_title(c["name"], r["title"]))), None)
         if not call:
-            call = {"title": _title_key(r["title"]), "deadline": r["deadline"], "who": who, "codes": set(), "rows": []}
+            call = {"title": title, "name": r["title"], "deadline": r["deadline"], "who": who, "codes": set(), "rows": []}
             calls.append(call)
         call["codes"] |= codes
         call["rows"].append({"id": r["id"], "d": d, "deadline": r["deadline"], "base": base, "vac": vac, "told": bool(code)})
     gone = 0
     for call in calls:
         rows = call["rows"]
-        if len(rows) < 2:
+        if len(rows) < 2 and not (len(call["codes"]) > 1 and _ONE_VACANCY_LINK_RE.search(rows[0]["d"].get("apply_url") or "")):
             continue
         # the card that already names most places stays, then the one with the fuller text
         rows.sort(key=lambda x: (-len(x["d"].get("cities") or []), not x["told"], -len(x["base"])))
         top, d = rows[0], rows[0]["d"]
-        said = {top["vac"][0][1]} if top["told"] else set()
+        said = set(re.findall(r"\bMD\d{6,}\b", top["base"])) if top["told"] else set()
+        for x in rows[1:]:
+            _fill_official(d, x["d"])
         vac: dict[str, tuple[list, str]] = {}
-        for x in rows:
+        for x in sorted(rows, key=lambda x: x["d"].get("source") != "moad_portal"):  # the ministry knows its own places
             for places, code, n in x["vac"]:
                 old = vac.get(code, ([], ""))
                 vac[code] = (old[0] or places, old[1] or n)
@@ -1375,15 +1438,18 @@ def merge_same_job_pages(con: sqlite3.Connection) -> int:
                 for f in ("employer", "salary", "deadline", "email", "shift", "experience"):
                     if not d.get(f) and more.get(f):
                         d[f] = more[f]
+                _fill_official(d, more)
+                closes = more["deadline"] if more.get("source") == "moad_portal" and more.get("deadline") else k["r"]["deadline"]
                 if not k["cities"] and x["cities"]:
                     d["cities"], k["cities"] = more["cities"], x["cities"]
+                d["deadline"] = closes or d.get("deadline")
                 after = json.dumps(d, ensure_ascii=False)
                 kid = k["r"]["id"]
                 if after != before:
-                    ends = min(k["r"]["expires_on"] or "9999", d.get("deadline") or "9999")
+                    ends = d["deadline"] if closes != k["r"]["deadline"] else min(k["r"]["expires_on"] or "9999", d["deadline"] or "9999")
                     con.execute("UPDATE jobs SET data=?, cities=?, deadline=?, expires_on=? WHERE id=?",
                                 (after, "|" + "|".join(d["cities"]) + "|" if d.get("cities") else "",
-                                 k["r"]["deadline"] or d.get("deadline"), ends, kid))
+                                 d["deadline"], ends, kid))
                     sync_fts(con, kid, d)
                 hide_twin(con, x["r"]["id"], kid)
                 gone += 1
@@ -1589,7 +1655,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
             merged["cities"] = new_cs
         elif old_cs and not any(c in generic_cities for c in old_cs):
             merged["cities"] = old_cs
-        _join_call(merged, old, {"raw": job.raw, "cities": new_cs})  # merged may be jd itself, whose cities just changed
+        _join_call(merged, old, {"raw": job.raw, "cities": new_cs, "deadline": job.deadline, "source": job.source})  # merged may be jd itself, whose cities just changed
         merged["phones"] = sorted({
             _norm_phone(p, job.country)
             for p in (old.get("phones") or []) + (jd.get("phones") or [])
@@ -1612,6 +1678,8 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
         merged["apply_types"] = tx.infer_apply_types(
             merged.get("apply_url"), merged.get("phones") or [], bool(merged.get("whatsapp")), merged.get("email")
         )
+        if job.source == "moad_portal":
+            _fill_official(merged, jd)
         merged["country"] = job.country
         today_str = date.today().isoformat()
         old_expired_dl = bool(row["deadline"] and row["deadline"] < today_str)
@@ -1633,7 +1701,7 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
             # Waited for a person because its title named no job; the employer's page still lists it and the title now
             # does. Ads that visitors reported stay hidden.
             cleared = bool(row["status"] == "review" and job.seen_open and job.confidence >= config.REVIEW_BELOW and not job.spam
-                           and has_merged_contact and names_a_job(merged.get("title")) and not is_broken_title(merged["title"])
+                           and has_merged_contact and (names_a_job(merged.get("title")) or job.source == "moad_portal") and not is_broken_title(merged["title"])
                            and not con.execute("SELECT reports FROM jobs WHERE id=?", (jid,)).fetchone()[0])
             new_status = status if status is not None else (
                 "live" if still_open and (row["status"] == "expired" or cleared) else (
@@ -2714,7 +2782,9 @@ def row_to_dict(con, row) -> dict:
 
     d = json.loads(row["data"])
     _enrich_from_raw(d)
+    d["places"] = vacancy_places(d)
     raw = d.pop("raw", None) or ""
+    d.pop("by_ministry", None)
     if d.get("apply_url") and da.is_disallowed_offline_url(d["apply_url"]):
         d["apply_url"] = None
         d["apply_types"] = tx.infer_apply_types(None, d.get("phones") or [], bool(d.get("whatsapp")), d.get("email"))

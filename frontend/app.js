@@ -1034,7 +1034,7 @@
   function portalRequiresAccount(j) {
     if (!j || !j.apply_url) return false;
     if (j.url_requires_account) return true;
-    return /(?:forsa-sy\.com|mahereen\.com|adwhit\.com|moad\.gov\.sy|ssf\.gov\.sy|powerholding-intl\.com|myworkdayjobs\.com|myworkdaysite\.com|oraclecloud\.com|successfactors\.|taleo\.net|csod\.com|inspira\.un\.org|careers\.un\.org|careers\.unops\.org|jobs\.unicef\.org|jobs\.undp\.org|jobs\.fao\.org|careers\.who\.int|jobs\.iom\.int|jobs\.oxfam\.org|careers\.icmpd\.org|jobs\.ebrd\.com|careers\.ifrc\.org|icims\.com|webcruiter\.no|hr-manager\.net|jobs\.jobvite\.com|recruiting2\.ultipro\.com)/i.test(j.apply_url);
+    return /(?:forsa-sy\.com|mahereen\.com|adwhit\.com|hiring\.moad\.gov\.sy|ssf\.gov\.sy|powerholding-intl\.com|myworkdayjobs\.com|myworkdaysite\.com|oraclecloud\.com|successfactors\.|taleo\.net|csod\.com|inspira\.un\.org|careers\.un\.org|careers\.unops\.org|jobs\.unicef\.org|jobs\.undp\.org|jobs\.fao\.org|careers\.who\.int|jobs\.iom\.int|jobs\.oxfam\.org|careers\.icmpd\.org|jobs\.ebrd\.com|careers\.ifrc\.org|icims\.com|webcruiter\.no|hr-manager\.net|jobs\.jobvite\.com|recruiting2\.ultipro\.com)/i.test(j.apply_url);
   }
 
   function links(j, big) {
@@ -1537,6 +1537,13 @@
       }, ico('external-link', 'ico-sm'), 'عرض مواصفات العمل على الموقع الرسمي')
     ) : null;
 
+    // One call, a vacancy in each governorate: every place opens its own official form
+    const placesBox = (j.places && j.places.length > 1) ? [el('h4', null, ico('map-pin', 'ico-sm'), 'قدّم حسب محافظتك'),
+      el('ul', { class: 'places' }, j.places.map((p) => el('li', null,
+        el('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.place),
+        p.count ? el('span', null, `المطلوب: ${p.count}`) : null,
+        el('small', { dir: 'ltr' }, p.code))))] : [];
+
     // Phase 2: Personal Application Tracker Control Box inside Drawer
     const curTrk = getTrack(j.id);
     const noteInput = el('input', {
@@ -1761,6 +1768,7 @@
     const contentEl = el('div', { class: 'sheet-content' }, ...[
       metaGrid,
       m ? el('div', { class: 'fit ' + m.level }, el('i'), m.text) : null,
+      ...placesBox,
       ...summaryBlock,
       ...listBlock('المهام والمسؤوليات الرئيسية', j.tasks),
       ...listBlock('الشروط والمهارات المطلوبة', j.skills),

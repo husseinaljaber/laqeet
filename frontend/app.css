@@ -2013,3 +2013,10 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px
   .nav-icon-btn{padding-inline:8px;min-width:38px}
 }
 @media (max-width:360px){.hbar{column-gap:6px}.hbar .spark{min-width:0;width:auto}.hbar .n{font-size:.8125rem}.page .box{padding-inline:12px}}
+
+/* one ministry call, a form for each governorate */
+ul.places,#sheetBody ul.places{list-style:none;margin:6px 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+ul.places li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:12px;font-size:.875rem}
+ul.places a{flex:1 0 auto;min-height:40px;display:flex;align-items:center;font-weight:700;color:var(--accent)}
+ul.places span{color:var(--ink)}
+ul.places small{font-size:.8125rem;color:var(--muted)}

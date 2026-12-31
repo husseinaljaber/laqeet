@@ -116,7 +116,7 @@ _NON_JOB_LANDING_RE = re.compile(
 
 # Official employer/government hiring portals that legitimately require candidate sign-up/login
 ACCOUNT_PORTAL_HOST_SUBSTRS = (
-    "moad.gov.sy",
+    "hiring.moad.gov.sy",  # the older portal; moad.gov.sy itself opens its form without an account
     "forsa-sy.com",
     "job.sy",
     "mahereen.com",

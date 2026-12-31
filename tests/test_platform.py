@@ -708,7 +708,7 @@ def test_direct_apply_vendor_roots_portal_accounts_and_instant_filter():
         assert da.is_direct_form_or_ats(good_url), f"expected direct/ats: {good_url}"
 
     for portal_url in (
-        "https://moad.gov.sy/jobs/1",
+        "https://apply.hiring.moad.gov.sy/jobs/1",
         "https://ssf.gov.sy/careers",
         "https://powerholding-intl.com/apply/1",
         "https://wd3.myworkdaysite.com/recruiting/care/CARE/job/Damascus/Officer",
@@ -720,6 +720,7 @@ def test_direct_apply_vendor_roots_portal_accounts_and_instant_filter():
     for open_url in (
         "https://docs.google.com/forms/d/e/1FAIpQLSdTest/viewform",
         "https://forms.gle/abc123",
+        "https://moad.gov.sy/recruitment/jobs/MD26002218/apply",
         "https://form.goldyol.com/",
         "https://career.alboraq-syr.com",
         "https://hr.mabcoonline.com/",
@@ -742,7 +743,7 @@ def test_direct_apply_vendor_roots_portal_accounts_and_instant_filter():
         "منسق مشاريع ميداني",
         employer="MOAD",
         cities=["دمشق"],
-        apply_url="https://moad.gov.sy/vacancy/99",
+        apply_url="https://recruitment.ssf.gov.sy/vacancy/99",
         post_url="https://t.me/test/9901",
     )
     jid_portal_only, _ = db.upsert(api.con, j_portal_only)

@@ -24,6 +24,7 @@ from .. import spam
 from .. import taxonomy as tx
 from ..classify import classify as computer_subfield
 from ..models import Job
+from .moad_portal import scrape_moad_portal
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 log = logging.getLogger("web_portals")
@@ -3421,6 +3422,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_beeorder_sy,
         scrape_hknsyria,
         scrape_ssf,
+        (lambda c: scrape_moad_portal(c, quick=quick, stored=stored)),
         scrape_elffa_sy,
         scrape_onecash_sy,
         scrape_syrian_private_universities,

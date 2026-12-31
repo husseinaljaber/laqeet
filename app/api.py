@@ -1603,6 +1603,10 @@ def job_page(job_id: int, request: Request):
     summary_html = f'<h3>نبذة ووصف الشاغر</h3><p style="line-height:1.7">{e(j["summary"])}</p>' if j.get("summary") else ""
     tasks_html = ("<h3>المهام</h3><ul>" + "".join(f"<li>{e(t)}</li>" for t in j.get("tasks") or []) + "</ul>") if j.get("tasks") else ""
     skills_html = ("<h3>المهارات المطلوبة</h3><ul>" + "".join(f"<li>{e(s)}</li>" for s in j.get("skills") or []) + "</ul>") if j.get("skills") else ""
+    places_html = ("<h3>قدّم حسب محافظتك</h3><ul class=\"places\">" + "".join(
+        f'<li><a target="_blank" rel="noopener" href="{e(p["url"])}">{e(p["place"])}</a>'
+        + (f' <span>المطلوب: {p["count"]}</span>' if p["count"] else "") + f' <small dir="ltr">{e(p["code"])}</small></li>'
+        for p in j.get("places") or []) + "</ul>") if len(j.get("places") or []) > 1 else ""
     official_srcs = [s for s in (j.get("sources") or []) if s.get("official_public")]
     srcs_html = " · ".join(f'<a target="_blank" rel="noopener" href="{e(s["post_url"])}">{e(s["label"])}</a>' for s in official_srcs)
     src_note_html = f'<p class="note" style="color:var(--muted)">المصدر: {srcs_html}</p>' if srcs_html else ""
@@ -1639,7 +1643,7 @@ def job_page(job_id: int, request: Request):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=70"><link rel="stylesheet" href="/page.css?v=70">
+<link rel="stylesheet" href="/app.css?v=72"><link rel="stylesheet" href="/page.css?v=72">
 <script src="/ui.js?v=70"></script>
 <style>.app-banner{{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}}.app-banner b{{color:var(--accent)}}</style>
 </head><body>
@@ -1685,7 +1689,7 @@ def job_page(job_id: int, request: Request):
       {f'<span class="b">الدوام: {e(j["shift"])}</span>' if j.get("shift") else ''}
       {''.join(f'<span class="b">{e(t)}</span>' for t in (j.get("tags") or []) if t not in db._PLACEHOLDER_EMP)}
     </div>
-    {summary_html}{tasks_html}{skills_html}
+    {places_html}{summary_html}{tasks_html}{skills_html}
     <div class="row" style="margin-top:8px">{''.join(btns)}</div>
     <div class="tpl-box" style="margin-top:16px">
       <div class="tpl-head">

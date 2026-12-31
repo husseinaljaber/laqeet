@@ -62,6 +62,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "acted": "منظمة أكتيد الدولية (ACTED)",
     "wfp": "برنامج الأغذية العالمي (WFP)",
     "syria_jobs": "موقع وظائف سوريا (Syria Jobs)",
+    "moad_portal": "بوابة الوظائف الحكومية (وزارة التنمية الإدارية)",
     "ssf_gov": "الصندوق السيادي السوري (بوابة التوظيف الرسمية)",
     "jobsintr_web": "موقع فرص عمل في تركيا",
     "adwhit_web": "موقع أدويت للوظائف",
@@ -136,7 +137,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
 OFFICIAL_GOV_SOURCES = frozenset({
     "moad", "SyMOAD", "moi", "mohe", "moe", "moh", "moeai", "mof", "mocait",
     "moe_energy", "moa", "mopwah", "damascusgovrnorat", "sana", "hiast",
-    "damascus_univ", "svu", "ssf_gov",
+    "damascus_univ", "svu", "ssf_gov", "moad_portal",
 })
 OFFICIAL_NGO_SOURCES = frozenset({
     "sarc", "syredcrescent", "sema", "ataa", "ida", "srd", "sened", "bahar",

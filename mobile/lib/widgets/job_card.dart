@@ -33,10 +33,9 @@ class JobCard extends StatelessWidget {
     final fit = fitFor(job, s.user, s.config);
     final muted = t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant);
     final edu = job.education == null ? 'الشهادة مو مذكورة' : (s.config?.educationLabel(job.education) ?? '');
-    final where = job.cities.isNotEmpty ? job.cities.take(3).join('، ') : (job.country == 'tr' ? 'تركيا' : 'سوريا');
+    final where = job.cities.isNotEmpty ? job.cities.take(3).join('، ') + (job.cities.length > 3 ? ' و${job.cities.length - 3} غيرها' : '') : job.placeName;
     final summary = (job.summary ?? '').trim();
     final showSummary = summary.isNotEmpty && summary != job.title;
-    final deadline = deadlineText(job.deadline);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -82,28 +81,7 @@ class JobCard extends StatelessWidget {
                 child: Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted?.copyWith(height: 1.6)),
               ),
             const SizedBox(height: 12),
-            Container(
-              margin: const EdgeInsets.only(left: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: t.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _DateRow(
-                  icon: Icons.event_available_outlined,
-                  label: 'نُشر',
-                  value: [dateAr(job.postedAt), if (ago(job.postedAt).isNotEmpty) '(${ago(job.postedAt)})'].join(' '),
-                ),
-                const SizedBox(height: 6),
-                _DateRow(
-                  icon: Icons.event_busy_outlined,
-                  label: 'آخر موعد',
-                  value: job.deadline == null ? 'ما في موعد محدد' : '${dateAr(job.deadline)} · $deadline',
-                  color: deadlineSoon(job.deadline) ? AppColors.warn : null,
-                ),
-              ]),
-            ),
+            Padding(padding: const EdgeInsets.only(left: 8), child: JobDates(job: job)),
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.only(left: 8),
@@ -194,7 +172,7 @@ class JobDates extends StatelessWidget {
         _DateRow(
           icon: Icons.event_busy_outlined,
           label: 'آخر موعد',
-          value: job.deadline == null ? 'ما في موعد محدد' : '${dateAr(job.deadline)} · $deadline',
+          value: job.deadline == null ? 'ما في موعد محدد' : [dateAr(job.deadline), ?deadline].join(' · '),
           color: deadlineSoon(job.deadline) ? AppColors.warn : null,
         ),
       ]),

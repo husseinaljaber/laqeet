@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_client.dart';
@@ -105,6 +108,10 @@ class _PasswordFieldState extends State<PasswordField> {
       );
 }
 
+/// «/forgot?email=…»: the email typed on one step is already there on the next.
+String withEmail(String path, String email) =>
+    Uri(path: path, queryParameters: email.trim().isEmpty ? null : {'email': email.trim()}).toString();
+
 String? validateEmail(String? v) {
   final s = (v ?? '').trim();
   if (s.isEmpty) return 'اكتب إيميلك';
@@ -117,6 +124,84 @@ String? validateNewPassword(String? v) {
   if (s.length < 8) return 'كلمة السر لازم تكون ٨ حروف أو أكتر';
   if (s.length > 128) return 'كلمة السر طويلة كتير';
   return null;
+}
+
+/// Digits only, whatever the keyboard: «٣» and «۳» become 3, spaces of a pasted «123 456» go.
+class WesternDigits extends TextInputFormatter {
+  const WesternDigits();
+
+  static String convert(String s) => s.split('').map((c) {
+        for (final set in const ['٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹']) {
+          final i = set.indexOf(c);
+          if (i >= 0) return '$i';
+        }
+        return RegExp(r'[0-9]').hasMatch(c) ? c : '';
+      }).join();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = convert(newValue.text);
+    if (text == newValue.text) return newValue;
+    final before = convert(newValue.text.substring(0, newValue.selection.end.clamp(0, newValue.text.length)));
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: before.length));
+  }
+}
+
+/// «ابعتلي رمز جديد»: the server sends one code a minute, so the button counts the wait down.
+class ResendButton extends StatefulWidget {
+  const ResendButton({super.key, required this.onSend});
+
+  final Future<void> Function() onSend;
+
+  @override
+  State<ResendButton> createState() => _ResendButtonState();
+}
+
+class _ResendButtonState extends State<ResendButton> {
+  int _wait = 60;
+  bool _busy = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _count();
+  }
+
+  void _count() {
+    _timer?.cancel();
+    _wait = 60;
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      setState(() => _wait--);
+      if (_wait <= 0) t.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onSend();
+      if (!mounted) return;
+      toast(context, 'بعتنالك رمز جديد. اكتب آخر رمز وصلك');
+      setState(_count);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: _wait > 0 || _busy ? null : _send,
+        child: Text(_wait > 0 ? 'رمز جديد بعد $_wait ثانية' : 'ابعتلي رمز جديد'),
+      );
 }
 
 /// A button that shows a spinner while its async work runs, and blocks double taps.

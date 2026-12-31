@@ -20,7 +20,7 @@ String ago(String? iso, {DateTime? now}) {
   return m == 1 ? 'من شهر' : (m == 2 ? 'من شهرين' : 'من $m شهور');
 }
 
-/// «باقي 3 أيام» for a deadline (yyyy-mm-dd); null when there is none or it's long gone.
+/// «باقي 3 أيام» for a deadline (yyyy-mm-dd); null when there is none or it's far off.
 String? deadlineText(String? date, {DateTime? now}) {
   if (date == null) return null;
   final t = DateTime.tryParse(date);
@@ -32,7 +32,7 @@ String? deadlineText(String? date, {DateTime? now}) {
   if (days == 1) return 'آخر يوم بكرا';
   if (days == 2) return 'باقي يومين';
   if (days <= 10) return 'باقي $days أيام';
-  return 'آخر موعد $date';
+  return null; // far off: the date says it
 }
 
 bool deadlineSoon(String? date, {DateTime? now}) {

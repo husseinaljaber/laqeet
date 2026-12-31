@@ -55,7 +55,10 @@ class Session extends ChangeNotifier {
     } catch (_) {}
     await start();
   }
-  final Set<int> savedIds = {};
+
+  /// Saved jobs and where the person is with each (saved, applied…).
+  final Map<int, String> stages = {};
+  Set<int> get savedIds => stages.keys.toSet();
 
   bool get loggedIn => user != null;
 
@@ -193,26 +196,42 @@ class Session extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------ saved jobs, kept in sync with the server
-  bool isSaved(int jobId) => savedIds.contains(jobId);
+  bool isSaved(int jobId) => stages.containsKey(jobId);
+
+  Future<void> setStage(int jobId, String stage) async {
+    await repo.setStage(jobId, stage);
+    stages[jobId] = stage;
+    notifyListeners();
+  }
+
+  /// They pressed «قدّم»: a job not saved, or only saved, becomes «قدّمت»; one further along stays where it is.
+  Future<void> markApplied(int jobId) async {
+    if (!loggedIn || (stages[jobId] ?? 'saved') != 'saved') return;
+    try {
+      await setStage(jobId, 'applied');
+    } catch (_) {}
+  }
 
   Future<void> toggleSaved(int jobId) async {
-    final was = savedIds.contains(jobId);
-    was ? savedIds.remove(jobId) : savedIds.add(jobId);
+    final was = stages[jobId];
+    was != null ? stages.remove(jobId) : stages[jobId] = 'saved';
     notifyListeners();
     try {
-      was ? await repo.unsave(jobId) : await repo.setStage(jobId, 'saved');
+      was != null ? await repo.unsave(jobId) : await repo.setStage(jobId, 'saved');
     } catch (_) {
-      was ? savedIds.add(jobId) : savedIds.remove(jobId);
+      was != null ? stages[jobId] = was : stages.remove(jobId);
       notifyListeners();
       rethrow;
     }
   }
 
   Future<void> _loadSaved() async {
-    savedIds.clear();
-    if (user == null) return;
+    if (user == null) return stages.clear();
     try {
-      savedIds.addAll((await repo.saved()).map((s) => s.jobId));
+      final items = await repo.saved();
+      stages
+        ..clear()
+        ..addEntries(items.map((s) => MapEntry(s.jobId, s.stage)));
     } catch (_) {}
   }
 
@@ -221,7 +240,7 @@ class Session extends ChangeNotifier {
   Future<void> _signedOut() {
     repo.api.cache?.clearPrivate(); // the account's saved copies don't stay on a shared phone
     user = null;
-    savedIds.clear();
+    stages.clear();
     status = SessionStatus.guest;
     notifyListeners();
     return tokens.clear();

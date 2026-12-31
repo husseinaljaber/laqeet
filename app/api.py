@@ -1254,8 +1254,8 @@ def admin_decide(job_id: int, body: dict = Body(...), x_admin_token: str | None 
             d = json.loads(row["data"])
             d["reject_reason"] = reason
             con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), job_id))
-    con.execute("UPDATE jobs SET status=?, reports=CASE WHEN ?='live' THEN 0 ELSE reports END, first_seen=CASE WHEN source='employer' AND ?='live' THEN ? ELSE first_seen END WHERE id=?",
-                (status, status, status, db.now(), job_id))
+    con.execute("UPDATE jobs SET status=?, reports=CASE WHEN ?='live' THEN 0 ELSE reports END, first_seen=CASE WHEN source='employer' AND ?='live' THEN ? ELSE first_seen END, updated_at=CASE WHEN source='employer' THEN ? ELSE updated_at END WHERE id=?",
+                (status, status, status, db.now(), db.now(), job_id))
     if status == "live":
         con.execute("UPDATE employer_tokens SET verified=1 WHERE job_id=?", (job_id,))
     db.sync_fts(con, job_id)
@@ -1643,7 +1643,7 @@ def job_page(job_id: int, request: Request):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=72"><link rel="stylesheet" href="/page.css?v=72">
+<link rel="stylesheet" href="/app.css?v=73"><link rel="stylesheet" href="/page.css?v=73">
 <script src="/ui.js?v=70"></script>
 <style>.app-banner{{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}}.app-banner b{{color:var(--accent)}}</style>
 </head><body>

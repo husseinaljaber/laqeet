@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -40,7 +39,7 @@ class _ForgotScreenState extends State<ForgotScreen> {
     try {
       await work();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -48,7 +47,7 @@ class _ForgotScreenState extends State<ForgotScreen> {
 
   Future<void> _send() => _run(() async {
         await context.read<Session>().repo.forgotPassword(_email.text.trim());
-        setState(() => _sent = true);
+        if (mounted) setState(() => _sent = true);
       });
 
   Future<void> _reset() => _run(() async {
@@ -67,8 +66,8 @@ class _ForgotScreenState extends State<ForgotScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
               _sent
-                  ? 'إذا الإيميل مسجّل عنا، وصلك كود من ٦ أرقام. اكتبه هون مع كلمة سر جديدة.'
-                  : 'اكتب إيميلك ومنبعتلك كود لتعمل كلمة سر جديدة.',
+                  ? 'إذا الإيميل مسجّل عنا، بيوصلك رمز من ٦ أرقام خلال دقيقة. اكتبه هون مع كلمة سر جديدة.\nإذا ما لقيته، شوف بمجلد الرسائل المزعجة (Spam).'
+                  : 'اكتب إيميلك ومنبعتلك رمز لتعمل كلمة سر جديدة.',
               style: t.textTheme.bodyLarge?.copyWith(height: 1.6),
             ),
             const SizedBox(height: 20),
@@ -85,13 +84,14 @@ class _ForgotScreenState extends State<ForgotScreen> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _code,
+                autofocus: true,
                 keyboardType: TextInputType.number,
                 textDirection: TextDirection.ltr,
                 maxLength: 6,
                 autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (v) => (v ?? '').length != 6 ? 'الكود ٦ أرقام' : null,
-                decoration: const InputDecoration(labelText: 'الكود', prefixIcon: Icon(Icons.pin_outlined), counterText: ''),
+                inputFormatters: const [WesternDigits()],
+                validator: (v) => (v ?? '').length != 6 ? 'الرمز ٦ أرقام' : null,
+                decoration: const InputDecoration(labelText: 'الرمز', prefixIcon: Icon(Icons.pin_outlined), counterText: ''),
               ),
               const SizedBox(height: 14),
               PasswordField(controller: _password, label: 'كلمة السر الجديدة', newPassword: true, validator: validateNewPassword),
@@ -99,15 +99,27 @@ class _ForgotScreenState extends State<ForgotScreen> {
             const SizedBox(height: 20),
             if (_error != null) ...[ErrorBox(_error!), const SizedBox(height: 12)],
             BusyButton(
-              label: _sent ? 'غيّر كلمة السر وادخل' : 'ابعتلي الكود',
+              label: _sent ? 'غيّر كلمة السر وادخل' : 'ابعتلي رمز',
               busy: _busy,
               onPressed: _sent ? _reset : _send,
             ),
             if (_sent)
-              TextButton(
-                onPressed: _busy ? null : () => setState(() => _sent = false),
-                child: const Text('ما وصلني شي، ابعت كمان مرة'),
-              ),
+              Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                ResendButton(onSend: () async {
+                  await context.read<Session>().repo.forgotPassword(_email.text.trim());
+                  _code.clear();
+                }),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _sent = false;
+                            _error = null;
+                            _code.clear();
+                          }),
+                  child: const Text('غيّر الإيميل'),
+                ),
+              ]),
           ]),
         ),
       ],

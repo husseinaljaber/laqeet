@@ -15,6 +15,9 @@ class FakeServer {
   bool expireNextAccess = false;
   final requests = <String>[];
   bool down = false; // simulate losing the connection
+  int refreshStatus = 200; // 503: the server is restarting just when the login is renewed
+  int resetMails = 0;
+  final overrides = <int, Map<String, dynamic>>{}; // extra fields for one job
   Map<String, String> lastJobsQuery = const {};
   Map<String, dynamic> alerts = {'mode': 'daily', 'daily_hour': 19, 'hours': [8, 12, 16, 19, 21],
       'telegram_linked': false, 'telegram_available': true, 'push_devices': 0};
@@ -114,7 +117,7 @@ class FakeServer {
         return _json(config);
       case ('POST', '/api/v1/auth/register'):
         final email = body['email'] as String;
-        if (users.containsKey(email)) return _json({'detail': 'هالإيميل مسجّل عنا', 'field': 'email'}, 409);
+        if (users.containsKey(email)) return _json({'detail': 'هالإيميل مسجّل عنا', 'field': 'email', 'code': 'email_taken'}, 409);
         users[email] = {
           'password': body['password'],
           'public': {
@@ -136,8 +139,16 @@ class FakeServer {
         return _json(_session(body['email'] as String));
       case ('POST', '/api/v1/auth/refresh'):
         refreshCalls++;
+        if (refreshStatus != 200) return _json({'detail': 'restarting'}, refreshStatus);
         if (body['refresh_token'] != 'r$accessVersion') return _json({'detail': 'no'}, 401);
         return _json(_session(currentEmail!));
+      case ('POST', '/api/v1/auth/forgot-password'):
+        resetMails++;
+        return _json({'ok': true});
+      case ('POST', '/api/v1/auth/reset-password'):
+        if (body['code'] != '123456') return _json({'detail': 'الرمز غلط. تأكد إنو آخر رمز وصلك.', 'field': 'code'}, 400);
+        users[body['email']]!['password'] = body['new_password'];
+        return _json(_session(body['email'] as String));
       case ('POST', '/api/v1/auth/logout'):
         currentEmail = null;
         return _json({'ok': true});
@@ -204,7 +215,10 @@ class FakeServer {
       final id = int.parse(path.split('/')[3]);
       return _json({'jobs': [job(id + 100, title: 'محاسب مشابه'), job(id + 101, title: 'محاسب مشابه')]});
     }
-    if (req.method == 'GET' && path.startsWith('/api/jobs/')) return _json(job(int.parse(path.split('/').last)));
+    if (req.method == 'GET' && path.startsWith('/api/jobs/')) {
+      final id = int.parse(path.split('/').last);
+      return _json({...job(id), ...?overrides[id]});
+    }
     if (path.startsWith('/api/v1/me/jobs/')) {
       final id = int.parse(path.split('/').last);
       if (req.method == 'PUT') {

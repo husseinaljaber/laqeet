@@ -163,6 +163,8 @@ def import_data(con, data: dict) -> dict:
                             (user_id_map[a["user_id"]], a["mode"], a["daily_hour"], a["created_at"], a["updated_at"]))
         for uj in data.get("user_jobs", []):
             jid = id_by_fp.get(uj.get("fp"))
+            if jid is None and uj["job_id"] >= 10 ** 12:
+                jid = uj["job_id"]  # the ad isn't collected yet (or left): its number never changes, so keep the save
             if jid is not None and uj["user_id"] in user_id_map:
                 con.execute("INSERT OR IGNORE INTO user_jobs (user_id, job_id, stage, note, created_at, updated_at) VALUES (?,?,?,?,?,?)",
                             (user_id_map[uj["user_id"]], jid, uj["stage"], uj["note"], uj["created_at"], uj["updated_at"]))

@@ -5,7 +5,7 @@ Security choices (keep them):
 - access token: HS256 JWT, 15 minutes, carries the user's token version (bumped on password change → all old
   tokens die); refresh token: random 32 bytes, only its SHA-256 is stored, rotated on every use, and reusing a
   rotated one revokes every session of that user (a stolen token gets noticed)
-- email codes: 6 digits, hashed, 15 minutes, 5 tries, 60 s between sends
+- email codes: 6 digits, hashed, 15 minutes, also kept in Turso so a deploy doesn't kill them, 5 tries, 60 s between sends
 - login and «forgot password» never reveal whether an email has an account
 Data choices: every field is validated here (not only in the app) against fixed lists, so the data stays clean
 enough to build statistics on.
@@ -344,31 +344,68 @@ def _send_code(con, user: sqlite3.Row, purpose: str) -> None:
                 (user["id"], purpose, _sha256(f"{user['id']}:{purpose}:{code}"), _iso(now),
                  _iso(now + timedelta(minutes=CODE_MINUTES))))
     con.commit()
-    from . import mailer
+    from . import mailer, persist
+    persist.share_code(user["id"], purpose, _sha256(f"{user['id']}:{purpose}:{code}"), _iso(now),
+                       _iso(now + timedelta(minutes=CODE_MINUTES)))
+    persist.nudge()
 
     subject, text, html = mailer.code_email(user["first_name"], code, purpose)
     mailer.send(user["email"], subject, text, html)
 
 
+def _take_shared_code(con, user: sqlite3.Row, purpose: str) -> bool:
+    """A code asked for on another server (a deploy replaces the running one): bring it in, if it's newer than ours."""
+    from . import persist
+    c = persist.shared_code(user["id"], purpose)
+    if not c:
+        return False
+    if con.execute("SELECT 1 FROM email_codes WHERE user_id=? AND purpose=? AND (code_hash=? OR created_at>?)",
+                   (user["id"], purpose, c["code_hash"], c["created_at"])).fetchone():
+        return False  # ours already, maybe used or tried too often
+    con.execute("UPDATE email_codes SET used_at=? WHERE user_id=? AND purpose=? AND used_at IS NULL",
+                (_iso(_now_dt()), user["id"], purpose))
+    con.execute("INSERT INTO email_codes (user_id, purpose, code_hash, created_at, expires_at) VALUES (?,?,?,?,?)",
+                (user["id"], purpose, c["code_hash"], c["created_at"], c["expires_at"]))
+    con.commit()
+    return True
+
+
 def _use_code(con, user: sqlite3.Row, purpose: str, code: str) -> None:
-    code = re.sub(r"\D", "", str(code or ""))
-    row = con.execute("SELECT * FROM email_codes WHERE user_id=? AND purpose=? AND used_at IS NULL ORDER BY id DESC LIMIT 1",
-                      (user["id"], purpose)).fetchone()
+    code = re.sub(r"\D", "", str(code or ""))  # Arabic digits are digits too
+    code = "".join(str(unicodedata.digit(c)) for c in code)
+    typed = _sha256(f"{user['id']}:{purpose}:{code}")
+
+    def current():
+        return con.execute("SELECT * FROM email_codes WHERE user_id=? AND purpose=? AND used_at IS NULL "
+                           "ORDER BY id DESC LIMIT 1", (user["id"], purpose)).fetchone()
+    row = current()
+    if (not row or not hmac.compare_digest(row["code_hash"], typed)) and _take_shared_code(con, user, purpose):
+        row = current()
     now = _now_dt()
     if not row or datetime.fromisoformat(row["expires_at"]) < now:
-        raise AccountError("الرمز انتهى، اطلب رمز جديد", field="code", code="code_expired")
+        raise AccountError("هالرمز ما عاد يشتغل. اكبس «ابعتلي رمز جديد» واكتب آخر رمز بيوصلك.", field="code", code="code_expired")
     if row["attempts"] >= CODE_MAX_ATTEMPTS:
         raise AccountError("جرّبت كتير، اطلب رمز جديد", status=429, field="code", code="code_locked")
-    if not hmac.compare_digest(row["code_hash"], _sha256(f"{user['id']}:{purpose}:{code}")):
+    if not hmac.compare_digest(row["code_hash"], typed):
         con.execute("UPDATE email_codes SET attempts=attempts+1 WHERE id=?", (row["id"],))
         con.commit()
-        raise AccountError("الرمز غلط، تأكد منه", field="code", code="code_wrong")
+        raise AccountError("الرمز غلط. تأكد إنو آخر رمز وصلك.", field="code", code="code_wrong")
     con.execute("UPDATE email_codes SET used_at=? WHERE id=?", (_iso(now), row["id"]))
 
 
 # ---------------------------------------------------------------- account actions
 def _user_by_email(con, email: str):
     return con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+
+
+def _catch_up(con) -> None:
+    from . import persist
+    persist.catch_up(con)
+
+
+def _saved_now() -> None:
+    from . import persist
+    persist.nudge()
 
 
 def _user(con, user_id: int):
@@ -382,14 +419,16 @@ def register(con, *, first_name: str, last_name: str, gender: str, email: str, p
     p = check_password(password, e)
     if not accepted_terms:
         raise AccountError("لازم توافق على الشروط وسياسة الخصوصية", field="accepted_terms")
+    _catch_up(con)
     if _user_by_email(con, e):
         raise AccountError("هالإيميل مسجّل عنا. سجّل دخول، أو استعمل «نسيت كلمة السر».", status=409, field="email",
                            code="email_taken")
     now = db.now()
+    # A random number, not a counter: during a deploy two servers sign people up, and neither may reuse the other's
     cur = con.execute(
-        "INSERT INTO users (email, first_name, last_name, gender, password_hash, terms_accepted_at, created_at, "
-        "updated_at, signup_source) VALUES (?,?,?,?,?,?,?,?,?)",
-        (e, first, last, g, hash_password(p), now, now, now, source if source in ("app", "web") else "app"))
+        "INSERT INTO users (id, email, first_name, last_name, gender, password_hash, terms_accepted_at, created_at, "
+        "updated_at, signup_source) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (secrets.randbelow(2 ** 50) + 10 ** 9, e, first, last, g, hash_password(p), now, now, now, source if source in ("app", "web") else "app"))
     user = _user(con, cur.lastrowid)
     session = _session(con, user, device)
     con.commit()
@@ -405,6 +444,7 @@ def login(con, email: str, password: str, device: str | None = None) -> dict:
         e = clean_email(email)
     except AccountError:
         e = ""
+    _catch_up(con)
     user = _user_by_email(con, e) if e else None
     if not user:
         _burn_time(str(password or ""))
@@ -418,6 +458,7 @@ def login(con, email: str, password: str, device: str | None = None) -> dict:
 
 
 def refresh(con, refresh_token: str, device: str | None = None) -> dict:
+    _catch_up(con)
     row = con.execute("SELECT * FROM refresh_tokens WHERE token_hash=?", (_sha256(str(refresh_token or "")),)).fetchone()
     now = _now_dt()
     if not row:
@@ -448,6 +489,9 @@ def user_from_access_token(con, token: str):
     if not claims:
         return None
     user = _user(con, int(claims["sub"]))
+    if not user or user["token_version"] < (claims.get("ver") or 0):
+        _catch_up(con)
+        user = _user(con, int(claims["sub"]))
     if not user or user["token_version"] != claims.get("ver"):
         return None
     return user
@@ -464,11 +508,13 @@ def verify_email(con, user: sqlite3.Row, code: str) -> dict:
         _use_code(con, user, "verify", code)
         con.execute("UPDATE users SET email_verified_at=?, updated_at=? WHERE id=?", (db.now(), db.now(), user["id"]))
         con.commit()
+        _saved_now()
     return public_user(con, _user(con, user["id"]))
 
 
 def forgot_password(con, email: str) -> None:
     """Always looks the same from outside, whether the email exists or not."""
+    _catch_up(con)
     try:
         user = _user_by_email(con, clean_email(email))
     except AccountError:
@@ -481,6 +527,7 @@ def forgot_password(con, email: str) -> None:
 
 
 def reset_password(con, email: str, code: str, new_password: str) -> dict:
+    _catch_up(con)
     user = _user_by_email(con, clean_email(email))
     if not user:
         raise AccountError("الرمز غلط، تأكد منه", field="code", code="code_wrong")
@@ -492,6 +539,7 @@ def reset_password(con, email: str, code: str, new_password: str) -> dict:
     con.execute("UPDATE refresh_tokens SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (now, user["id"]))
     session = _session(con, _user(con, user["id"]))
     con.commit()
+    _saved_now()
     return session
 
 
@@ -505,6 +553,7 @@ def change_password(con, user: sqlite3.Row, current: str, new_password: str, dev
     con.execute("UPDATE refresh_tokens SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (now, user["id"]))
     session = _session(con, _user(con, user["id"]), device)
     con.commit()
+    _saved_now()
     return session
 
 
@@ -580,11 +629,16 @@ def delete_account(con, user: sqlite3.Row, password: str) -> None:
     """Required by Google Play and the App Store: everything about the person goes, now."""
     if not verify_password(str(password or ""), user["password_hash"]):
         raise AccountError("كلمة السر غلط", status=401, field="password", code="bad_password")
+    erase(con, user["id"])
+    con.commit()
+    _saved_now()
+
+
+def erase(con, user_id: int) -> None:
     for table in ("user_jobs", "user_profiles", "refresh_tokens", "email_codes", "user_alerts", "push_devices",
                   "alert_sent", "telegram_links", "telegram_link_codes"):
-        con.execute(f"DELETE FROM {table} WHERE user_id=?", (user["id"],))
-    con.execute("DELETE FROM users WHERE id=?", (user["id"],))
-    con.commit()
+        con.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+    con.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 
 # ---------------------------------------------------------------- saved jobs

@@ -41,7 +41,7 @@ class _EditNameScreenState extends State<EditNameScreen> {
       toast(context, 'انحفظ ✓');
       context.pop();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -113,7 +113,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       toast(context, 'تغيّرت كلمة السر ✓ وطلعنا كل الأجهزة التانية');
       context.pop();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

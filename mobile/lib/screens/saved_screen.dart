@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,7 @@ class _SavedScreenState extends State<SavedScreen> {
   List<SavedItem>? _items;
   String? _error;
   String? _stage; // null = all
-  Set<int> _lastIds = {};
+  Map<int, String> _last = {};
   final Set<int> _later = {}; // reminders put off until the app opens again
   late final Session _session = context.read<Session>();
 
@@ -40,22 +41,21 @@ class _SavedScreenState extends State<SavedScreen> {
     super.dispose();
   }
 
-  /// Saved somewhere else in the app: reload when the set of saved ids changes.
+  /// Saved, or moved to another stage, somewhere else in the app: reload.
   void _onSession() {
     if (!_session.loggedIn) return;
-    if (_session.savedIds.length != _lastIds.length || !_session.savedIds.containsAll(_lastIds)) _load();
+    if (!mapEquals(_session.stages, _last)) _load();
   }
 
   Future<void> _load() async {
     if (!_session.loggedIn) return;
-    _lastIds = {..._session.savedIds};
+    _last = {..._session.stages};
     try {
       final items = await _session.repo.saved();
       if (!mounted) return;
       setState(() {
         _items = items;
         _error = null;
-        _lastIds = items.map((i) => i.jobId).toSet();
       });
     } catch (e) {
       if (mounted) setState(() => _error = errorText(e));
@@ -128,7 +128,7 @@ class _SavedScreenState extends State<SavedScreen> {
             item: it,
             onDone: (stage) async {
               try {
-                await s.repo.setStage(it.jobId, stage); // 'applied' again restarts the week; 'rejected' closes it
+                await s.setStage(it.jobId, stage); // 'applied' again restarts the week; 'rejected' closes it
               } catch (e) {
                 if (context.mounted) toast(context, errorText(e), error: true);
                 return;

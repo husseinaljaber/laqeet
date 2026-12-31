@@ -135,7 +135,10 @@ class ApiClient {
         final data = await _send('POST', '/api/v1/auth/refresh', body: {'refresh_token': refresh}, retried: true);
         await tokens.save(data['access_token'] as String, data['refresh_token'] as String);
         return data['access_token'] as String;
-      } catch (_) {
+      } on ApiException catch (e) {
+        // Only the server saying «this login ended» signs the person out; a cut connection or a restarting server
+        // is a failure of this one request.
+        if (e.status != 401 && e.status != 403) rethrow;
         await tokens.clear();
         return null;
       } finally {

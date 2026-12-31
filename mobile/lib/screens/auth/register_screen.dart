@@ -9,7 +9,9 @@ import '../../state/session.dart';
 import '../../widgets/common.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.email});
+
+  final String? email;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -19,13 +21,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _form = GlobalKey<FormState>();
   final _first = TextEditingController();
   final _last = TextEditingController();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   String? _gender;
   bool _terms = false;
   bool _busy = false;
   bool _tried = false;
+  bool _taken = false; // the email already has an account
   String? _error;
   final Map<String, String> _fieldErrors = {};
 
@@ -50,6 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() {
       _tried = true;
       _error = null;
+      _taken = false;
       _fieldErrors.clear();
     });
     final ok = _form.currentState!.validate();
@@ -65,7 +69,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             acceptedTerms: _terms,
           );
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
+        _taken = e.code == 'email_taken';
         if (e.field != null && const {'first_name', 'last_name', 'email', 'password'}.contains(e.field)) {
           _fieldErrors[e.field!] = e.message;
         } else {
@@ -146,11 +152,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 decoration: InputDecoration(
                   labelText: 'الإيميل',
                   prefixIcon: const Icon(Icons.alternate_email),
-                  helperText: 'رح نبعتلك عليه كود تأكيد',
+                  helperText: 'رح نبعتلك عليه رمز تأكيد',
                   errorText: _fieldErrors['email'],
                   errorMaxLines: 3,
                 ),
               ),
+              if (_taken)
+                Wrap(children: [
+                  TextButton(
+                    onPressed: () => context.pushReplacement(withEmail('/login', _email.text)),
+                    child: const Text('سجّل دخول بهالإيميل'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push(withEmail('/forgot', _email.text)),
+                    child: const Text('نسيت كلمة السر؟'),
+                  ),
+                ]),
               const SizedBox(height: 14),
               PasswordField(
                 controller: _password,
@@ -195,8 +212,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 16),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Text('عندك حساب؟'),
-                TextButton(onPressed: () => context.pushReplacement('/login'), child: const Text('سجّل دخول')),
+                TextButton(
+                  onPressed: () => context.pushReplacement(withEmail('/login', _email.text)),
+                  child: const Text('سجّل دخول'),
+                ),
               ]),
+              if (!_taken)
+                TextButton(
+                  onPressed: () => context.push(withEmail('/forgot', _email.text)),
+                  child: const Text('نسيت كلمة السر؟'),
+                ),
             ]),
           ),
         ),

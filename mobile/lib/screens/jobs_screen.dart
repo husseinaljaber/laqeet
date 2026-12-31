@@ -439,14 +439,19 @@ class _FilterSheetState extends State<FilterSheet> {
         Expanded(
           child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), children: [
             Text('فلترة', style: t.textTheme.titleLarge),
-            title('البلد'),
+            title('وين؟'),
             SegmentedButton<String>(
-              segments: [for (final c in cfg.countries) ButtonSegment(value: c.code, label: Text(c.label))],
+              segments: [
+                for (final c in cfg.countries) ButtonSegment(value: c.code, label: Text(c.label)),
+                const ButtonSegment(value: 'remote', label: Text('عن بعد')),
+              ],
+              showSelectedIcon: false,
               selected: {_f.country},
               onSelectionChanged: (v) => setState(() => _f = _f.copyWith(country: v.first, clearCity: true)),
             ),
-            title('المدينة'),
-            DropdownButtonFormField<String?>(
+            if (_f.country != 'remote') title('المدينة'),
+            if (_f.country != 'remote') DropdownButtonFormField<String?>(
+              key: ValueKey('city-${_f.country}'),
               initialValue: _f.city,
               isExpanded: true,
               items: [

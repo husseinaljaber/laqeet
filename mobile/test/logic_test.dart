@@ -31,6 +31,7 @@ void main() {
       expect(deadlineText('2026-11-27', now: d), 'آخر يوم بكرا');
       expect(deadlineText('2026-11-30', now: d), 'باقي 4 أيام');
       expect(deadlineText('2026-11-20', now: d), 'انتهى التقديم');
+      expect(deadlineText('2027-01-06', now: d), isNull); // shown as a date only, not twice
       expect(deadlineSoon('2026-11-28', now: d), isTrue);
       expect(deadlineSoon('2026-12-28', now: d), isFalse);
     });
@@ -173,6 +174,18 @@ void main() {
       expect(me.email, 'a@b.co');
       expect(server.refreshCalls, 1);
       expect(tokens.access, 'a${server.accessVersion}');
+    });
+
+    test('a renewal that fails because the server restarts, or the line drops, keeps the person signed in', () async {
+      await session.start();
+      await session.register(firstName: 'أحمد', lastName: 'خالد', gender: 'male', email: 'a@b.co', password: 'Sham-2026x', acceptedTerms: true);
+      server.expireNextAccess = true;
+      server.refreshStatus = 503;
+      await expectLater(session.repo.me(), throwsA(isA<ApiException>()));
+      expect(session.loggedIn, isTrue);
+      expect(tokens.refresh, isNotNull);
+      server.refreshStatus = 200;
+      expect((await session.repo.me()).id, isNonZero);
     });
 
     test('a failed renewal signs out', () async {

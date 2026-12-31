@@ -744,15 +744,15 @@ dialog::backdrop{
 #profileDrawer{max-width:34rem}
 .drawer-header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .drawer-desc{margin:0;font-size:.88rem;color:var(--muted);line-height:1.6}
-.drawer-fields{display:grid;gap:12px}
+.drawer-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .drawer-fields label{display:flex;flex-direction:column;gap:5px;font-size:.87rem;font-weight:600}
-.drawer-fields input,.drawer-fields select{padding:10px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface-subtle);color:var(--ink);font:inherit}
+.drawer-fields input:not([type=checkbox]),.drawer-fields select{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface-subtle);color:var(--ink);font:inherit}
 .drawer-actions{display:flex;gap:10px;margin-top:4px}
 
 /* Button Helpers */
 .btn{
   font-weight:600;padding:10px 18px;border-radius:999px;border:1px solid transparent;
-  cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px;
+  cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;
   transition:transform .18s var(--ease),background .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease);
 }
 .btn:active{transform:scale(.97)}
@@ -1368,6 +1368,19 @@ dialog::backdrop{
 .acc-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 .link-btn{all:unset;cursor:pointer;color:var(--brand,#0b6b53);font-size:.88rem;font-weight:600}
 .link-btn:hover{text-decoration:underline}
+.link-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.link-btn:disabled{color:var(--muted);cursor:default;text-decoration:none}
+#accountDialog .link-btn{padding-block:8px}
+#accountDialog .btn{min-height:46px}
+#accountDialog input{font-size:1rem}
+.acc-error .link-btn{color:inherit;text-decoration:underline;padding-block:0!important}
+.acc-note{margin:0;font-size:.88rem;font-weight:600;color:var(--brand,#0b6b53)}
+.acc-forgot{justify-self:start;margin-top:-8px}
+.acc-pass{position:relative;display:flex}
+.acc-pass input{flex:1;min-width:0;padding-right:12px;padding-left:12px;padding-inline-end:70px}
+.acc-eye{all:unset;cursor:pointer;position:absolute;inset-block:0;right:0;padding-inline:14px;display:flex;align-items:center;font-size:.85rem;font-weight:600;color:var(--brand,#0b6b53)}
+.acc-eye:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:9px}
+#accountDialog .acc-code{text-align:center;font-size:1.35rem;font-weight:700;letter-spacing:.3em}
 
 /* «waking the server» note (first visit while the free server sleeps) */
 .wake-note{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:200;display:flex;align-items:center;gap:8px;

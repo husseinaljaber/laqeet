@@ -116,7 +116,7 @@ class _Details extends StatelessWidget {
     final s = context.watch<Session>();
     final cfg = s.config;
     final fit = fitFor(job, s.user, cfg);
-    final where = job.cities.isNotEmpty ? job.cities.join('، ') : (job.country == 'tr' ? 'تركيا' : 'سوريا');
+    final where = job.cities.isNotEmpty ? job.cities.join('، ') : job.placeName;
     final facts = <(IconData, String, String)>[
       (Icons.school_outlined, 'الشهادة', job.education == null ? 'مو مذكورة' : (cfg?.educationLabel(job.education) ?? '')),
       (Icons.timeline, 'الخبرة', job.experience == null ? 'مو مذكورة' : (job.experience == 0 ? 'بلا خبرة' : '${job.experience}+ سنين')),
@@ -171,6 +171,7 @@ class _Details extends StatelessWidget {
           if (summary.isNotEmpty && summary != job.title) _Section('عن الوظيفة', SelectableText(summary, style: const TextStyle(height: 1.8, fontSize: 15.5))),
           if (job.tasks.isNotEmpty) _Section('المهام', _Bullets(items: job.tasks)),
           if (job.skills.isNotEmpty) _Section('المطلوب', _Bullets(items: job.skills)),
+          if (job.places.length > 1) _Section('قدّم حسب محافظتك', _Places(job: job)),
           _Section('كيف بقدّم؟', _ApplySection(job: job)),
           if (s.isSaved(job.id)) ...[const SizedBox(height: 12), _StagePicker(jobId: job.id)],
           const SizedBox(height: 16),
@@ -195,7 +196,7 @@ class _Details extends StatelessWidget {
               ),
             ),
           ],
-          if (job.sources.isNotEmpty)
+          if (job.sources.isNotEmpty && (job.official || !job.canApply))
             _Section(
               'المصدر',
               Column(children: [
@@ -330,8 +331,11 @@ class _ApplyBar extends StatelessWidget {
     final s = context.watch<Session>();
     final msgs = ApplyMessages(job, s.user, educationLabel: s.user == null ? null : s.config?.educationLabel(s.user!.profile.education));
     final wa = msgs.whatsappUri(), site = msgs.siteUri(), email = msgs.emailUri();
+    final laqeet = job.laqeetApply ? Uri.parse('${s.repo.api.webBase}/j/${job.id}') : null;
     final phone = job.phones.isEmpty ? null : Uri(scheme: 'tel', path: job.phones.first.replaceAll(RegExp(r'[^\d+]'), ''));
-    final (label, icon, uri, method, color) = wa != null
+    final (label, icon, uri, method, color) = laqeet != null
+        ? ('قدّم بلقيت', Icons.send_outlined, laqeet, 'laqeet', t.colorScheme.primary)
+        : wa != null
         ? ('قدّم عالواتساب', Icons.chat, wa, 'whatsapp', AppColors.whatsapp)
         : site != null
             ? ('قدّم من الرابط', Icons.open_in_new, site, 'site', t.colorScheme.primary)
@@ -377,12 +381,7 @@ Future<void> applyVia(BuildContext context, Job job, Uri uri, String method) asy
   s.repo.countApply(method, null);
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) toast(context, 'ما قدرنا نفتح الرابط', error: true);
-  if (ok && s.loggedIn && !s.isSaved(job.id)) {
-    try {
-      await s.repo.setStage(job.id, 'applied');
-      s.refreshSaved();
-    } catch (_) {}
-  }
+  if (ok) await s.markApplied(job.id);
 }
 
 class _FitBanner extends StatelessWidget {
@@ -449,10 +448,18 @@ class _ApplySection extends StatelessWidget {
     final email = msgs.emailUri();
     final site = msgs.siteUri();
     final calls = job.phones.take(2).toList();
-    final nothing = wa == null && email == null && site == null && calls.isEmpty;
+    final nothing = !job.laqeetApply && wa == null && email == null && site == null && calls.isEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (nothing)
         Text('ما في طريقة تقديم واضحة بالإعلان. شوف المصدر تحت.', style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
+      if (job.laqeetApply) ...[
+        FilledButton.icon(
+          icon: const Icon(Icons.send_outlined),
+          label: const Text('قدّم بلقيت (بلا واتساب ولا إيميل)'),
+          onPressed: () => _go(context, Uri.parse('${s.repo.api.webBase}/j/${job.id}'), 'laqeet'),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (wa != null) ...[
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: AppColors.whatsapp, foregroundColor: Colors.white),
@@ -550,31 +557,14 @@ class _CvButtonState extends State<_CvButton> {
 }
 
 /// Where the person is with this job: saved → applied → interview → offer / no.
-class _StagePicker extends StatefulWidget {
+class _StagePicker extends StatelessWidget {
   const _StagePicker({required this.jobId});
 
   final int jobId;
 
   @override
-  State<_StagePicker> createState() => _StagePickerState();
-}
-
-class _StagePickerState extends State<_StagePicker> {
-  String? _stage;
-
-  @override
-  void initState() {
-    super.initState();
-    context.read<Session>().repo.saved().then((items) {
-      final it = items.where((i) => i.jobId == widget.jobId).firstOrNull;
-      if (mounted && it != null) setState(() => _stage = it.stage);
-    }).catchError((_) {});
-  }
-
-  @override
   Widget build(BuildContext context) {
     final s = context.watch<Session>();
-    final stages = s.config?.stages ?? const <Option>[];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -582,25 +572,48 @@ class _StagePickerState extends State<_StagePicker> {
           Text('وين وصلت بهالوظيفة؟', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final o in stages)
+            for (final o in s.config?.stages ?? const <Option>[])
               ChoiceChip(
                 label: Text(o.label),
-                selected: _stage == o.code,
+                selected: s.stages[jobId] == o.code,
                 onSelected: (_) async {
-                  final old = _stage;
-                  setState(() => _stage = o.code);
                   try {
-                    await s.repo.setStage(widget.jobId, o.code);
+                    await s.setStage(jobId, o.code);
                   } catch (e) {
-                    if (!context.mounted) return;
-                    setState(() => _stage = old);
-                    toast(context, errorText(e), error: true);
+                    if (context.mounted) toast(context, errorText(e), error: true);
                   }
                 },
               ),
           ]),
         ]),
       ),
+    );
+  }
+}
+
+/// One ministry call with a vacancy in each governorate: every place opens its own official form.
+class _Places extends StatelessWidget {
+  const _Places({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final p in job.places)
+          ListTile(
+            title: Text(p.place, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text.rich(TextSpan(children: [
+              if (p.count != null) TextSpan(text: 'المطلوب: ${p.count} · '),
+              TextSpan(text: '\u2066${p.code}\u2069'),
+            ]), style: t.textTheme.bodySmall),
+            trailing: const Icon(Icons.open_in_new, size: 18),
+            onTap: () => applyVia(context, job, Uri.parse(p.url), 'site'),
+          ),
+      ]),
     );
   }
 }

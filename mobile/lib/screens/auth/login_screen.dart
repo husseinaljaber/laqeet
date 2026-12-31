@@ -7,7 +7,9 @@ import '../../state/session.dart';
 import '../../widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.email});
+
+  final String? email;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -15,7 +17,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -34,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await context.read<Session>().login(_email.text.trim(), _password.text);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -68,9 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: TextButton(
-                    onPressed: () => context.push(Uri(path: '/forgot', queryParameters: {
-                      if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
-                    }).toString()),
+                    onPressed: () => context.push(withEmail('/forgot', _email.text)),
                     child: const Text('نسيت كلمة السر؟'),
                   ),
                 ),
@@ -82,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   const Text('ما عندك حساب؟'),
-                  TextButton(onPressed: () => context.pushReplacement('/register'), child: const Text('اعمل حساب')),
+                  TextButton(onPressed: () => context.pushReplacement(withEmail('/register', _email.text)), child: const Text('اعمل حساب')),
                 ]),
               ]),
             ),

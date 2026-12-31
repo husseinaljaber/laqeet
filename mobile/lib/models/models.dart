@@ -105,6 +105,16 @@ class JobSource {
   final String url;
 }
 
+/// One governorate of a ministry call: its own code, number wanted and form.
+class JobPlace {
+  const JobPlace({required this.place, required this.code, required this.url, this.count});
+
+  final String place;
+  final String code;
+  final String url;
+  final int? count;
+}
+
 class Job {
   const Job({
     required this.id,
@@ -136,6 +146,9 @@ class Job {
     this.requiresAccount = false,
     this.expiresOn,
     this.titleAr,
+    this.places = const [],
+    this.remote = false,
+    this.laqeetApply = false,
   });
 
   final int id;
@@ -167,6 +180,15 @@ class Job {
   final bool requiresAccount;
   final String? expiresOn; // when the ad leaves Laqeet if no deadline is given
   final String? titleAr; // Arabic for an English title (approximate), from the server
+
+  final List<JobPlace> places;
+  final bool remote;
+  final bool laqeetApply; // the employer takes applications on Laqeet's own page
+
+  bool get canApply => laqeetApply || applyUrl != null || email != null || phones.isNotEmpty;
+
+  /// Where, when the ad names no city.
+  String get placeName => remote ? 'عن بعد' : (country == 'tr' ? 'تركيا' : 'سوريا');
 
   bool get hasWhatsApp => phones.isNotEmpty && (whatsapp || kind == 'quick');
 
@@ -205,6 +227,13 @@ class Job {
       requiresAccount: j['requires_account'] == true,
       expiresOn: j['expires_on'] as String?,
       titleAr: j['title_ar'] as String?,
+      places: (j['places'] is List ? j['places'] as List : const [])
+          .whereType<Map>()
+          .where((p) => '${p['url']}'.startsWith('https://'))
+          .map((p) => JobPlace(place: '${p['place'] ?? ''}', code: '${p['code'] ?? ''}', url: '${p['url']}', count: _int(p['count'])))
+          .toList(),
+      remote: _strings(j['tags']).contains('عن بعد'),
+      laqeetApply: j['laqeet_apply'] == true,
     );
   }
 }

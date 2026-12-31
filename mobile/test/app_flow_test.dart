@@ -340,4 +340,89 @@ void main() {
     await tapText(tester, 'دخول');
     expect(find.text('مناسبة إلك'), findsOneWidget);
   });
+
+  Map<String, dynamic> account(String email, {bool verified = true}) => {
+        'password': 'Old-pass-2026',
+        'public': {
+          'id': 7, 'email': email, 'first_name': 'سارة', 'last_name': 'علي', 'gender': 'female', 'email_verified': verified,
+          'profile': {'educations': <String>[], 'cities': <String>[], 'complete': true},
+        },
+      };
+
+  testWidgets('email already registered: «نسيت كلمة السر» right there, the email carried over, a code typed in Arabic digits', (tester) async {
+    final (server, session) = await boot(tester);
+    server.users['sara@example.com'] = account('sara@example.com');
+    await tapText(tester, 'اعمل حساب مجاني');
+    expect(find.text('نسيت كلمة السر؟'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'سارة');
+    await tester.enterText(fields.at(1), 'علي');
+    await tester.enterText(fields.at(2), 'sara@example.com');
+    await tester.enterText(fields.at(3), 'Yasmin-2026');
+    await tester.enterText(fields.at(4), 'Yasmin-2026');
+    await tapText(tester, 'أنثى');
+    await tester.tap(find.byType(Checkbox));
+    await tapText(tester, 'اعمل الحساب');
+    expect(find.text('سجّل دخول بهالإيميل'), findsOneWidget);
+    await tapText(tester, 'نسيت كلمة السر؟');
+    expect(find.text('sara@example.com'), findsWidgets);
+    await tapText(tester, 'ابعتلي رمز');
+    expect(server.resetMails, 1);
+    expect(find.textContaining('رمز جديد بعد'), findsOneWidget); // one code a minute: count it down
+    await tester.pump(const Duration(seconds: 61));
+    await tapText(tester, 'ابعتلي رمز جديد');
+    expect(server.resetMails, 2);
+    expect(find.textContaining('رمز جديد بعد'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'الرمز'), '١٢٣ ٤٥٦');
+    await tester.enterText(find.widgetWithText(TextFormField, 'كلمة السر الجديدة'), 'New-pass-2026');
+    await tapText(tester, 'غيّر كلمة السر وادخل');
+    expect(session.loggedIn, isTrue);
+    expect(server.users['sara@example.com']!['password'], 'New-pass-2026');
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a ministry call lists a form for each governorate; the stage changed on the job shows in محفوظاتي', (tester) async {
+    final (server, session) = await boot(tester);
+    server.users['sara@example.com'] = account('sara@example.com');
+    server.overrides[1] = {
+      'places': [
+        {'place': 'حلب', 'code': 'MD000101', 'count': 3, 'url': 'https://moad.gov.sy/recruitment/jobs/MD000101/apply'},
+        {'place': 'حمص', 'code': 'MD000102', 'count': null, 'url': 'https://moad.gov.sy/recruitment/jobs/MD000102/apply'},
+      ],
+    };
+    await session.login('sara@example.com', 'Old-pass-2026');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('احفظ').first);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'محفوظاتي');
+    expect(find.text('محفوظة (1)'), findsOneWidget);
+    await tapText(tester, 'محاسب 1');
+    await tester.scrollUntilVisible(find.text('حمص'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('قدّم حسب محافظتك'), findsOneWidget);
+    expect(find.textContaining('المطلوب: 3', findRichText: true), findsOneWidget);
+    await tapText(tester, 'قدّمت');
+    expect(server.saved[1], 'applied');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('قدّمت (1)'), findsOneWidget);
+    // pressing «قدّم» never moves a job back
+    await session.setStage(1, 'interview');
+    await session.markApplied(1);
+    expect(server.saved[1], 'interview');
+    await session.setStage(1, 'saved');
+    await session.markApplied(1);
+    expect(server.saved[1], 'applied');
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('«عن بعد» is a place of its own in the filters', (tester) async {
+    final (server, session) = await boot(tester);
+    session.continueAsGuest();
+    await tester.pumpAndSettle();
+    await tapText(tester, 'فلترة');
+    await tapText(tester, 'عن بعد');
+    expect(find.text('كل المدن'), findsNothing);
+    await tapText(tester, 'طبّق');
+    expect(server.lastJobsQuery['country'], 'remote');
+  });
 }

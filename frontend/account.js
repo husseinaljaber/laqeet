@@ -13,25 +13,50 @@
   const emit = () => listeners.forEach((fn) => { try { fn(auth && auth.user); } catch (_) {} });
 
   // ---------------------------------------------------------------- API with one refresh on an expired token
+  const fetchOrExplain = (path, opts) => fetch(path, opts)
+    .catch(() => { throw new Error('ما في اتصال بالإنترنت، تأكد من النت وجرّب كمان مرة'); });
+
+  /** A new session, once: the server takes a renewal token one time only and ends every session if it sees it twice,
+      so requests that expire together share one renewal, and so do open tabs. */
+  let renewing = null;
+  function renew(used) {
+    const work = async () => {
+      const latest = read(AUTH_KEY); // another tab may have renewed it (or signed out) already
+      if (latest && latest.access !== used) { auth = latest; return; }
+      if (!auth) throw new Error('انتهت الجلسة، سجّل دخول من جديد');
+      const rr = await fetchOrExplain('/api/v1/auth/refresh', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device': 'web' },
+        body: JSON.stringify({ refresh_token: auth.refresh })
+      });
+      if (rr.ok) return keep(await rr.json());
+      if (rr.status !== 401) throw new Error('في مشكلة عنا بالسيرفر، جرّب بعد شوي'); // restarting: still signed in
+      drop();
+      throw new Error('انتهت الجلسة، سجّل دخول من جديد');
+    };
+    renewing = renewing || (navigator.locks ? navigator.locks.request('laqeet.renew', work) : work()).finally(() => { renewing = null; });
+    return renewing;
+  }
+
   async function call(method, path, body, authed) {
-    const send = () => fetch(path, {
+    const send = () => fetchOrExplain(path, {
       method,
       headers: Object.assign({ 'Content-Type': 'application/json', 'X-Device': 'web' },
         authed && auth ? { Authorization: 'Bearer ' + auth.access } : {}),
       body: body == null ? undefined : JSON.stringify(body)
     });
+    const used = auth && auth.access;
     let r = await send();
     if (r.status === 401 && authed && auth && auth.refresh) {
-      const rr = await fetch('/api/v1/auth/refresh', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device': 'web' },
-        body: JSON.stringify({ refresh_token: auth.refresh })
-      });
-      if (rr.ok) { keep(await rr.json()); r = await send(); }
-      else { drop(); throw new Error('انتهت الجلسة، سجّل دخول من جديد'); }
+      await renew(used);
+      r = await send();
     }
     let data = null;
     try { data = await r.json(); } catch (_) {}
-    if (!r.ok) throw new Error((data && data.detail) || 'صار خطأ، جرّب كمان مرة');
+    if (!r.ok) {
+      const err = new Error((data && typeof data.detail === 'string' && data.detail) || 'صار خطأ، جرّب كمان مرة');
+      err.code = data && data.code; err.field = data && data.field;
+      throw err;
+    }
     return data;
   }
 
@@ -114,13 +139,13 @@
       <p class="drawer-desc">نفس حسابك بالتطبيق. محفوظاتك وتقديماتك بتصير نفسها هون وبالتطبيق.</p>
       <form data-form="login" class="drawer-fields">
         <label>الإيميل<input name="email" type="email" autocomplete="email" dir="ltr" required></label>
-        <label>كلمة السر<input name="password" type="password" autocomplete="current-password" required></label>
+        <label>كلمة السر<span class="acc-pass"><input name="password" type="password" autocomplete="current-password" dir="ltr" required><button type="button" class="acc-eye" data-act="eye" aria-label="فرجيني كلمة السر">إظهار</button></span></label>
+        <button type="button" class="link-btn acc-forgot" data-go="forgot">نسيت كلمة السر؟</button>
         <p class="acc-error" role="alert" hidden></p>
         <button class="btn primary" type="submit">دخول</button>
       </form>
       <div class="acc-links">
         <button type="button" class="link-btn" data-go="register">ما عندك حساب؟ اعمل حساب مجاني</button>
-        <button type="button" class="link-btn" data-go="forgot">نسيت كلمة السر</button>
       </div>`,
     register: `
       <h2>اعمل حساب مجاني</h2>
@@ -132,23 +157,27 @@
           <select name="gender" required><option value="">اختار</option><option value="male">شب</option><option value="female">صبية</option></select>
         </label>
         <label>الإيميل<input name="email" type="email" autocomplete="email" dir="ltr" required></label>
-        <label>كلمة السر (٨ حروف عالأقل)<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>كلمة السر (٨ حروف عالأقل)<span class="acc-pass"><input name="password" type="password" autocomplete="new-password" dir="ltr" minlength="8" required><button type="button" class="acc-eye" data-act="eye" aria-label="فرجيني كلمة السر">إظهار</button></span></label>
         <label class="acc-check"><input name="accepted_terms" type="checkbox" required> موافق على <a href="terms.html" target="_blank">الشروط</a> و<a href="privacy.html" target="_blank">سياسة الخصوصية</a></label>
         <p class="acc-error" role="alert" hidden></p>
         <button class="btn primary" type="submit">اعمل الحساب</button>
       </form>
-      <div class="acc-links"><button type="button" class="link-btn" data-go="login">عندك حساب؟ سجّل دخول</button></div>`,
+      <div class="acc-links">
+        <button type="button" class="link-btn" data-go="login">عندك حساب؟ سجّل دخول</button>
+        <button type="button" class="link-btn" data-go="forgot">نسيت كلمة السر؟</button>
+      </div>`,
     verify: `
       <h2>أكّد إيميلك</h2>
       <p class="drawer-desc">بعتنالك رمز من ٦ أرقام على <b data-slot="email" dir="ltr"></b>. شوف كمان بالـ Spam.</p>
       <form data-form="verify" class="drawer-fields">
-        <label>الرمز<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" required></label>
+        <label>الرمز<input class="acc-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" dir="ltr" placeholder="••••••" required></label>
         <p class="acc-error" role="alert" hidden></p>
         <button class="btn primary" type="submit">تأكيد</button>
       </form>
-      <div class="acc-links"><button type="button" class="link-btn" data-act="resend">ابعتلي رمز جديد</button></div>`,
+      <div class="acc-links"><button type="button" class="link-btn" data-act="resend">ابعتلي رمز جديد</button><button type="button" class="link-btn" data-act="logout">الإيميل غلط؟</button></div>`,
     forgot: `
-      <h2>نسيت كلمة السر</h2>
+      <h2>نسيت كلمة السر؟</h2>
+      <p class="drawer-desc">اكتب إيميلك ومنبعتلك رمز لتعمل كلمة سر جديدة.</p>
       <form data-form="forgot" class="drawer-fields">
         <label>الإيميل<input name="email" type="email" autocomplete="email" dir="ltr" required></label>
         <p class="acc-error" role="alert" hidden></p>
@@ -157,13 +186,17 @@
       <div class="acc-links"><button type="button" class="link-btn" data-go="login">رجوع للدخول</button></div>`,
     reset: `
       <h2>كلمة سر جديدة</h2>
-      <p class="drawer-desc">إذا الإيميل مسجّل عنا، وصلك رمز خلال دقيقة.</p>
+      <p class="drawer-desc">إذا <b data-slot="email" dir="ltr"></b> مسجّل عنا، بيوصلك رمز من ٦ أرقام خلال دقيقة. شوف كمان بالـ Spam.</p>
       <form data-form="reset" class="drawer-fields">
-        <label>الرمز<input name="code" inputmode="numeric" maxlength="6" dir="ltr" required></label>
-        <label>كلمة السر الجديدة<input name="new_password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>الرمز<input class="acc-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" dir="ltr" placeholder="••••••" required></label>
+        <label>كلمة السر الجديدة (٨ حروف عالأقل)<span class="acc-pass"><input name="new_password" type="password" autocomplete="new-password" dir="ltr" minlength="8" required><button type="button" class="acc-eye" data-act="eye" aria-label="فرجيني كلمة السر">إظهار</button></span></label>
         <p class="acc-error" role="alert" hidden></p>
         <button class="btn primary" type="submit">احفظ وادخل</button>
-      </form>`,
+      </form>
+      <div class="acc-links">
+        <button type="button" class="link-btn" data-act="resend">ابعتلي رمز جديد</button>
+        <button type="button" class="link-btn" data-go="forgot">غيّر الإيميل</button>
+      </div>`,
     me: `
       <h2>حسابي</h2>
       <p class="drawer-desc"><b data-slot="name"></b><br><span data-slot="email" dir="ltr"></span></p>
@@ -176,6 +209,23 @@
 
   let dlg = null;
   let pendingEmail = '';
+  let codeSentAt = 0; // the server sends one code a minute
+  let ticking = null;
+
+  /** «ابعتلي رمز جديد» waits out the minute with a countdown instead of failing. */
+  function tick() {
+    clearInterval(ticking);
+    const btn = dlg && dlg.querySelector('[data-act=resend]');
+    if (!btn) return;
+    const paint = () => {
+      const left = Math.ceil((codeSentAt + 60000 - Date.now()) / 1000);
+      btn.disabled = left > 0;
+      btn.textContent = left > 0 ? `رمز جديد بعد ${left} ثانية` : 'ابعتلي رمز جديد';
+      if (left <= 0) clearInterval(ticking);
+    };
+    paint();
+    if (btn.disabled) ticking = setInterval(paint, 1000);
+  }
 
   function ensureDialog() {
     if (dlg) return dlg;
@@ -187,6 +237,13 @@
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('submit', onSubmit);
     dlg.addEventListener('click', onClick);
+    dlg.addEventListener('input', (e) => {
+      if (e.target.name === 'email') pendingEmail = e.target.value.trim(); // typed once, kept on every step
+      if (e.target.name === 'code') { // an Arabic keyboard or a pasted «123 456» works too
+        const v = e.target.value.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+        if (v !== e.target.value) e.target.value = v;
+      }
+    });
     document.body.append(dlg);
     return dlg;
   }
@@ -199,8 +256,9 @@
     box.querySelectorAll('[data-slot=name]').forEach((n) => { n.textContent = u ? `${u.first_name} ${u.last_name}` : ''; });
     if (pendingEmail) box.querySelectorAll('input[name=email]').forEach((n) => { n.value = pendingEmail; });
     if (!dlg.open) dlg.showModal();
-    const first = box.querySelector('input:not([type=checkbox])');
-    if (first && !first.value) first.focus();
+    tick();
+    const first = [...box.querySelectorAll('input:not([type=checkbox])')].find((n) => !n.value);
+    if (first) first.focus();
   }
 
   function open() { show(!auth ? 'login' : auth.user && !auth.user.email_verified ? 'verify' : 'me'); }
@@ -209,6 +267,13 @@
     const p = form.querySelector('.acc-error');
     p.textContent = err.message || String(err);
     p.hidden = false;
+    if (err.code === 'email_taken') {
+      p.append(' ', Object.assign(document.createElement('button'), { type: 'button', className: 'link-btn', textContent: 'نسيت كلمة السر؟' }));
+      p.lastChild.dataset.go = 'forgot';
+    }
+    const box = form.elements[err.field === 'password' && form.elements.new_password ? 'new_password' : err.field];
+    if (box && box.focus) { box.focus(); if (err.field === 'code') box.select(); }
+    p.scrollIntoView({ block: 'nearest' });
   }
 
   async function onSubmit(e) {
@@ -226,6 +291,7 @@
           return afterSignIn();
         case 'register':
           pendingEmail = f.email;
+          codeSentAt = Date.now();
           keep(await call('POST', '/api/v1/auth/register', {
             first_name: f.first_name, last_name: f.last_name, gender: f.gender, email: f.email, password: f.password,
             accepted_terms: !!f.accepted_terms, source: 'web'
@@ -236,8 +302,9 @@
           toast('تأكّد إيميلك ✓');
           return show('me');
         case 'forgot':
-          pendingEmail = f.email;
-          await call('POST', '/api/v1/auth/forgot-password', { email: f.email });
+          pendingEmail = f.email.trim();
+          await call('POST', '/api/v1/auth/forgot-password', { email: pendingEmail });
+          codeSentAt = Date.now();
           return show('reset');
         case 'reset':
           keep(await call('POST', '/api/v1/auth/reset-password', { email: pendingEmail, code: String(f.code).trim(), new_password: f.new_password }));
@@ -268,9 +335,39 @@
       dlg.close();
       toast('طلعت من حسابك. محفوظاتك بقيت على هالمتصفح.');
     } else if (act.dataset.act === 'resend') {
-      try { await call('POST', '/api/v1/auth/resend-verification', null, true); toast('بعتنا رمز جديد'); }
-      catch (err) { toast(err.message); }
+      act.disabled = true;
+      try {
+        if (dlg.querySelector('[data-form=reset]')) await call('POST', '/api/v1/auth/forgot-password', { email: pendingEmail });
+        else await call('POST', '/api/v1/auth/resend-verification', null, true);
+        codeSentAt = Date.now();
+        const form = dlg.querySelector('form[data-form]');
+        form.elements.code.value = '';
+        form.querySelector('.acc-error').hidden = true;
+        form.elements.code.focus();
+        note(act, 'بعتنا رمز جديد ✓ اكتب آخر رمز وصلك');
+        tick();
+      } catch (err) { act.disabled = false; fail(dlg.querySelector('form[data-form]'), err); }
+    } else if (act.dataset.act === 'eye') {
+      const input = act.previousElementSibling;
+      const showIt = input.type === 'password';
+      input.type = showIt ? 'text' : 'password';
+      act.textContent = showIt ? 'إخفاء' : 'إظهار';
+      act.setAttribute('aria-label', showIt ? 'خبّي كلمة السر' : 'فرجيني كلمة السر');
+      input.focus();
     }
+  }
+
+  /** A line inside the dialog: the page's toast stays behind an open dialog. */
+  function note(after, msg) {
+    const box = after.closest('.acc-links');
+    let n = box.parentNode.querySelector('.acc-note');
+    if (!n) {
+      n = document.createElement('p');
+      n.className = 'acc-note';
+      n.setAttribute('role', 'status');
+      box.before(n);
+    }
+    n.textContent = msg;
   }
 
   function toast(msg) {

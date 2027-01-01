@@ -32,6 +32,7 @@ from .sources.ingo_ats import fetch_all_ingo_ats_jobs
 from .sources.moad_pdf import Card, fix_lost_tails, parse_pdf
 from .sources.reliefweb import fetch_reliefweb_jobs
 from .sources.turkey_portals import fetch_all_tr_portal_jobs
+from .sources.baaeed import fetch_baaeed
 from .sources.remote_jobs import fetch_remote_jobs
 from .sources.company_ats import fetch_company_ats_jobs
 from .sources import jooble
@@ -42,7 +43,7 @@ from .sources.telegram import USER_AGENT, MTProtoReader, Post, parse_page
 
 log = logging.getLogger("collect")
 # Jobs from APIs whose terms say to use the job link exactly as given (these boards also block link checkers)
-LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa", "jobrona"})
+LINK_AS_GIVEN = frozenset({"jooble", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa", "baaeed", "jobrona"})
 
 
 class PoliteClient(polite.Client):
@@ -272,7 +273,7 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     c, cache=cache, quick=quick, piece=piece,
                     stored={r[0] for r in con.execute("SELECT post_url FROM job_sources WHERE source IN ('tawzeefportal', 'moad_portal', 'sy_jobsintr')")})),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
-                ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick)),
+                ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick) + fetch_baaeed(c, quick=quick)),
                 ("company_ats", lambda c, cache=None: fetch_company_ats_jobs(c)),
                 ("jobrona", lambda c, cache=None: fetch_jobrona_jobs(c, quick=quick)),
             ):

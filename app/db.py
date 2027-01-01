@@ -689,7 +689,7 @@ def _norm_url(u: str | None) -> str:
     return re.sub(r"^https?://(?:www\.)?", "", u)
 
 
-REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa"})  # app/sources/remote_jobs.py
+REMOTE_SOURCES = frozenset({"himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa", "baaeed"})  # app/sources/remote_jobs.py
 
 
 def stable_id(con: sqlite3.Connection, fp: str) -> int:
@@ -1153,7 +1153,7 @@ def _apply_str(job: Job) -> str:
     return "|" + "|".join(job.apply_types) + "|" if job.apply_types else ""
 
 
-_SINGLE_POST_URL_SOURCES = frozenset({"jobrona", "forsa_sy", "mahereen", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa",
+_SINGLE_POST_URL_SOURCES = frozenset({"jobrona", "forsa_sy", "mahereen", "himalayas", "jobicy", "weworkremotely", "workingnomads", "remotive", "rwfa", "baaeed",
     "jobsintr_web", "adwhit_web", "salamjobs", "wazifturk", "jobs_in_istanbul",
     "unjobnet_sy", "unjobnet_tr", "impactpool_sy", "impactpool_tr",
     "shafak", "drc", "acted", "wfp",

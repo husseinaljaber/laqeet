@@ -369,10 +369,11 @@ WWR_JOB_RE = r"https?://(?:www\.)?weworkremotely\.com/remote-jobs/[a-z0-9-]+/?"
 WORKINGNOMADS_JOB_RE = r"https?://(?:www\.)?workingnomads\.com/job(?:s|/go)/[a-z0-9-]+/?"
 REMOTIVE_JOB_RE = r"https?://(?:www\.)?remotive\.com/remote-jobs/[a-z0-9-]+/[a-z0-9-]+/?"
 RWFA_JOB_RE = r"https?://(?:www\.)?realworkfromanywhere\.com/jobs/[a-z0-9-]+/?"
+BAAEED_JOB_RE = r"https?://(?:www\.)?baaeed\.com/remote-jobs/[^/?#\s]+/?"
 _AGGREGATOR_JOB_PAGE_RE = re.compile(
     r"^(?:https?://(?:www\.)?tawzeefportal\.com/jobs/[a-z0-9-]*\d+/?(?:[?#].*)?$|" + JOOBLE_LINK_RE + "$|"
     + HIMALAYAS_JOB_RE + "$|" + JOBICY_JOB_RE + "$|" + WWR_JOB_RE + "$|"
-    + WORKINGNOMADS_JOB_RE + "$|" + REMOTIVE_JOB_RE + "$|" + RWFA_JOB_RE + "$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
+    + WORKINGNOMADS_JOB_RE + "$|" + REMOTIVE_JOB_RE + "$|" + RWFA_JOB_RE + "$|" + BAAEED_JOB_RE + "$|" + _ACCOUNT_BOARD_JOB_RE + ")", re.I
 )
 
 

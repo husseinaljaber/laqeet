@@ -254,6 +254,9 @@ def post_confirm(con, tg: Telegram, chat: int, mid: int, ok: bool, sender: dict)
                     (token, jid, 0, " | ".join(filter(None, ["telegram", who])), db.now()))
         tokens.append((j.title, token))
     db.set_meta(con, f"bot_posts:{chat}:{day}", used + 1)
+    if jobs:
+        from . import mailer
+        mailer.tell_owner_new_ad(jobs[0].title, jobs[0].employer, "، ".join(jobs[0].cities) or None)
     links = "\n".join(f"• {t}: {config.PUBLIC_URL}/employer.html?token={tok}" for t, tok in tokens)
     tg.call("editMessageText", chat_id=chat, message_id=mid, disable_web_page_preview=True, text=(
         "وصلنا إعلانك ✅ رح يطلع على لقيت بعد مراجعة سريعة.\n"

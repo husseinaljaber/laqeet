@@ -176,7 +176,7 @@ def _shell(base: str, path: str, title: str, desc: str, body: str, index: bool, 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=75"><link rel="stylesheet" href="/page.css?v=75">
+<link rel="stylesheet" href="/app.css?v=76"><link rel="stylesheet" href="/page.css?v=76">
 <script src="/ui.js?v=70"></script>
 </head><body>
 {nav()}

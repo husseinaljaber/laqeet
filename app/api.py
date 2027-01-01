@@ -912,9 +912,27 @@ _post_limit = _RateLimit(10, 86400)
 _scam_limit = _RateLimit(30, 600)
 
 
+_read_limit = _RateLimit(40, 600)
+
+
+@app.post("/api/employer/read")
+def employer_read(request: Request, body: dict = Body(...)):
+    """The employer pastes the ad as they wrote it; we answer with the form's fields. Nothing is stored."""
+    from . import adread
+    if not _read_limit.allow(_client_ip(request)):
+        raise HTTPException(429, "كتير طلبات، جرّب بعد شوي")
+    text = str(body.get("text") or "").strip()
+    if len(text) < 10:
+        raise HTTPException(400, "الصق نص الإعلان كامل")
+    if spam.is_spam(text):
+        raise HTTPException(400, "هالنص بيشبه إعلانات الاحتيال أو المتاجرة، وما مننشره. إذا في غلط عبّي الفورم بإيدك.")
+    return adread.read(text)
+
+
 @app.post("/api/employer/jobs")
 def employer_post(request: Request, body: dict = Body(...)):
     """An employer posts a job directly. It waits in the review queue until an admin approves it."""
+    from . import mailer
     from .models import Job
 
     if body.get("website"):  # honeypot field, hidden from people
@@ -934,7 +952,7 @@ def employer_post(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "رابط التقديم لازم يكون فورم أو موقع توظيف مباشر، مو صفحة تواصل اجتماعي أو منصة تجميع")
     if email and "@" not in email:
         raise HTTPException(400, "صيغة الإيميل غير صحيحة")
-    if not (parsed_phones or apply_url or email or laqeet_apply):
+    if phone and not parsed_phones:  # a mistyped number would be dropped and the employer would wait for calls
         msg = "رقم التلفون لازم يكون رقم تركي صحيح (يبدأ بـ 05)" if country == "tr" else "رقم التلفون لازم يكون رقم سوري صحيح (يبدأ بـ 09)"
         raise HTTPException(400, msg)
     deadline = clip("deadline", 10)
@@ -989,6 +1007,7 @@ def employer_post(request: Request, body: dict = Body(...)):
         (manage_token, jid, 0, " | ".join(note_parts) if note_parts else None, db.now()),
     )
     con.commit()
+    mailer.tell_owner_new_ad(title, employer, city if city in valid_cities else None)
     return {"ok": True, "id": jid, "manage_token": manage_token, "status": "review"}
 
 
@@ -1254,6 +1273,7 @@ def admin_decide(job_id: int, body: dict = Body(...), x_admin_token: str | None 
             d = json.loads(row["data"])
             d["reject_reason"] = reason
             con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), job_id))
+    before = con.execute("SELECT status, source, title, data FROM jobs WHERE id=?", (job_id,)).fetchone()
     con.execute("UPDATE jobs SET status=?, reports=CASE WHEN ?='live' THEN 0 ELSE reports END, first_seen=CASE WHEN source='employer' AND ?='live' THEN ? ELSE first_seen END, updated_at=CASE WHEN source='employer' THEN ? ELSE updated_at END WHERE id=?",
                 (status, status, status, db.now(), db.now(), job_id))
     if status == "live":
@@ -1261,7 +1281,18 @@ def admin_decide(job_id: int, body: dict = Body(...), x_admin_token: str | None 
     db.sync_fts(con, job_id)
     con.commit()
     _stats_cache.clear()
+    if status == "live" and before and before["status"] == "review" and before["source"] == "employer":
+        _tell_employer_live(job_id, before["title"], json.loads(before["data"]).get("email"))
     return {"ok": True}
+
+
+def _tell_employer_live(job_id: int, title: str, email: str | None) -> None:
+    from . import mailer
+    tok = con.execute("SELECT token FROM employer_tokens WHERE job_id=? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+                      (job_id,)).fetchone()
+    if email and tok:
+        base = config.PUBLIC_URL.rstrip("/")
+        mailer.send(email, *mailer.ad_is_live_email(title, f"{base}/j/{job_id}", f"{base}/employer.html?token={tok['token']}"))
 
 
 # ------------------------------------------------------------------ anonymous usage counters
@@ -1672,7 +1703,7 @@ def job_page(job_id: int, request: Request):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=75"><link rel="stylesheet" href="/page.css?v=75">
+<link rel="stylesheet" href="/app.css?v=76"><link rel="stylesheet" href="/page.css?v=76">
 <script src="/ui.js?v=70"></script>
 <style>.app-banner{{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}}.app-banner b{{color:var(--accent)}}</style>
 </head><body>

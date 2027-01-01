@@ -93,6 +93,37 @@ def send(to: str, subject: str, text: str, html: str | None = None, attachments:
         return False
 
 
+_owner_sent: dict[str, int] = {}
+OWNER_MAILS_A_DAY = 20  # the free plan's 300 a day are first of all for people's sign-in codes
+
+
+def tell_owner_new_ad(title: str, employer: str | None, city: str | None) -> None:
+    """An employer's ad waits for review: without this nobody knows until they happen to open the admin page.
+    No phone or email of the employer in it. Sent in the background: the employer doesn't wait for the mail server."""
+    import threading
+    from datetime import date
+    to, today = config.OWNER_EMAIL, date.today().isoformat()
+    if not to or _owner_sent.get(today, 0) >= OWNER_MAILS_A_DAY:
+        return
+    n = _owner_sent.get(today, 0) + 1
+    _owner_sent.clear()
+    _owner_sent[today] = n
+    args = (to, f"إعلان جديد بانتظار موافقتك: {title}"[:150],
+            f"صاحب شغل نشر إعلان على {config.SITE_NAME}:\n\n{title}\n" + " · ".join(x for x in (employer, city) if x)
+            + f"\n\nراجعه ووافق عليه من هون:\n{config.PUBLIC_URL}/admin.html")
+    if configured():
+        threading.Thread(target=send, args=args, daemon=True, name="owner-mail").start()
+    else:
+        send(*args)
+
+
+def ad_is_live_email(title: str, job_url: str, manage_url: str) -> tuple[str, str]:
+    return (f"نزل إعلانك على {config.SITE_NAME}: {title}"[:150],
+            f"إعلانك «{title}» صار منشور، والناس فيها تقدّم عليه.\n\nالإعلان: {job_url}\n\n"
+            f"من هالرابط بتشوف الطلبات وبتسكّر الإعلان لما تلاقي الموظف (خليه عندك وما تبعته لحدا):\n{manage_url}\n\n"
+            "إذا ما نشرت إعلان عنا، تجاهل هالرسالة.")
+
+
 def code_email(first_name: str, code: str, purpose: str) -> tuple[str, str, str]:
     """(subject, text, html) for a 6-digit code, in Arabic."""
     what = {"verify": "تأكيد إيميلك", "reset": "تغيير كلمة السر"}[purpose]

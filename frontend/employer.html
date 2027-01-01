@@ -8,7 +8,7 @@
 <meta property="og:site_name" content="لقيت">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:title" content="انشر وظيفتك ببلاش على لقيت">
-<meta property="og:description" content="عندك شغل بسوريا أو تركيا أو عن بعد؟ انشره مجاناً بدقيقتين، بدون حساب، وبيوصل للناس المناسبة.">
+<meta property="og:description" content="عندك شغل بسوريا أو تركيا أو عن بعد؟ انشره مجاناً بدقيقة، وبدون حساب، وبيوصل للناس المناسبة.">
 <meta property="og:url" content="https://laqeet.work/employer.html">
 <link rel="canonical" href="https://laqeet.work/employer.html">
 <meta property="og:image" content="https://laqeet.work/icons/og.png">
@@ -20,9 +20,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=75">
-<link rel="stylesheet" href="page.css?v=75">
-<script src="ui.js?v=75"></script>
+<link rel="stylesheet" href="app.css?v=76">
+<link rel="stylesheet" href="page.css?v=76">
+<script src="ui.js?v=76"></script>
 <style>
 .emp-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);margin-top:6px;align-self:flex-start}
 .emp-tab{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:999px;font-size:.86rem;font-weight:700;color:var(--hero-muted);transition:all .2s var(--ease)}
@@ -41,12 +41,26 @@
 .emp-cbtn[aria-pressed="true"][data-emp-country="sy"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .emp-cbtn[aria-pressed="true"][data-emp-country="tr"]{background:var(--tr-soft);border-color:var(--tr);color:var(--tr)}
 
-.verify-box{
-  background:var(--amber-bg);border:1px solid rgba(200,138,43,.28);border-radius:12px;
-  padding:13px 15px;display:flex;flex-direction:column;gap:10px;
-}
-.verify-box-head{display:flex;align-items:center;gap:7px;font-weight:700;font-size:.9rem;color:color-mix(in srgb, var(--amber) 55%, var(--ink))}
-.verify-box p{margin:0;font-size:.83rem;color:var(--ink);line-height:1.6}
+.emp-paste{display:flex;flex-direction:column;gap:10px;background:var(--accent-soft);border-radius:12px;padding:14px}
+.emp-paste label b{font-size:1rem;color:var(--ink)}
+.emp-paste textarea{min-height:6.5rem;background:var(--surface)}
+.emp-paste .btn{align-self:flex-start}
+.emp-paste p{scroll-margin-top:84px;font-weight:600;margin:0;font-size:.9rem;line-height:1.7;color:var(--ink)}
+.emp-or{display:flex;align-items:center;gap:12px;margin:2px 0;color:var(--muted);font-size:.86rem}
+.emp-or::before,.emp-or::after{content:"";flex:1;border-top:1px solid var(--line-strong)}
+.emp-phone{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end}
+.emp-phone>label:first-child{flex:1 1 15rem}
+.emp-phone input[name=phone]{width:100%;box-sizing:border-box}
+.emp-phone .emp-opt{padding-bottom:10px}
+.emp-more{border:1px solid var(--line);border-radius:12px;padding:0 14px}
+.emp-more summary{cursor:pointer;padding:13px 0;font-weight:700;font-size:.92rem;color:var(--ink)}
+.emp-more summary small{color:var(--muted);font-weight:400;margin-inline-start:6px}
+.emp-more[open]{padding-bottom:14px}
+.emp-more .cols{margin-bottom:10px}
+.emp-send{align-self:stretch;justify-content:center;min-height:50px;font-size:1.05rem}
+.emp-send[disabled]{opacity:.6;cursor:default}
+.box [aria-invalid="true"]{border-color:var(--exp-high)}
+.emp-about{display:flex;flex-direction:column;gap:4px}
 
 .token-result{
   background:var(--accent-soft);border:1.5px solid var(--accent);border-radius:14px;
@@ -80,12 +94,12 @@
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   background:var(--surface-subtle);border:1px solid var(--line);border-radius:11px;padding:10px 13px;
 }
-.emp-why{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.emp-why{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:720px){.emp-why{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.emp-why-item{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;min-width:0}
-.emp-why-item b{display:block;font-family:var(--font-display);font-size:1.45rem;color:#fff;line-height:1.15}
-.emp-why-item span{display:block;font-size:.82rem;color:var(--hero-muted);margin-top:3px;line-height:1.5}
-.emp-steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;padding:0;list-style:none;font-size:.88rem;color:var(--hero-muted)}
+.emp-why-item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
+.emp-why-item b{display:block;font-family:var(--font-display);font-size:1.45rem;color:var(--ink);line-height:1.15}
+.emp-why-item span{display:block;font-size:.82rem;color:var(--muted);margin-top:3px;line-height:1.5}
+.emp-steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;padding:0;list-style:none;font-size:.88rem;color:var(--muted)}
 .emp-steps li{display:flex;align-items:center;gap:7px}
 .emp-steps li i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--mint);color:#051711;font-weight:800;font-size:.8125rem}
 .emp-opt{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:8px;font-size:.9rem;line-height:1.55;cursor:pointer}
@@ -133,19 +147,7 @@
     <span class="trust-pill verified"><i data-ico="badge-check" data-ico-cls="ico-sm"></i><span>شارة صاحب عمل موثّق مجاناً</span></span>
   </div>
   <h1>عندك شغل بسوريا أو تركيا أو عن بعد؟ <span class="brand">انشره ببلاش</span></h1>
-  <p class="sub">بدون حساب وبدون أي رسوم. إعلانك بيوصل للناس المناسبة حسب المدينة والشهادة، والطلبات بتجيك عالواتساب أو الإيميل أو عن طريق لقيت، وبتسكّر الإعلان بضغطة لما تلاقي الموظف.</p>
-  <div class="emp-why" aria-label="ليش لقيت">
-    <div class="emp-why-item"><b id="whyOpen">—</b><span>فرصة مفتوحة هلق، والناس بتدوّر هون كل يوم</span></div>
-    <div class="emp-why-item"><b>0 ل.س</b><span>مجاني للأبد، لصاحب الشغل وللمتقدم</span></div>
-    <div class="emp-why-item"><b>دقيقتين</b><span>تعبّي الإعلان بدون تسجيل دخول</span></div>
-    <div class="emp-why-item"><b>بدون نصب</b><span>كل إعلان بيتراجع، وأي طلب مصاري من المتقدم بينرفض</span></div>
-  </div>
-  <ol class="emp-steps" aria-label="كيف بيمشي">
-    <li><i>1</i>تعبّي الإعلان</li>
-    <li><i>2</i>منراجعه خلال ساعات</li>
-    <li><i>3</i>بينزل بالموقع والتطبيق والتنبيهات</li>
-    <li><i>4</i>بتستلم الطلبات وبتسكّره لما تخلص</li>
-  </ol>
+  <p class="sub">بدقيقة، وبدون حساب. الصق إعلانك متل ما كاتبه بأي غروب، ونحنا منعبّي الفورم عنك.</p>
   <p class="sub" id="tgPost" hidden>أسرع؟ <a id="tgPostLink" href="#" target="_blank" rel="noopener">ابعت نص إعلانك على تلغرام</a> وبننشره عنك (مناسب للورشات والمحلات والمكاتب).</p>
   <div class="emp-tabs" role="tablist">
     <button type="button" class="emp-tab" id="tabPost" role="tab" aria-selected="true"><i data-ico="megaphone" data-ico-cls="ico-sm"></i><span>نشر شاغر جديد</span></button>
@@ -156,82 +158,87 @@
 <main class="inner page">
   <!-- PANEL 1: POST NEW JOB -->
   <section id="panelPost" class="emp-layout">
-    <form class="box" id="f">
-      <h2>1. الدولة والقطاع وتفاصيل الشاغر</h2>
+    <form class="box" id="f" novalidate>
+      <div class="emp-paste">
+        <label for="adText"><b>عندك نص الإعلان؟ الصقه هون</b></label>
+        <textarea id="adText" maxlength="3000" rows="4" placeholder="مثلاً: مطلوب محاسب لشركة النور بحلب، خبرة سنتين، دوام من 9 لـ 5، واتساب 09xxxxxxxx"></textarea>
+        <button type="button" class="btn primary" id="readBtn"><i data-ico="sparkles" data-ico-cls="ico-sm"></i><span>عبّي الفورم عني</span></button>
+        <p id="readMsg" role="status" hidden></p>
+      </div>
+      <p class="emp-or"><span>أو عبّيه بإيدك</span></p>
+
       <div class="emp-country-row" role="group" aria-label="الدولة">
         <button type="button" class="emp-cbtn" data-emp-country="sy" aria-pressed="true">شاغر في سوريا</button>
         <button type="button" class="emp-cbtn" data-emp-country="tr" aria-pressed="false">شاغر في تركيا</button>
       </div>
       <input type="hidden" name="country" id="countryInput" value="sy">
-      <label class="emp-opt"><input type="checkbox" name="remote" id="remoteInput"> <span><b>الشغل عن بعد (من البيت / أونلاين)</b>: بيطلع كمان بتاب «عن بعد».</span></label>
+
+      <div class="cols">
+        <label>شو الشغل؟ * <input name="title" maxlength="120" placeholder="مثلاً: محاسب، كاشير، عامل حبكة"></label>
+        <label>اسم الشركة أو المحل * <input name="employer" maxlength="120" autocomplete="organization" placeholder="مثلاً: مطعم الياسمين، ورشة خياطة"></label>
+        <label>المدينة * <select name="city" id="city"><option value="">اختار المدينة</option></select></label>
+        <label>الراتب <input name="salary" maxlength="60" placeholder="اختياري، بس بيجيب متقدمين أنسب"></label>
+      </div>
+      <div class="emp-phone">
+        <label>رقم الواتساب أو التلفون * <input name="phone" id="phoneInput" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="09xxxxxxxx"></label>
+        <label class="emp-opt"><input type="checkbox" name="whatsapp" checked> <span>عليه واتساب</span></label>
+      </div>
+      <label>تفاصيل الشغل والشروط <textarea name="details" maxlength="3000" placeholder="كل نقطة بسطر. مثلاً: خبرة سنتين، الدوام 8 ساعات، المكان قريب من الكراج"></textarea></label>
       <div class="emp-tr-box" id="trBox" hidden>
         <label class="emp-opt"><input type="checkbox" name="open_to_arabs" checked> <span><b>نقبل متقدمين سوريين وعرب</b></span></label>
-        <label class="emp-opt"><input type="checkbox" name="work_permit"> <span><b>منساعد بإذن العمل</b> (أو المتقدم بيقدر يشتغل عندنا بشكل نظامي)</span></label>
-        <p>بتركيا أغلب الإعلانات ما بتقول إذا بتقبل أجانب، فالناس بتتردد تقدّم. هالعلامات بتطلع عالكرت وبتجيبلك متقدمين أكتر.</p>
+        <label class="emp-opt"><input type="checkbox" name="work_permit"> <span><b>منساعد بإذن العمل</b></span></label>
+        <p>هالعلامات بتطلع عالإعلان، وبتشجّع الناس تقدّم.</p>
       </div>
 
-      <div class="cols">
-        <label>المسمى الوظيفي * <input name="title" required maxlength="120" placeholder="مثلاً: محاسب، كاشير، مصمم غرافيك، عامل حبكة"></label>
-        <label>اسم الشركة / المنظمة / المحل * <input name="employer" required maxlength="120" placeholder="الاسم الرسمي للجهة المعلنة"></label>
-        <label>المدينة / الولاية * <select name="city" id="city"><option value="">اختار المدينة</option></select></label>
-        <label>القطاع <select name="sector" id="sectorSelect">
-          <option value="private">شركات وقطاع خاص</option>
-          <option value="ngo">منظمة دولية / جمعية إنسانية</option>
-          <option value="gov" data-sy-only="1">جهة حكومية / رسمية</option>
-        </select></label>
-        <label>الشهادة المطلوبة <select name="education">
-          <option value="">غير مشترطة / مو مهمة</option>
-          <option value="none">بدون شهادة</option>
-          <option value="basic">تعليم أساسي</option>
-          <option value="secondary">بكالوريا (ثانوي)</option>
-          <option value="institute">معهد تقاني / متوسط</option>
-          <option value="bachelor">إجازة جامعية (بكالوريوس)</option>
-          <option value="master">ماجستير</option>
-        </select></label>
-        <label>طبيعة التقديم <select name="kind">
-          <option value="quick">سريع (تواصل واتساب أو اتصال)</option>
-          <option value="formal">رسمي (سيرة ذاتية / استمارة)</option>
-        </select></label>
-        <label>سنوات الخبرة <input name="experience" inputmode="numeric" placeholder="0"></label>
-        <label>الجنس <select name="gender"><option value="">للجنسين</option><option value="male">ذكور</option><option value="female">إناث</option></select></label>
-        <label>الدوام <input name="shift" placeholder="مثلاً: دوام كامل 9–5"></label>
-        <label>الراتب / الأجر <input name="salary" placeholder="اختياري (الإعلانات براتب واضح تجذب متقدمين أدق)"></label>
-        <label>آخر موعد للتقديم <input name="deadline" type="date"></label>
-      </div>
-      <label>الوصف والمهام والشروط المطلوبة (كل نقطة بسطر) <textarea name="details" maxlength="3000" placeholder="- خبرة عملية في المجال&#10;- الالتزام بمواعيد الدوام&#10;- مقر العمل ومزايا الوظيفة..."></textarea></label>
-
-      <h2>2. طريقة التواصل والتقديم المباشر</h2>
-      <div class="cols">
-        <label>رقم الهاتف / واتساب <input name="phone" id="phoneInput" inputmode="tel" placeholder="09xxxxxxxx"></label>
-        <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:8px"><input type="checkbox" name="whatsapp" checked> التواصل عبر واتساب</label>
-        <label>أو رابط استمارة / موقع التقديم <input name="apply_url" type="url" placeholder="https://forms.gle/..."></label>
-        <label>أو البريد الإلكتروني لاستلام الـ CV <input name="email" type="email" placeholder="hr@company.com"></label>
-        <label class="laqeet-apply-opt" style="flex-direction:row;align-items:flex-start;gap:8px;grid-column:1/-1"><input type="checkbox" name="laqeet_apply" checked>
-          <span><b>استقبل الطلبات عبر لقيت</b> — بيطلع زر «قدّم بلقيت»، والمتقدم بيبعت اسمه ورقمه وسيرته. بتشوف كل الطلبات بصفحة الإدارة، وإذا كتبت إيميل بتوصلك السيرة عليه كمان.</span></label>
-      </div>
-
-      <div class="verify-box">
-        <div class="verify-box-head"><i data-ico="badge-check" data-ico-cls="ico-sm"></i><span>توثيق الجهة — الحصول على شارة «صاحب عمل موثّق على لقيت»</span></div>
-        <p>إضافة رابط الموقع الرسمي للشركة أو صفحتها الموثقة يسرّع مراجعة الإعلان ويمنحه شارة التوثيق الذهبية لزيادة ثقة المتقدمين. (لا يُنشر رقمك الخاص أو ملاحظتك الداخلية للعلن).</p>
+      <details class="emp-more" id="moreAd">
+        <summary>الدوام والخبرة والشهادة <small>اختياري</small></summary>
         <div class="cols">
-          <label>الموقع الرسمي أو رابط الشركة (اختياري) <input name="company_url" type="url" placeholder="https://company.com"></label>
-          <label>ملاحظة لفريق المراجعة (اختياري) <input name="contact_note" maxlength="250" placeholder="مثلاً: اسم مسؤول الموارد البشرية"></label>
+          <label>الدوام <input name="shift" maxlength="60" placeholder="مثلاً: من 9 لـ 5"></label>
+          <label>سنوات الخبرة <input name="experience" inputmode="numeric" maxlength="2" placeholder="0"></label>
+          <label>الشهادة <select name="education">
+            <option value="">مو مهمة</option>
+            <option value="none">بدون شهادة</option>
+            <option value="basic">تعليم أساسي</option>
+            <option value="secondary">بكالوريا</option>
+            <option value="institute">معهد</option>
+            <option value="bachelor">جامعة</option>
+            <option value="master">ماجستير</option>
+          </select></label>
+          <label>الجنس <select name="gender"><option value="">للجنسين</option><option value="male">ذكور</option><option value="female">إناث</option></select></label>
+          <label>آخر موعد للتقديم <input name="deadline" type="date"></label>
+          <label>نوع الجهة <select name="sector" id="sectorSelect">
+            <option value="private">شركة أو محل</option>
+            <option value="ngo">منظمة أو جمعية</option>
+            <option value="gov" data-sy-only="1">جهة حكومية</option>
+          </select></label>
         </div>
-      </div>
+        <label class="emp-opt"><input type="checkbox" name="remote" id="remoteInput"> <span>الشغل عن بعد (من البيت)</span></label>
+      </details>
+
+      <details class="emp-more" id="moreContact">
+        <summary>استقبال السيرة على الإيميل أو برابط <small>اختياري</small></summary>
+        <div class="cols">
+          <label>الإيميل <input name="email" type="email" dir="ltr" autocomplete="email" placeholder="hr@company.com"></label>
+          <label>رابط فورم أو موقع التقديم <input name="apply_url" type="url" dir="ltr" placeholder="https://forms.gle/..."></label>
+          <label>موقع الشركة أو صفحتها (بيسرّع المراجعة، وما مننشره) <input name="company_url" type="url" dir="ltr" placeholder="https://company.com"></label>
+          <label>ملاحظة إلنا (ما مننشرها) <input name="contact_note" maxlength="250"></label>
+        </div>
+        <label class="emp-opt"><input type="checkbox" name="laqeet_apply" checked> <span><b>استقبل طلبات عن طريق لقيت كمان</b>: بيطلع زر «قدّم بلقيت»، وبتشوف الطلبات بصفحة إعلانك.</span></label>
+      </details>
 
       <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <p class="note" style="color:var(--muted)">ممنوع منعاً باتاً طلب أي رسوم أو مبالغ من المتقدمين. أي إعلان مخالف يُرفض تلقائياً.</p>
-      <button class="btn primary" style="align-self:flex-start"><i data-ico="send" data-ico-cls="ico-sm"></i><span>إرسال للمراجعة والحصول على رمز الإدارة</span></button>
-      <div id="msg" role="status"></div>
+      <div id="msg" role="alert"></div>
+      <button class="btn primary emp-send" id="sendBtn"><i data-ico="send" data-ico-cls="ico-sm"></i><span>انشر الإعلان</span></button>
+      <p class="note" style="color:var(--muted);margin:0">منراجع كل إعلان قبل ما ينزل. ممنوع طلب أي مبلغ من المتقدمين.</p>
       <div id="tokenResult" class="token-result" hidden></div>
     </form>
 
     <!-- Live Preview Column -->
     <aside class="emp-preview-sticky" aria-label="معاينة بطاقة الإعلان">
       <div class="box" style="gap:10px">
-        <h2 style="display:flex;align-items:center;gap:7px;font-size:1rem"><i data-ico="eye" data-ico-cls="ico-sm"></i><span>معاينة حية لبطاقة إعلانك على لقيت</span></h2>
+        <h2 style="display:flex;align-items:center;gap:7px;font-size:1rem"><i data-ico="eye" data-ico-cls="ico-sm"></i><span>هيك رح يطلع إعلانك</span></h2>
         <article class="card" id="livePreviewCard" style="--edge:var(--exp-low);margin:0"></article>
-        <p style="margin:0;font-size:.8125rem;color:var(--muted);line-height:1.6">بعد اعتماد الإعلان سيظهر بهذه البطاقة الأنيقة مع شارة <b>«صاحب عمل موثّق على لقيت»</b>.</p>
+        <p style="margin:0;font-size:.8125rem;color:var(--muted);line-height:1.6">هيك بيطلع إعلانك بعد الموافقة.</p>
       </div>
     </aside>
   </section>
@@ -252,6 +259,21 @@
       <h2>إعلاناتك المحفوظة على هذا الجهاز</h2>
       <div class="saved-tokens-list" id="savedTokensList"></div>
     </div>
+  </section>
+
+  <section class="emp-about" aria-label="ليش لقيت">
+  <div class="emp-why" aria-label="ليش لقيت">
+    <div class="emp-why-item"><b id="whyOpen">—</b><span>فرصة مفتوحة هلق، والناس بتدوّر هون كل يوم</span></div>
+    <div class="emp-why-item"><b>0 ل.س</b><span>مجاني للأبد، لصاحب الشغل وللمتقدم</span></div>
+    <div class="emp-why-item"><b>دقيقة</b><span>تلصق الإعلان وتنشر، بدون تسجيل دخول</span></div>
+    <div class="emp-why-item"><b>بدون نصب</b><span>كل إعلان بيتراجع، وأي طلب مصاري من المتقدم بينرفض</span></div>
+  </div>
+  <ol class="emp-steps" aria-label="كيف بيمشي">
+    <li><i>1</i>تعبّي الإعلان</li>
+    <li><i>2</i>منراجعه</li>
+    <li><i>3</i>بينزل بالموقع والتطبيق والتنبيهات</li>
+    <li><i>4</i>بتستلم الطلبات وبتسكّره لما تخلص</li>
+  </ol>
   </section>
 
   <!-- SHARE: hand the page to someone who has jobs -->
@@ -304,7 +326,9 @@
     countryIn.value = isTr ? 'tr' : 'sy';
     document.querySelectorAll('[data-emp-country]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.empCountry === countryIn.value)));
     const list = isTr ? TR_CITIES : syCities;
-    citySel.replaceChildren(new Option(isTr ? 'اختار الولاية التركية' : 'اختار المحافظة السورية', ''), ...list.map((x) => new Option(x, x)));
+    const was = citySel.value;
+    citySel.replaceChildren(new Option(isTr ? 'اختار الولاية' : 'اختار المحافظة', ''), ...list.map((x) => new Option(x, x)));
+    if (list.includes(was)) citySel.value = was;
     phoneIn.placeholder = isTr ? '05xxxxxxxxx' : '09xxxxxxxx';
     secSel.querySelectorAll('[data-sy-only]').forEach((opt) => { opt.hidden = isTr; });
     document.getElementById('trBox').hidden = !isTr;
@@ -364,45 +388,126 @@
     }
   }).catch(() => {});
 
+  // ---- who they are is the same every time: kept on this device for the next ad
+  const ME_KEY = 'laqeet.employer_me';
+  const ME = ['employer', 'phone', 'email', 'company_url', 'sector', 'city'];
+  function saveMe(b) {
+    try { localStorage.setItem(ME_KEY, JSON.stringify(Object.fromEntries([['country', b.country], ...ME.map((k) => [k, b[k] || ''])]))); } catch (_) {}
+  }
+  function fill(d, onlyEmpty) {
+    if (d.country && d.country !== countryIn.value) setCountry(d.country);
+    for (const k of ['title', 'employer', 'city', 'salary', 'phone', 'details', 'shift', 'experience', 'education', 'gender', 'deadline', 'sector', 'email', 'apply_url', 'company_url']) {
+      if (d[k] === undefined || d[k] === null || d[k] === '' || (onlyEmpty && f[k].value && k !== 'sector')) continue;
+      f[k].value = d[k];
+      f[k].removeAttribute('aria-invalid');
+    }
+    if (typeof d.remote === 'boolean') f.remote.checked = d.remote;
+    if (['shift', 'experience', 'education', 'gender', 'deadline'].some((k) => f[k].value) || f.remote.checked) document.getElementById('moreAd').open = true;
+    if (['email', 'apply_url'].some((k) => f[k].value)) document.getElementById('moreContact').open = true;
+    renderPreview();
+  }
+  try { const me = JSON.parse(localStorage.getItem(ME_KEY) || 'null'); if (me) fill(me, true); } catch (_) {}
+
+  // ---- paste the ad, get the form filled
+  const adText = document.getElementById('adText');
+  const readBtn = document.getElementById('readBtn');
+  const readMsg = document.getElementById('readMsg');
+  let otherTitles = [];
+  async function post(url, body) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return [r.ok, await r.json().catch(() => ({}))];
+    } catch (_) { return [false, { detail: 'ما في اتصال بالنت. جرّب كمان مرة، وكل شي كتبته لسا موجود.' }]; }
+  }
+  readBtn.addEventListener('click', async () => {
+    readMsg.hidden = false;
+    if (adText.value.trim().length < 10) { readMsg.textContent = 'الصق نص الإعلان أول.'; adText.focus(); return; }
+    readBtn.disabled = true;
+    readMsg.textContent = 'عم نقرا الإعلان…';
+    const [ok, d] = await post('/api/employer/read', { text: adText.value });
+    readBtn.disabled = false;
+    if (!ok) { readMsg.textContent = d.detail || 'ما قدرنا نقرا النص. عبّي الفورم بإيدك.'; return; }
+    for (const k of ['title', 'salary', 'details', 'shift', 'experience', 'education', 'gender', 'apply_url']) f[k].value = '';
+    fill(d);
+    otherTitles = (d.titles || []).slice(1);
+    const missing = [['title', 'شو الشغل'], ['employer', 'اسم المحل'], ['city', 'المدينة']].filter(([k]) => !f[k].value).map((x) => x[1]);
+    if (!f.phone.value && !f.email.value && !f.apply_url.value) missing.push('رقم التواصل');
+    readMsg.textContent = (missing.length ? `عبّينا يلي لقيناه. ناقص: ${missing.join('، ')}.` : 'عبّينا الفورم. راجعه وانشر.')
+      + (otherTitles.length ? ` الإعلان فيه ${otherTitles.length + 1} شغلات: هي الأولى (${d.title})، والباقي بتنشره بضغطة بعدها.` : '');
+    for (const k of ['title', 'employer', 'city']) if (!f[k].value) f[k].setAttribute('aria-invalid', 'true');
+    if (missing.includes('رقم التواصل')) f.phone.setAttribute('aria-invalid', 'true');
+    readMsg.scrollIntoView({ block: 'start', behavior: 'smooth' });  // what was found, with the fields right under it
+  });
+
+  function problem(key, text) {
+    msg.className = 'err';
+    msg.textContent = text;
+    if (key) {
+      const box = f[key].closest('details');
+      if (box) box.open = true;
+      f[key].setAttribute('aria-invalid', 'true');
+      f[key].scrollIntoView({ block: 'center' });
+      f[key].focus({ preventScroll: true });
+    }
+  }
+  f.addEventListener('input', (e) => { e.target.removeAttribute && e.target.removeAttribute('aria-invalid'); msg.textContent = ''; });
+
+  const sendBtn = document.getElementById('sendBtn');
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (sendBtn.disabled) return;
     msg.textContent = '';
     tokenResult.hidden = true;
     const body = Object.fromEntries(new FormData(f));
+    for (const k in body) if (typeof body[k] === 'string') body[k] = body[k].trim();
+    if (!body.title) return problem('title', 'اكتب شو الشغل.');
+    if (!body.employer) return problem('employer', 'اكتب اسم الشركة أو المحل. إذا ما في اسم، اكتب مثلاً: ورشة خياطة.');
+    if (!body.city && !f.remote.checked) return problem('city', 'اختار المدينة.');
+    if (!body.phone && !body.email && !body.apply_url) return problem('phone', 'حط رقم تلفون ليقدروا الناس يوصلولك.');
     body.whatsapp = f.whatsapp.checked;
     body.laqeet_apply = f.laqeet_apply.checked;
     body.remote = f.remote.checked;
     body.open_to_arabs = body.country === 'tr' && f.open_to_arabs.checked;
     body.work_permit = body.country === 'tr' && f.work_permit.checked;
-    const r = await fetch('/api/employer/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok && d.manage_token) {
-      const manageUrl = `${location.origin}${location.pathname}?token=${encodeURIComponent(d.manage_token)}`;
-      saveTokenItem({ token: d.manage_token, title: body.title, employer: body.employer, created: new Date().toISOString().slice(0, 10) });
-      tokenResult.hidden = false;
-      tokenResult.innerHTML = `
-        <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--accent)">${icoHtml('check-circle')}<span>تم استلام إعلانك بنجاح وهو الآن قيد المراجعة للتوثيق!</span></div>
-        <p style="margin:0;font-size:.86rem;color:var(--ink)">احتفظ بهذا الرمز الخاص (أو الرابط) لتتمكن من متابعة حالة النشر وإغلاق الشاغر فور إتمام التوظيف:</p>
-        <div class="token-code-row">
-          <input class="token-code" readonly value="${esc(d.manage_token)}" onclick="this.select()">
-          <button type="button" class="btn primary" id="copyTokBtn" style="padding:8px 14px;font-size:.82rem">${icoHtml('copy')}<span>نسخ الرمز</span></button>
-          <button type="button" class="btn ghost" id="copyTokUrlBtn" style="padding:8px 14px;font-size:.82rem">${icoHtml('link')}<span>نسخ رابط الإدارة</span></button>
-        </div>
-      `;
-      document.getElementById('copyTokBtn').addEventListener('click', () => {
-        navigator.clipboard && navigator.clipboard.writeText(d.manage_token);
-        document.getElementById('copyTokBtn').lastChild.textContent = 'تم النسخ ✓';
-      });
-      document.getElementById('copyTokUrlBtn').addEventListener('click', () => {
-        navigator.clipboard && navigator.clipboard.writeText(manageUrl);
-        document.getElementById('copyTokUrlBtn').lastChild.textContent = 'تم النسخ ✓';
-      });
-      f.reset();
-      setCountry(body.country || 'sy');
-    } else {
-      msg.className = 'err';
-      msg.textContent = d.detail || 'تعذر إرسال الإعلان، تأكد من الحقول المطلوبة وحاول مجدداً.';
-    }
+    body.kind = body.phone ? 'quick' : 'formal';
+    sendBtn.disabled = true;
+    const [ok, d] = await post('/api/employer/jobs', body);
+    sendBtn.disabled = false;
+    if (!ok || !d.manage_token) return problem(/^رقم التلفون/.test(d.detail || '') ? 'phone' : null, d.detail || 'ما زبط الإرسال. جرّب كمان مرة.');
+    const manageUrl = `${location.origin}${location.pathname}?token=${encodeURIComponent(d.manage_token)}`;
+    saveTokenItem({ token: d.manage_token, title: body.title, employer: body.employer, created: new Date().toISOString().slice(0, 10) });
+    saveMe(body);
+    const note = `إعلاني على لقيت: ${body.title}\nمن هون بشوف الطلبات وبسكّر الإعلان:\n${manageUrl}`;
+    tokenResult.hidden = false;
+    tokenResult.innerHTML = `
+      <h3 style="margin:0;display:flex;align-items:center;gap:8px;color:var(--accent)">${icoHtml('check-circle')}<span>وصلنا إعلانك، «${esc(body.title)}»</span></h3>
+      <p style="margin:0;line-height:1.7">بينزل على الموقع بعد ما نراجعه.${body.email ? ' ومنبعتلك إيميل أول ما ينزل.' : ''} احفظ رابط إعلانك: منه بتشوف الطلبات وبتسكّره لما تلاقي الموظف.</p>
+      <div class="share-row">
+        <a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(note)}">${icoHtml('whatsapp')}<span>ابعت الرابط لحالي عالواتساب</span></a>
+        <button type="button" class="btn ghost" id="copyTokUrlBtn">${icoHtml('link')}<span>نسخ الرابط</span></button>
+      </div>
+      <p style="margin:4px 0 0"><b>${otherTitles.length ? 'باقي الشغلات بنفس الإعلان:' : 'عندك شغل تاني؟'}</b></p>
+      <div class="share-row">
+        ${otherTitles.map((t, i) => `<button type="button" class="btn ghost" data-again="${i}">${icoHtml('megaphone')}<span>انشر: ${esc(t)}</span></button>`).join('')}
+        <button type="button" class="btn ghost" data-again="">${icoHtml('megaphone')}<span>إعلان تاني بنفس المعلومات</span></button>
+      </div>`;
+    document.getElementById('copyTokUrlBtn').addEventListener('click', async (ev) => {
+      const lbl = ev.currentTarget.lastChild;
+      try { await navigator.clipboard.writeText(manageUrl); lbl.textContent = 'تم النسخ'; } catch (_) { lbl.textContent = manageUrl; }
+    });
+    tokenResult.querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', () => {
+      const i = b.dataset.again;
+      fill({ ...body, gender: null, title: i === '' ? null : otherTitles[+i] });
+      if (i !== '') otherTitles.splice(+i, 1);
+      tokenResult.hidden = true;
+      f.title.scrollIntoView({ block: 'center' });
+      f.title.focus({ preventScroll: true });
+    }));
+    f.reset();
+    adText.value = '';
+    readMsg.hidden = true;
+    setCountry(body.country || 'sy');
+    tokenResult.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
 
   // Live count for the «why Laqeet» strip
@@ -414,7 +519,7 @@
   // Ready-made messages to send this page to people who have jobs
   const PAGE = 'https://laqeet.work/employer.html';
   const MSGS = {
-    owner: `مرحبا 👋\nإذا عندك شغل أو محتاج موظف، فيك تنشر إعلانك ببلاش على «لقيت»، منصة وظائف لسوريا وتركيا.\n\n• مجاني تماماً وبدون حساب\n• بياخد دقيقتين\n• الطلبات بتوصلك عالواتساب أو الإيميل\n• بتسكّر الإعلان بضغطة لما تلاقي الموظف\n\nانشر من هون:\n${PAGE}`,
+    owner: `مرحبا 👋\nإذا عندك شغل أو محتاج موظف، فيك تنشر إعلانك ببلاش على «لقيت»، منصة وظائف لسوريا وتركيا.\n\n• مجاني تماماً وبدون حساب\n• بياخد دقيقة: بتلصق نص الإعلان وخلص\n• الطلبات بتوصلك عالواتساب أو الإيميل\n• بتسكّر الإعلان بضغطة لما تلاقي الموظف\n\nانشر من هون:\n${PAGE}`,
     admin: `مرحبا 👋\nأنا من فريق «لقيت»، منصة مجانية بتجمع فرص الشغل بسوريا وتركيا وبتفلتر النصب والإعلانات الوهمية.\n\nإذا بيوصلك أصحاب شغل بدهن ينشروا، فيك تبعتلهن رابط النشر المجاني، وإعلانهن بيوصل لعدد أكبر من الناس بدون ما يدفعوا شي، وبيضل الرابط الأصلي إلهن:\n${PAGE}\n\nوإذا حابب نتعاون (مثلاً نعرض اسم قناتك)، أهلا وسهلا.`,
     tr: `مرحبا 👋\nكتير سوريين وعرب بتركيا عم يدوّروا على شغل، بس أغلب الإعلانات ما بتوضّح إذا الشركة بتقبل أجانب، فالناس ما بتقدّم.\n\nعلى «لقيت» فيك تنشر شاغرك ببلاش، وتعلّم عليه «يقبل سوريين وعرب» و«دعم إذن العمل»، فبيوصلك متقدمين جديين:\n${PAGE}\n\nمجاني وبدون حساب، وبتستلم الطلبات عالواتساب أو الإيميل.`,
   };

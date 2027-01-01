@@ -178,6 +178,7 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "")
+OWNER_EMAIL = os.getenv("OWNER_EMAIL", "") or MAIL_FROM  # told when an employer's ad waits for review
 # Brevo's HTTPS email API (free: 300 emails a day). Use this on hosts that block SMTP ports, like free Render.
 # MAIL_FROM must be a sender verified in Brevo. When set, it is used instead of SMTP.
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")

@@ -1929,7 +1929,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "2027-01-01"
+QUALITY_FIX = "2027-01-01-pay"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:
@@ -1989,6 +1989,10 @@ def repair_quality(con: sqlite3.Connection) -> int:
         words = tx.fold(f"{r['title'] or ''}\n{raw}")
         if d.get("gender") and (tx._EITHER.search(words) or tx._SCHOOL.search(words)) and not (tx.gender(r["title"] or "") or tx.gender(raw)):
             d["gender"] = None
+            con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+            untagged += 1
+        if d.get("salary") and tx.salary(f"راتب {d['salary']}") is None and re.match(r"\s*0[95]\d{6,}", str(d["salary"])):
+            d["salary"] = tx.salary(raw)  # the phone number was read as the pay
             con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
             untagged += 1
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('quality_fix', ?)", (QUALITY_FIX,))

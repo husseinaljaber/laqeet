@@ -570,8 +570,13 @@ def experience_years(text: str) -> int | None:
     return None
 
 
+_PHONE_LIKE = re.compile(r"(?:\s*(?:و?لل?تواصل|التواصل|تواصل|واتساب|واتس|اتصال|هاتف|موبايل|رقمي|الرقم|رقم)\s*[:：]?)*\s*"
+                         r"(?<!\d)(?:(?:\+|00)?(?:963|90)[\s-]?0?|0)[95]\d(?:[\s-]?\d){7,8}(?!\d)")
+
+
 def salary(text: str) -> str | None:
-    norm = (text or "").translate(_ARABIC_DIGITS)
+    # «راتب ممتاز 0944111222»: the phone at the end of the line is not the pay
+    norm = _PHONE_LIKE.sub("\n", (text or "").translate(_ARABIC_DIGITS))
     if m := _SALARY.search(norm):
         val = re.sub(r"(\d)\.00\b", r"\1", m.group(1).strip(" :.-،"))
         if val.endswith(")") and "(" not in val:

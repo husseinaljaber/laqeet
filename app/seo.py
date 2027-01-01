@@ -117,8 +117,8 @@ def ld_script(ld: dict | None) -> str:
     return f'<script type="application/ld+json">{body}</script>'
 
 
-def sitemap_xml(con, base: str) -> str:
-    """Home, the tool pages, and every open job page."""
+def sitemap_xml(con, base: str, places: list[str] | tuple = ()) -> str:
+    """Home, the tool pages, the city and trade pages (`places`), and every open job page."""
     today = date.today().isoformat()
     since = (datetime.now(timezone.utc) - timedelta(days=config.HISTORY_DAYS)).isoformat()
     rows = con.execute(
@@ -131,6 +131,7 @@ def sitemap_xml(con, base: str) -> str:
             (f"{base}/scam.html", None), (f"{base}/cv.html", None), (f"{base}/employer.html", None),
             (f"{base}/sources.html", today), (f"{base}/turkey-work.html", today),
             (f"{base}/about.html", today)]
+    urls += [(f"{base}{p}", today) for p in places]
     urls += [(f"{base}/j/{r['id']}", (r["updated_at"] or "")[:10] or None) for r in rows]
     items = "".join(
         f"<url><loc>{xml_escape(u)}</loc>" + (f"<lastmod>{m}</lastmod>" if m else "") + "</url>" for u, m in urls

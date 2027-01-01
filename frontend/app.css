@@ -2038,3 +2038,9 @@ ul.places li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:
 ul.places a{flex:1 0 auto;min-height:40px;display:flex;align-items:center;font-weight:700;color:var(--accent)}
 ul.places span{color:var(--ink)}
 ul.places small{font-size:.8125rem;color:var(--muted)}
+
+/* Landing: plain links to the city pages */
+.lp-places{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;max-width:44rem;margin:22px auto 0;width:100%;font-size:.92rem;color:var(--muted)}
+.lp-places b{color:var(--ink)}
+.lp-places a{color:var(--accent);text-underline-offset:4px;padding-block:9px}
+@media (min-width:900px){.lp-places{max-width:none}}

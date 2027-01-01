@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, direct_apply as da, mem, nlsearch as nls, search as sq, seo, spam
+from . import city_pages, config, db, direct_apply as da, mem, nlsearch as nls, search as sq, seo, spam
 from . import taxonomy as tx
 from .arabic import soft_fold
 from .classify import CATEGORIES
@@ -1447,10 +1447,39 @@ def scam_check(request: Request, body: dict = Body(...)):
     return res
 
 
+# ---------------------------------------------------------------- one page per city and trade, for search engines
+@_cached_answer(ttl=900, size=2)
+def _place_jobs(country: str) -> list[dict]:
+    return city_pages.job_rows(_query(country=country, light=True), _title_roles)
+
+
+@_cached_answer(ttl=900, size=40)
+def _place_html(place: str | None, role: str | None, base: str) -> str | None:
+    if place is None:
+        return city_pages.render_all({"sy": _place_jobs("sy"), "tr": _place_jobs("tr")}, base)
+    known = city_pages.place_of(place)
+    return city_pages.render(place, role, _place_jobs(known[0]), base) if known else None
+
+
+@app.api_route("/jobs", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@app.api_route("/jobs/{place}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@app.api_route("/jobs/{place}/{role}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def place_page(request: Request, place: str | None = None, role: str | None = None):
+    """«وظائف في حلب», «وظائف محاسبين في حلب»: app/city_pages.py."""
+    page = _place_html(place, role, seo.public_base(str(request.base_url)))
+    if page is None:
+        return HTMLResponse((config.FRONTEND_DIR / "404.html").read_text(encoding="utf-8"), status_code=404)
+    if request.method == "GET" and not _is_bot(request):
+        db.count_event(con, "view", "place")
+        con.commit()
+    return HTMLResponse(page, headers={"Cache-Control": "public, max-age=600"})
+
+
 @app.get("/sitemap.xml")
 def sitemap(request: Request):
     from fastapi.responses import Response
-    xml = seo.sitemap_xml(con, seo.public_base(str(request.base_url)))
+    places = ["/jobs", *(p for slug, (cc, _) in city_pages.COUNTRIES.items() for p in city_pages.paths(_place_jobs(cc), slug))]
+    xml = seo.sitemap_xml(con, seo.public_base(str(request.base_url)), places)
     return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -1643,37 +1672,12 @@ def job_page(job_id: int, request: Request):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=74"><link rel="stylesheet" href="/page.css?v=74">
+<link rel="stylesheet" href="/app.css?v=75"><link rel="stylesheet" href="/page.css?v=75">
 <script src="/ui.js?v=70"></script>
 <style>.app-banner{{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}}.app-banner b{{color:var(--accent)}}</style>
 </head><body>
 {app_banner}
-<nav class="site-nav" aria-label="التنقل الرئيسي">
-  <div class="inner site-nav-inner">
-    <a class="site-brand" href="/">
-      <img class="site-brand-mark" src="/icons/icon.svg" alt="" width="36" height="36">
-      <span class="site-brand-text">
-        <span class="site-brand-name">{e(config.SITE_NAME)}</span>
-        <span class="site-brand-sub">سوريا وتركيا</span>
-      </span>
-    </a>
-    <div class="site-nav-links">
-      <a class="site-nav-link is-active" href="/?view=jobs"><i data-ico="briefcase" data-ico-cls="ico-sm"></i><span>الوظائف</span></a>
-      <a class="site-nav-link" href="/cv.html"><i data-ico="file-text" data-ico-cls="ico-sm"></i><span>سيرتي الذاتية</span></a>
-      <a class="site-nav-link" href="/pulse.html"><i data-ico="bar-chart" data-ico-cls="ico-sm"></i><span>نبض السوق</span></a>
-      <a class="site-nav-link" href="/scam.html"><i data-ico="shield-check" data-ico-cls="ico-sm"></i><span>رادار النصب</span></a>
-      <a class="site-nav-link" href="/employer.html"><i data-ico="megaphone" data-ico-cls="ico-sm"></i><span>انشر وظيفة</span></a>
-    </div>
-    <div class="site-nav-actions">
-      <button type="button" class="nav-icon-btn" data-theme-toggle aria-label="تبديل وضع الألوان">
-        <span class="theme-ico"></span><span class="theme-lbl">الليلي</span>
-      </button>
-      <button type="button" class="nav-icon-btn nav-menu-btn" data-nav-menu-toggle aria-label="القائمة" aria-expanded="false">
-        <i data-ico="menu"></i>
-      </button>
-    </div>
-  </div>
-</nav>
+{city_pages.nav()}
 <section class="hero slim"><div class="inner">
   <div class="eyebrow"><a class="link" href="/?view=jobs"><i data-ico="arrow-left" data-ico-cls="ico-sm"></i><span>كل الوظائف على {e(config.SITE_NAME)}</span></a>{trust_badge_html}</div>
   <h1>{e(j['title'])}</h1>
@@ -1717,6 +1721,7 @@ def job_page(job_id: int, request: Request):
     </div>
     {src_note_html}
   </div>
+  {city_pages.links_for_job(j)}
 </main></body></html>""")
 
 

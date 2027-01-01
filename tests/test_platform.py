@@ -817,6 +817,28 @@ def test_contact_only_ads_without_a_deadline_leave_after_three_weeks():
     assert status(fresh) == "live"
 
 
+def test_turkey_contact_only_ads_stay_thirty_days():
+    from datetime import date, timedelta
+    con = db.connect(":memory:")
+    at = lambda days: (NOW - timedelta(days=days)).isoformat(timespec="seconds")
+    ad = lambda n, days, country: db.upsert(con, _job(f"محاسب {n}", posted_at=at(days), cities=["إسطنبول" if country == "tr" else "حلب"], country=country,
+                                            phones=["0534222334" + str(n) if country == "tr" else "093311122" + str(n)], apply_types=["call"],
+                                            kind="quick", post_url=f"https://t.me/x/tr{n}"))[0]
+    tr, sy, old = ad(1, 25, "tr"), ad(2, 25, "sy"), ad(3, 33, "tr")
+    status = lambda j: con.execute("SELECT status FROM jobs WHERE id=?", (j,)).fetchone()[0]
+    db.expire_past(con)
+    assert (status(tr), status(sy), status(old)) == ("live", "expired", "expired")
+
+    # rows stored under the 21-day rule: back if age alone took them off, not if the ad was closed
+    closed = ad(4, 26, "tr")
+    con.execute("UPDATE jobs SET status='expired', expires_on=date(posted_at, '+21 days') WHERE id=?", (tr,))
+    con.execute("UPDATE jobs SET status='expired', expires_on=date(posted_at, '+10 days') WHERE id=?", (closed,))
+    con.execute("DELETE FROM meta WHERE key='tr_quick_days'")
+    assert db.repair_tr_quick_days(con) == 1 and db.repair_tr_quick_days(con) == 0
+    db.expire_past(con)
+    assert (status(tr), status(closed), status(sy)) == ("live", "expired", "expired")
+
+
 def test_listing_end_dates_are_not_shown_as_deadlines():
     """jobinsyria's listing end (posted + 30 days) was shown as «آخر موعد»: repaired once, real deadlines kept."""
     from datetime import timedelta

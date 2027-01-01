@@ -1391,7 +1391,7 @@ def expires_on(job: Job, quick_days: int | None = None, formal_days: int | None 
     """When a job stops showing: its deadline, or a fixed time after posting when there is none."""
     if job.deadline:
         return job.deadline
-    q_days = config.QUICK_DAYS if quick_days is None else quick_days
+    q_days = (config.TR_QUICK_DAYS if job.country == "tr" else config.QUICK_DAYS) if quick_days is None else quick_days
     f_days = config.FORMAL_DAYS if formal_days is None else formal_days
     start = datetime.fromisoformat(job.posted_at.replace("Z", "+00:00")).date() if job.posted_at else date.today()
     return (start + timedelta(days=q_days if job.kind == "quick" else f_days)).isoformat()

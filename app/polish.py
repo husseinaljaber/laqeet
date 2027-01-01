@@ -357,7 +357,7 @@ def run(con: sqlite3.Connection, since: str | None = None) -> dict[str, int]:
             n["deadlines"] += 1
             listing = (r["deadline"] or "9999")[:10]
             expires = min(listing, db.expires_on(Job(title=title, source=src, post_url="", posted_at=r["posted_at"],
-                                                     kind=r["kind"] or "formal", apply_types=d.get("apply_types") or [])))
+                                                     country=r["country"], kind=r["kind"] or "formal", apply_types=d.get("apply_types") or [])))
 
         key = _twin_key(r, d)
         if key and key in twins:

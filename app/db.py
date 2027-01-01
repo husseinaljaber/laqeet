@@ -575,6 +575,7 @@ def connect(path=None, shared: bool = False) -> sqlite3.Connection:
     repair_fields(con)
     repair_remote_fps(con)
     repair_quality(con)
+    repair_tr_quick_days(con)
     from . import polish
     polish.run_once(con)
     if shared:
@@ -1123,7 +1124,7 @@ def _compatible_duplicate(old: dict, job: Job) -> bool:
 
 
 # Ads you can only answer by WhatsApp or a phone call fill fast: without a real deadline they leave the lists after
-# QUICK_DAYS, whatever their kind (a month later the number usually doesn't answer any more).
+# QUICK_DAYS (TR_QUICK_DAYS in Turkey), whatever their kind (a month later the number usually doesn't answer any more).
 _LASTING_APPLY = ("site", "form", "email")
 
 
@@ -1132,13 +1133,17 @@ def contact_only(apply_types) -> bool:
     return bool(types) and not any(t in _LASTING_APPLY for t in types)
 
 
+def quick_days(country: str | None) -> int:
+    return config.TR_QUICK_DAYS if country == "tr" else config.QUICK_DAYS
+
+
 def expires_on(job: Job) -> str:
     start = datetime.fromisoformat(job.posted_at.replace("Z", "+00:00")).date() if job.posted_at else date.today()
     max_day = (start + timedelta(days=config.HISTORY_DAYS)).isoformat()
     if job.deadline:
         return min(job.deadline, max_day)
     short = job.kind == "quick" or contact_only(getattr(job, "apply_types", None))
-    end = (start + timedelta(days=config.QUICK_DAYS if short else config.FORMAL_DAYS)).isoformat()
+    end = (start + timedelta(days=quick_days(job.country) if short else config.FORMAL_DAYS)).isoformat()
     if job.seen_open:  # still on the employer's own page: it stays while it is seen there, whatever its age
         end = max(end, (date.fromisoformat(job.seen_open[:10]) + timedelta(days=config.SEEN_OPEN_DAYS)).isoformat())
     return min(end, max_day)
@@ -1771,21 +1776,47 @@ def upsert(con: sqlite3.Connection, job: Job, status: str | None = None) -> tupl
 
 def expire_past(con: sqlite3.Connection) -> int:
     """Mark live jobs whose deadline / expiry date has already passed as expired, and contact-only ads (WhatsApp /
-    call, no real deadline) older than QUICK_DAYS."""
+    call, no real deadline) older than quick_days()."""
     today = date.today().isoformat()
     cur = con.execute(
         "UPDATE jobs SET status='expired' WHERE status='live' AND (expires_on < ? OR (deadline IS NOT NULL AND deadline != '' AND deadline < ?))",
         (today, today),
     )
     n = cur.rowcount
-    stale = (datetime.now(timezone.utc) - timedelta(days=config.QUICK_DAYS)).isoformat()
     lasting = " AND ".join(f"COALESCE(apply_types, '') NOT LIKE '%|{t}|%'" for t in _LASTING_APPLY)
-    cur = con.execute(
-        "UPDATE jobs SET status='expired' WHERE status='live' AND (deadline IS NULL OR deadline = '') "
-        f"AND posted_at < ? AND COALESCE(apply_types, '') != '' AND {lasting}",
-        (stale,),
-    )
-    return n + cur.rowcount
+    for tr in (0, 1):
+        stale = (datetime.now(timezone.utc) - timedelta(days=quick_days("tr" if tr else "sy"))).isoformat()
+        n += con.execute(
+            "UPDATE jobs SET status='expired' WHERE status='live' AND (deadline IS NULL OR deadline = '') "
+            f"AND (COALESCE(country, '') = 'tr') = ? AND posted_at < ? AND COALESCE(apply_types, '') != '' AND {lasting}",
+            (tr, stale),
+        ).rowcount
+    return n
+
+
+def repair_tr_quick_days(con: sqlite3.Connection) -> int:
+    """One-off: Turkey's contact-only ads stay TR_QUICK_DAYS instead of 21. Stored ones get the longer time, and those that
+    left only because of their age (their last day is exactly posted + 21) come back; ads closed for another reason don't."""
+    done = con.execute("SELECT value FROM meta WHERE key='tr_quick_days'").fetchone()
+    if done and done["value"] == str(config.TR_QUICK_DAYS):
+        return 0
+    today, n = date.today().isoformat(), 0
+    for r in con.execute("SELECT id, posted_at, expires_on, status, reports FROM jobs WHERE country='tr' AND status IN ('live', 'expired') "
+                         "AND (deadline IS NULL OR deadline='') AND posted_at IS NOT NULL AND expires_on IS NOT NULL").fetchall():
+        try:
+            posted = datetime.fromisoformat(r["posted_at"].replace("Z", "+00:00")).date()
+        except ValueError:
+            continue
+        if r["expires_on"][:10] != (posted + timedelta(days=21)).isoformat():
+            continue
+        ends = (posted + timedelta(days=config.TR_QUICK_DAYS)).isoformat()
+        if ends < today or (r["status"] == "expired" and r["reports"]):
+            continue
+        con.execute("UPDATE jobs SET expires_on=?, status='live' WHERE id=?", (ends, r["id"]))
+        n += 1
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('tr_quick_days', ?)", (str(config.TR_QUICK_DAYS),))
+    con.commit()
+    return n
 
 
 LISTING_DEADLINE_FIX = "1"

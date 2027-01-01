@@ -1,6 +1,6 @@
 import json
 
-from app import taxonomy as tx
+from app import direct_apply as da, taxonomy as tx
 from app.extract import extract
 from app.sources import darmesek as d
 
@@ -32,3 +32,14 @@ def test_gulf_company_hiring_in_istanbul_stays():
     assert read("مطلوب محاسب للعمل في اسطنبول\nالسيرة على hr@imtilak.sa")
     assert not read("مطلوب محاسب للعمل في الرياض\nالسيرة على hr@company.sa")
     assert tx.is_foreign_non_target("مطلوب محاسب", email="hr@company.sa")
+
+
+def test_the_job_page_is_a_way_to_apply():
+    j = d.parse("https://www.darmesek.com/ar/jobs/sales-aleppo", _page(), "2027-01-01")
+    assert da.resolve_job_apply(j, client=_NoNetwork(), cache={}) and j.apply_url == j.post_url
+    assert not da.is_direct_form_or_ats("https://www.darmesek.com/ar/jobs")
+
+
+class _NoNetwork:
+    def __getattr__(self, name):
+        raise AssertionError("the page is known: nothing to open")

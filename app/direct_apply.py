@@ -410,6 +410,8 @@ def is_direct_form_or_ats(url: str) -> bool:
         return True
     if h in ("career.alboraq-syr.com", "hr.mabcoonline.com", "recruitment.sams-hr.com"):
         return True
+    if h in ("darmesek.com", "www.darmesek.com"):  # each job's page takes the CV right there, no account
+        return bool(re.fullmatch(r"/ar/jobs/[a-z0-9-]+/?", urlparse(url).path))
     if h.startswith(("apply.", "career.", "careers.", "jobs.", "hire.", "hiring.", "recruitment.", "hr.")):
         p = urlparse(url)
         return bool(p.path.strip("/") or p.query)

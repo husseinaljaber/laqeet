@@ -24,6 +24,7 @@ from .. import spam
 from .. import taxonomy as tx
 from ..classify import classify as computer_subfield
 from ..models import Job
+from .darmesek import scrape_darmesek
 from .moad_portal import scrape_moad_portal
 from .sy_jobsintr import scrape_sy_jobsintr
 
@@ -3425,6 +3426,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_ssf,
         (lambda c: scrape_moad_portal(c, quick=quick, stored=stored)),
         (lambda c: scrape_sy_jobsintr(c, quick=quick, stored=stored)),
+        scrape_darmesek,
         scrape_elffa_sy,
         scrape_onecash_sy,
         scrape_syrian_private_universities,

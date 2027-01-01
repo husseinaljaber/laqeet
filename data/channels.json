@@ -524,5 +524,13 @@
     "official": false,
     "country": "sy",
     "sector": "private"
+  },
+  "hrsyria": {
+    "source": "hrsyria",
+    "label": "فرص عمل في سورية (hrsyria)",
+    "kind": "quick",
+    "official": false,
+    "country": "sy",
+    "sector": "private"
   }
 }

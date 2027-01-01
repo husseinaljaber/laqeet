@@ -342,7 +342,7 @@ def workplace_abroad(text: str, has_local_city: bool = False) -> bool:
 
 def is_foreign_non_target(text: str = "", apply_url: str | None = None, email: str | None = None, has_local_city: bool = False) -> bool:
     """Return True for clearly non-Syria/non-Turkey listings (e.g. Egypt CIB/Intersport-EG, Gulf)."""
-    if email and _FOREIGN_EMAIL_TLD.search(email):
+    if email and not has_local_city and _FOREIGN_EMAIL_TLD.search(email):  # a Gulf company hiring for its Istanbul office is ours
         return True
     if apply_url and _FOREIGN_URL_RE.search(apply_url):
         return True

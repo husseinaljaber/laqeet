@@ -3267,8 +3267,26 @@
     if ($('navJobsLink')) $('navJobsLink').classList.toggle('is-active', state.view === 'board');
   }
 
+  // Someone who answered «شو شهادتك؟» before gets their jobs in one tap, right under the search box.
+  function syncResume() {
+    const o = profile.onboard, btn = $('lpResume');
+    if (!btn) return;
+    btn.hidden = !o;
+    if (!o) return;
+    const edu = (LEVELS.find(([code]) => code === o.edu) || [])[1];
+    const field = (((META && META.fields) || []).find((f) => f.code === o.field) || {}).label;
+    $('lpResumeText').textContent = 'شغلك المناسب: ' + [edu, field, o.city || (o.country === 'tr' ? 'تركيا' : 'سوريا')].filter(Boolean).join(' · ');
+    btn.onclick = () => enterBoard({ country: o.country || 'sy', edu: o.edu || '', field: o.field || '', city: o.city || '' }, true);
+  }
+
+  // index.html reads this: a tab left for half an hour starts from the landing page when the phone reopens it
+  const seen = () => { try { localStorage.setItem('laqeet.seen', String(Date.now())); } catch (e) {} };
+  window.addEventListener('pagehide', seen);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); });
+
   function showLanding(pushHistory = true) {
     track('view', 'landing');
+    syncResume();
     state.view = 'landing';
     if ($('landingView')) $('landingView').hidden = false;
     if ($('boardView')) $('boardView').hidden = true;
@@ -3333,7 +3351,7 @@
 
   // ---------------------------------------------------------------- first-visit onboarding
   // «شو شهادتك؟» → (for degree holders) «شو مجالك؟» → «وين بدك تشتغل؟», then straight to the matching jobs.
-  // Choices are kept in the profile (on this device only) so the next visit opens the jobs directly.
+  // Choices are kept in the profile (on this device only) so the next visit offers the same jobs in one tap.
   const DEGREE_LEVELS = ['institute', 'bachelor', 'master', 'phd'];
   const ob = { step: 'edu', edu: '', field: '', country: 'sy' };
 
@@ -3902,10 +3920,6 @@
       if (hashMatch) {
         get('/jobs/' + hashMatch[1]).then(openDetail).catch(() => {});
       }
-    } else if (profile.onboard && sp.get('view') !== 'home') {
-      // Returning visitor: open their jobs directly; the home button still shows the landing page.
-      const o = profile.onboard;
-      enterBoard({ country: o.country || 'sy', edu: o.edu || '', field: o.field || '', city: o.city || '' }, false);
     } else {
       showLanding(false);
     }

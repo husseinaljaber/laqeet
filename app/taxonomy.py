@@ -487,6 +487,9 @@ _FEMALE = re.compile(fold(r"\bاناث\b|\b(صبيه|صبايا|فتاه|فتي�
                           r"قابله|كوميكيه|مضيفه|بائعه|كاشيره)\b|\(اناث\)|اناث فقط|للاناث|للسيدات|الاخوات"))
 _MALE = re.compile(fold(r"\b(شاب|شب|شباب|رجال|ذكور)\b|ذكور فقط|للذكور"))
 _BOTH = re.compile(r"/\s*ة|/ة|\(ة\)|/\s*موظفة|ذكر\s*/\s*أنثى|ذكر\s*/\s*انثى|ذكور واناث|شباب وصبايا|شاب او صبيه|للجنسين")
+# «موظف أو موظفة» asks for either; «خريج مدرسة ابتدائية» is the school, not a woman teacher (both read folded text)
+_EITHER = re.compile(r"\b(\w{3,}) (?:او|و) ?\1ه\b|\b(\w{3,})ه (?:او|و) ?\2\b")
+_SCHOOL = re.compile(r"(?:خريج|خريجه|شهاده|تعليم|من|في) (?:ال)?مدرسه\b|\bمدرسه (?:ابتدائي|اعدادي|ثانوي|خاص|دولي|حكومي|صناعي|مهني)\w*")
 _SHIFT = re.compile(fold(r"(دوام|وردي[هة]|شفت)[^\n.،]{0,40}|(صباحي|مسائي|ليلي|جزئي|كامل)"))
 _HOURS = re.compile(
     r"(?:من|الساعه|الساعة)?\s*(\d{1,2})(?::\d{2})?\s*(?:صباحا|صباحاً|ص|ظهرا|ظهراً|عصرا|عصراً|مساء|مساءً|م)?\s*"
@@ -589,6 +592,9 @@ def gender(text: str) -> str | None:
     if _BOTH.search(text) or _BOTH.search(fold(text)):
         return None
     t = fold(text)
+    if _EITHER.search(t):
+        return None
+    t = _SCHOOL.sub(" ", t)
     f, m = bool(_FEMALE.search(t)), bool(_MALE.search(t))
     if f and not m:
         return "female"

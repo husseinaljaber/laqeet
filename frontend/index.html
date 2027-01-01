@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>/* Returning visitors and job links open on the board (init() in app.js decides the same). Deciding here, before
-   the first paint, means a slow connection no longer shows the landing page first and then swaps it away. */
-(function(){var d=document.documentElement;d.classList.add('lq-board-wait');try{var q=new URLSearchParams(location.search),p={};try{p=JSON.parse(localStorage.getItem('laqeet.profile'))||{}}catch(e){}
+<script>/* The landing page is the first thing anyone sees; only a link that names jobs (a city, a search, a job) opens the board.
+   A phone that reopens an old tab brings back its address: after half an hour away it starts from the landing page too.
+   init() in app.js decides the same. Deciding here, before the first paint, means no page is shown and then swapped away. */
+(function(){var d=document.documentElement;d.classList.add('lq-board-wait');try{
+var n=(performance.getEntriesByType('navigation')[0]||{}).type,t=+localStorage.getItem('laqeet.seen')||0;if(n!=='back_forward'&&history.state&&history.state.view==='jobs'&&!/^#job-\d+$/.test(location.hash)&&Date.now()-t>18e5)history.replaceState(null,'',location.pathname);
+var q=new URLSearchParams(location.search);
 if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.get('edu_group')||q.get('exp')||q.get('q')||q.get('instant')==='true'
-||/^#job-\d+$/.test(location.hash)||(p.onboard&&q.get('view')!=='home'))d.classList.add('go-board')}catch(e){}})();</script>
+||/^#job-\d+$/.test(location.hash))d.classList.add('go-board');
+else if(n!=='back_forward')history.scrollRestoration='manual'}catch(e){}})();</script>
 <title>لقيت · البوابة الإقليمية لفرص العمل في سوريا وتركيا</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="لقيت">
@@ -28,8 +32,8 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css?v=73">
-<script src="ui.js?v=73"></script>
+<link rel="stylesheet" href="app.css?v=74">
+<script src="ui.js?v=74"></script>
 </head>
 <body>
 <a class="skip" href="#board">انتقل للوظائف</a>
@@ -94,6 +98,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
                    placeholder="شو الشغل اللي بدك ياه؟ مثلاً: محاسب بحلب" aria-label="شو الشغل اللي بدك ياه؟">
             <button type="button" class="btn primary" id="lpWizSubmit"><i data-ico="search" data-ico-cls="ico-sm"></i><span>دوّر</span></button>
           </div>
+          <button type="button" class="lp-resume" id="lpResume" hidden><span id="lpResumeText"></span><i data-ico="arrow-left" data-ico-cls="ico-sm"></i></button>
           <div class="lp-popular" id="lpPopular" aria-label="الشغل الأكثر طلباً" hidden></div>
         </div>
 
@@ -435,7 +440,7 @@ if(q.get('view')==='jobs'||q.get('country')||q.get('city')||q.get('sector')||q.g
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="account.js?v=73" defer></script>
-<script src="app.js?v=73" defer></script>
+<script src="account.js?v=74" defer></script>
+<script src="app.js?v=74" defer></script>
 </body>
 </html>

@@ -1289,6 +1289,11 @@ dialog::backdrop{
 .ob-progress i.on{background:var(--mint)}
 .ob-q{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(1.35rem,4.2vw,1.7rem);color:#fff;line-height:1.3}
 .ob-hint{margin:0;color:var(--hero-muted);font-size:.9rem}
+.lp-resume{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;margin-top:10px;padding:10px 16px;border-radius:14px;
+  border:1px solid rgba(45,184,138,.5);background:rgba(45,184,138,.16);color:#fff;font:inherit;font-weight:700;text-align:start;cursor:pointer}
+.lp-resume[hidden]{display:none}
+.lp-resume:hover{background:rgba(45,184,138,.28)}
+.lp-resume:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .ob-chips{display:flex;flex-wrap:wrap;gap:8px}
 .ob-chip{
   all:unset;box-sizing:border-box;cursor:pointer;

@@ -402,67 +402,31 @@ def test_scrape_abilan_tr_extracts_ngo_email_apply_url_and_filters_expired():
         assert job.apply_url == "https://cv.inoportal.com/I4D/ilan"
 
 
-def test_salamjobs_unwraps_adwhit_out_links_and_skips_login_only():
+def test_salamjobs_never_follows_out_links():
+    """salamjobs.com/robots.txt closes /out/: an ad without a phone or e-mail on its own page is left out."""
     from datetime import datetime, timedelta, timezone
     import json
     import httpx
     from app.sources import turkey_portals as tp
 
-    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    fut_iso = (datetime.now(timezone.utc) + timedelta(days=20)).date().isoformat()
+    now = datetime.now(timezone.utc)
+    asked = []
 
-    list_html = '<a href="/jobs/sales-adwhit-16582">A</a><a href="/jobs/login-adwhit-16583">B</a>'
-    detail_tmpl = (
-        '<script type="application/ld+json">'
-        + json.dumps({
-            "@type": "JobPosting",
-            "title": "{title}",
-            "datePosted": now_iso,
-            "validThrough": fut_iso,
-            "jobLocation": {"name": "إسطنبول"},
-        }, ensure_ascii=False)
-        + '</script>'
-        + '<article class="min-w-0"><div class="job-description">مطلوب موظف مبيعات للعمل في إسطنبول</div>'
-        + '<a href="/out/jobs/{jid}">تقديم</a></article>'
-    )
-    detail_a = detail_tmpl.replace("{title}", "موظف مبيعات 1").replace("{jid}", "16582")
-    detail_b = detail_tmpl.replace("{title}", "موظف مبيعات 2").replace("{jid}", "16583")
-
-    adwhit_with_phone = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps({
-        "props": {"pageProps": {"data": {"job": {
-            "contactPhone": "+90 534 222 33 44",
-            "dsc": "<p>التواصل عبر الواتساب</p>",
-        }}}}
-    }, ensure_ascii=False) + "</script>"
-
-    adwhit_login_only = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps({
-        "props": {"pageProps": {"data": {"job": {
-            "contactPhone": "",
-            "contactEmail": "",
-            "dsc": "<p>يرجى التقديم عبر الحساب</p>",
-        }}}}
-    }, ensure_ascii=False) + "</script>"
+    def page(title, contact):
+        ld = json.dumps({"@type": "JobPosting", "title": title, "datePosted": now.isoformat(timespec="seconds"),
+                         "validThrough": (now + timedelta(days=20)).date().isoformat(), "jobLocation": {"name": "إسطنبول"}}, ensure_ascii=False)
+        return (f'<script type="application/ld+json">{ld}</script><article class="min-w-0"><div class="job-description">'
+                f'خبرة في المجال، دوام كامل في إسطنبول</div>{contact}</article>')
 
     def handler(req: httpx.Request) -> httpx.Response:
-        u = str(req.url)
-        if "salamjobs.com/search" in u:
-            return httpx.Response(200, text=list_html if "page=1&" in u or u.endswith("page=1") else "")
-        if "adwhit.com/ar/sales-16582" in u:
-            return httpx.Response(200, text=adwhit_with_phone)
-        if "adwhit.com/ar/sales-16583" in u:
-            return httpx.Response(200, text=adwhit_login_only)
-        if "salamjobs.com/jobs/" in u and "16582" in u:
-            return httpx.Response(200, text=detail_a)
-        if "salamjobs.com/jobs/" in u and "16583" in u:
-            return httpx.Response(200, text=detail_b)
-        if u.endswith("/out/jobs/16582"):
-            return httpx.Response(302, headers={"location": "https://www.adwhit.com/ar/sales-16582"})
-        if u.endswith("/out/jobs/16583"):
-            return httpx.Response(302, headers={"location": "https://www.adwhit.com/ar/sales-16583"})
-        return httpx.Response(404)
+        asked.append(req.url.path)
+        if req.url.path == "/jobs/a-1":
+            return httpx.Response(200, text=page("وجه إعلاني", '<a href="tel:+905342223344">اتصال</a><a href="/out/jobs/1">تقديم</a>'))
+        if req.url.path == "/jobs/b-2":
+            return httpx.Response(200, text=page("موظف إقامات", '<a href="/out/jobs/2">تقديم</a>'))
+        return httpx.Response(200, text='<a href="/jobs/a-1">A</a><a href="/jobs/b-2">B</a>')
 
-    with httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True) as c:
-        jobs = tp.scrape_salamjobs_tr(c, max_pages=1)
-        assert len(jobs) == 1
-        assert jobs[0].phones == ["05342223344"]
-        assert jobs[0].apply_url is None
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        jobs = tp.scrape_salamjobs_tr(client, max_pages=1)
+    assert [j.post_url.rsplit("/", 1)[1] for j in jobs] == ["a-1"] and jobs[0].phones
+    assert "/jobs/b-2" in asked and not any(p.startswith("/out/") for p in asked)

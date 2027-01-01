@@ -677,8 +677,6 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
 
             phones: list[str] = []
             emails: list[str] = []
-            out_url = None
-            apply_url = None
             for el in art.select("[data-cfemail]"):
                 em = da._decode_cf_email(el.get("data-cfemail") or "")
                 if da._good_email(em) and em not in emails:
@@ -698,46 +696,11 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
                     em = href[7:].split("?", 1)[0].strip()
                     if da._good_email(em):
                         emails.append(em)
-                elif "/out/jobs/" in low and not out_url:
-                    out_url = urljoin("https://salamjobs.com", href)
 
-            # Only follow /out/jobs/ if no direct phone/email was already found inside the card
-            if not phones and not emails and out_url:
-                try:
-                    ro = http_c.get(out_url, headers=_HEADERS, timeout=10, follow_redirects=True)
-                    final_u = da.strip_tracking(str(ro.url))
-                    if da.is_disallowed_offline_url(final_u):
-                        return None
-                    if ro.status_code == 200:
-                        out_html = _decode_html(ro)
-                        if "adwhit.com" in final_u.lower():
-                            jdata = _extract_next_data(out_html).get("props", {}).get("pageProps", {}).get("data", {}).get("job") or {}
-                            if jdata.get("contactPhone"):
-                                phones.extend(tx.phones_tr(str(jdata["contactPhone"])))
-                            if jdata.get("contactEmail") and da._good_email(str(jdata["contactEmail"])):
-                                emails.append(str(jdata["contactEmail"]).strip())
-                            dsc_sp = BeautifulSoup(jdata.get("dsc") or "", "html.parser")
-                            for ca in dsc_sp.select("a[href*='whatsapp'], a[href*='wa.me'], a[href^='tel:'], a[href^='mailto:']"):
-                                href_c = (ca.get("href") or "").strip()
-                                low_c = href_c.lower()
-                                if low_c.startswith("tel:"):
-                                    phones.extend(tx.phones_tr(href_c[4:]))
-                                elif low_c.startswith("mailto:"):
-                                    em_c = href_c[7:].split("?", 1)[0].strip()
-                                    if da._good_email(em_c):
-                                        emails.append(em_c)
-                                else:
-                                    phones.extend(da.extract_phone_from_wa(href_c, country="tr"))
-                            if not phones and not emails:
-                                return None
-                        else:
-                            info = da.extract_apply_from_html(out_html, final_u, country="tr")
-                            phones.extend(info.get("phones") or [])
-                            if info.get("email"):
-                                emails.append(info["email"])
-                            apply_url = info.get("apply_url") or (final_u if (info.get("has_internal_form") or da.is_direct_form_or_ats(final_u)) else None)
-                except Exception:
-                    pass
+            # «/out/…» (an ad that first stood on another board) is closed to programs in their robots.txt. Those boards
+            # are read by their own readers, so such a page is left out here.
+            if not phones and not emails:
+                return None
 
             org_name = ((ld.get("hiringOrganization") or {}).get("name") if isinstance(ld.get("hiringOrganization"), dict) else None) or None
             loc = ""
@@ -761,11 +724,11 @@ def scrape_salamjobs_tr(client: httpx.Client, max_pages: int = 8) -> list[Job]:
                 city_hint=loc,
                 salary_hint=sal,
                 deadline=str(ld.get("validThrough") or "")[:10] or None,
-                apply_url=apply_url,
+                apply_url=None,
                 details_url=u,
                 phones=phones,
                 email=emails[0] if emails else None,
-                tags=["تركيا"],
+                tags=["تركيا"], posting=True,
             )
             if job and ex.expires_on(job) >= today_str:
                 return job

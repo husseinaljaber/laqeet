@@ -1898,7 +1898,7 @@ def repair_broken_titles(con: sqlite3.Connection) -> int:
     return changed
 
 
-QUALITY_FIX = "5"
+QUALITY_FIX = "2027-01-01"
 
 
 def repair_quality(con: sqlite3.Connection) -> int:
@@ -1952,6 +1952,12 @@ def repair_quality(con: sqlite3.Connection) -> int:
         tags = d.get("tags") or []
         if "عن بعد" in tags and raw and not (tx.job_tags(raw) or tx.job_tags("", title=r["title"] or "")):
             d["tags"] = [t for t in tags if t != "عن بعد"]
+            con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+            untagged += 1
+        # «موظف أو موظفة» and «خريج مدرسة ابتدائية» were read as «women only»
+        words = tx.fold(f"{r['title'] or ''}\n{raw}")
+        if d.get("gender") and (tx._EITHER.search(words) or tx._SCHOOL.search(words)) and not (tx.gender(r["title"] or "") or tx.gender(raw)):
+            d["gender"] = None
             con.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
             untagged += 1
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('quality_fix', ?)", (QUALITY_FIX,))

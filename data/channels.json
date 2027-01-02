@@ -532,5 +532,14 @@
     "official": false,
     "country": "sy",
     "sector": "private"
+  },
+  "JobsOutsideSyria": {
+    "source": "JobsOutsideSyria",
+    "label": "خطوة: فرص للسوريين بتركيا والخارج",
+    "kind": "formal",
+    "official": false,
+    "country": "tr",
+    "names_country": true,
+    "sector": "ngo"
   }
 }

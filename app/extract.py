@@ -842,7 +842,7 @@ def latin_not_role(t: str) -> bool:
 def _good_title(t: str) -> bool:
     """Reject phone numbers, links, greetings, duty lines, place names and non-job announcements."""
     if len(t) < 3 or re.fullmatch(r"[\d\s+()-]+", t) or re.match(r"https?://|www\.", t) or _NOT_TITLE.search(t.strip("-•* ")) \
-            or _GENERIC_PERSON.match(F(t)) or _only_places(t) or t in tx.CITIES or t == "عدة محافظات" or re.search(r"\.(com|net|org)\b", t):
+            or _GENERIC_PERSON.match(F(t)) or re.match(r"على\s+(?:السادة|الراغبين)", t) or _only_places(t) or t in tx.CITIES or t == "عدة محافظات" or re.search(r"\.(com|net|org)\b", t):
         return False
     if not re.search(r"[ء-ي]", t):
         if latin_not_role(t):
@@ -1189,6 +1189,8 @@ def extract(text: str, source: str, post_url: str, posted_at: str | None = None,
     text = re.sub(r"#(?:إعلان|اعلان)_(?:وظيف[ةه]|توظيف|شاغر)\s*[:：]\s*(?=\S)", "المسمى الوظيفي: ", text or "")
     # «… في مكتب سوريا ضمن المسمى الوظيفي مدخل بيانات»: the title sits inside the sentence
     text = re.sub(r"ضمن\s+المسم[ىي]\s+الوظيف[يى]\s*[:：]?\s*(?=\S)", "\nالمسمى الوظيفي: ", text)
+    # «تُعلن رابطة … عن فتح باب استقبال شاغر "مستشار مشروع" في تركيا», under a quoted project name
+    text = re.sub(r"فتح\s+باب\s+(?:استقبال|التقديم\s+(?:على|إلى|الى)|الترشح\s+(?:ل|إلى|الى))\s*شاغر\s*[\"«“]([^\n\"»”]{3,70})[\"»”]", r"\nالمسمى الوظيفي: \1\n", text)
     # «تعلن شركة … عن توفر شاغر في قسم المحاسبة»
     text = re.sub(r"عن\s+توفر\s+شاغر\s+في\s+قسم\s+(?=\S)", "عن حاجتها إلى موظف في قسم ", text)
     text = re.sub(r"#فرص[ةه]_عمل\s*[–\-:|]\s*#(\S+)",

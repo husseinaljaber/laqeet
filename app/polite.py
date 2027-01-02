@@ -19,6 +19,7 @@ import httpx
 GAP = 0.4                      # seconds between two requests to the same site (blocks came at ~25 a second)
 FAST_HOSTS = {                 # large services that serve many sites: a shorter gap is still gentle for them
     "docs.google.com": 0.2, "forms.gle": 0.2, "t.me": 1.2,
+    "gulfsands.com": 10.0,     # its robots.txt asks for ten seconds
 }
 MAX_RETRIES = 2
 MAX_PAUSE = 30.0

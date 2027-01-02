@@ -138,6 +138,8 @@ def post_jobs(post: Post, client, con) -> list[Job]:
         return ministry_jobs(post, client, con)
     jobs = extract(post.text, ch["source"], post.url, post.date, ch["kind"], post.links,
                    country=ch.get("country"), sector=ch.get("sector"))
+    if ch.get("names_country") and not re.search(r"ترك[يى]|t[uü]rki?ye|turkey", post.text, re.I) and not tx.tr_cities_from_text(post.text):
+        return []  # a channel for «outside Syria»: Beirut or the Gulf is not Turkey
     for j in jobs:
         if len(j.title.split()) > 14 or len(j.title) > 95:
             j.confidence = min(j.confidence, 0.4)  # reads like a sentence: a person checks it before it shows

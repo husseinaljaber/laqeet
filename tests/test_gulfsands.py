@@ -31,6 +31,7 @@ def test_closed_or_abroad_is_left_out():
     assert g.parse(URL, _page(closed=True), "2027-01-02") is None
     assert g.parse(URL, _page(button=False), "2027-01-02") is None
     assert g.parse(URL, _page(place="London, UK"), "2027-01-02") is None
+    assert g.parse(URL, _page(place="KHE Field"), "2027-01-02").cities == ["الحسكة"]
 
 
 def test_quick_rounds_read_three_and_reach_them_all():
@@ -50,3 +51,16 @@ def test_quick_rounds_read_three_and_reach_them_all():
 
 def test_the_site_gets_the_pause_it_asks_for():
     assert polite._gap("gulfsands.com") >= 10
+
+
+def test_an_old_opening_still_offered_stays(monkeypatch):
+    """The general age limit counts from the posting day; an opening its own page offers today isn't old."""
+    from app.sources import web_portals as wp
+    for name in [n for n in vars(wp) if n.startswith("scrape_")]:
+        monkeypatch.setattr(wp, name, lambda *a, **k: [])
+    old = g.parse(URL, _page(), datetime.now(timezone.utc).date().isoformat())
+    unseen = g.parse(URL + "x/", _page(), "2027-01-02")
+    unseen.seen_open = None
+    monkeypatch.setattr(wp, "scrape_gulfsands", lambda c, quick=False: [old, unseen])
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<h1>Opening</h1>"))) as c:
+        assert [j.post_url for j in wp.fetch_all_web_portal_jobs(c)] == [URL]

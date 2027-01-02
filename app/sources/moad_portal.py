@@ -104,22 +104,23 @@ def parse(page_url: str, page: str, today: str) -> Job | None:
     )
 
 
-def scrape_moad_portal(client: httpx.Client, quick: bool = False, stored: frozenset[str] | set[str] = frozenset()) -> list[Job]:
-    """The vacancy pages not stored yet first, then a part of the others, a different one each hour: closing days move.
-    A vacancy we have from another board never counts as stored here, so the unstored pages past the first ones take turns
-    too; otherwise each round would read the same ones and never reach the last."""
+def scrape_moad_portal(client: httpx.Client, quick: bool = False, stored: frozenset[str] | set[str] = frozenset(),
+                       read: dict[str, str] | None = None) -> list[Job]:
+    """The pages never read come first (those not stored before the others), then the ones read longest ago: closing days
+    move. `read` says when each page was last read and is brought up to date here. A vacancy we have from another board
+    never counts as stored, and turns by the clock skipped pages whenever the list or the gap between rounds changed."""
+    read = read if read is not None else {}
     r = client.get(f"{BASE}/sitemap.xml", timeout=40)
     if r.status_code != 200:
         return []
     urls = list(dict.fromkeys(html.unescape(u) for u in _PAGE_RE.findall(r.text)))
-    new, old = [u for u in urls if u not in stored], [u for u in urls if u in stored]
-    first, turn, again = (30, 100, 15) if quick else (60, 180, 60)
-    hour = int(datetime.now(timezone.utc).timestamp() // 3600)
-    at, rest = hour * again % max(1, len(old)), new[first:]
-    start = hour * turn % max(1, len(rest))
-    today = datetime.now(timezone.utc).date().isoformat()
+    for gone in read.keys() - set(urls) if urls else ():
+        del read[gone]
+    now = datetime.now(timezone.utc)
+    today, stamp = now.date().isoformat(), now.isoformat(timespec="seconds")
     jobs = []
-    for u in new[:first] + (rest[start:] + rest[:start])[:turn] + (old[at:] + old[:at])[:again]:
+    for u in sorted(urls, key=lambda u: (read.get(u, ""), u in stored))[:180 if quick else 300]:
+        read[u] = stamp  # a page that fails waits for its next turn like the others
         try:
             page = client.get(u, timeout=40)
             job = parse(u, page.text, today) if page.status_code == 200 else None

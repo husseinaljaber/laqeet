@@ -267,12 +267,13 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
         con.commit()
         if not offline:
             today = date.today().isoformat()
+            moad_read = json.loads(db.get_meta(con, "moad_read") or "{}")
             for key, fn in (
                 ("jooble", lambda c, cache=None: jooble.fetch_jooble_jobs(c, pages=1 if quick else 2)),
                 ("reliefweb", fetch_reliefweb_jobs),
                 ("ingo_ats", lambda c, cache=None: fetch_all_ingo_ats_jobs(c, cache=cache, quick=quick)),
                 ("web_portals", lambda c, cache=None: fetch_all_web_portal_jobs(
-                    c, cache=cache, quick=quick, piece=piece,
+                    c, cache=cache, quick=quick, piece=piece, moad_read=moad_read,
                     stored={r[0] for r in con.execute("SELECT post_url FROM job_sources WHERE source IN ('tawzeefportal', 'moad_portal', 'sy_jobsintr')")})),
                 ("turkey_portals", lambda c, cache=None: fetch_all_tr_portal_jobs(c, cache=cache, max_pages=2 if quick else 14, quick=quick)),
                 ("remote_jobs", lambda c, cache=None: fetch_remote_jobs(c, quick=quick) + fetch_baaeed(c, quick=quick)),
@@ -285,6 +286,8 @@ def collect(offline: bool = False, quick: bool = False, verify_limit: int | None
                     batch = fn(resolve_client, cache=resolve_cache)
                     if key == "jooble":
                         db.set_meta(con, "jooble_report", json.dumps(jooble.last_report))
+                    if key == "web_portals":
+                        db.set_meta(con, "moad_read", json.dumps(moad_read))
                     db.record_batch_health(con, key, batch, whole=piece[1] == 1)
                     # Resolve external links BEFORE opening the SQLite write transaction so concurrent web requests never block.
                     ready = [

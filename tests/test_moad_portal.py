@@ -54,18 +54,18 @@ def test_pages_not_stored_yet_are_read_first(monkeypatch):
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:
         jobs = mp.scrape_moad_portal(c, quick=True, stored=set(urls[:80]))
-    assert asked[:20] == urls[80:] and len(asked) == 35 and len(set(asked)) == 35 and len(jobs) == 35
+    assert asked[:20] == urls[80:] and asked[20:] == urls[:80] and len(jobs) == 100
 
 
-
-def test_unstored_pages_take_turns(monkeypatch):
-    """Vacancies we have from another board are never stored under this site's links, so they must not hold up the rest."""
-    urls, asked = [_url(i) for i in range(479)], set()
+def test_every_page_is_read_before_any_is_read_again(monkeypatch):
+    """Vacancies we have from another board are never stored under this site's links, so they must not hold up the rest,
+    and neither may a list that grows or shrinks between rounds."""
+    urls, asked, read = [_url(i) for i in range(479)], [], {_url(9999): "2027-01-01"}
 
     def handler(req):
         if req.url.path == "/sitemap.xml":
             return httpx.Response(200, text="".join(f"<loc>{u}</loc>" for u in urls))
-        asked.add(str(req.url))
+        asked.append(str(req.url))
         return httpx.Response(404)
 
     class Clock(mp.datetime):
@@ -77,9 +77,15 @@ def test_unstored_pages_take_turns(monkeypatch):
 
     monkeypatch.setattr(mp, "datetime", Clock)
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:
-        for Clock.hour_no in range(6):
-            mp.scrape_moad_portal(c, quick=True, stored=set())
-    assert asked == set(urls)
+        for Clock.hour_no in (0, 2, 3):
+            mp.scrape_moad_portal(c, quick=True, stored={urls[0]}, read=read)
+            urls.insert(0, _url(1000 + Clock.hour_no))
+        assert set(asked) >= {_url(i) for i in range(479)} and len(asked) - len(set(asked)) < 60
+        assert _url(9999) not in read and urls[1] in asked[360:] and asked.index(_url(0)) > 179
+        again = len(asked)
+        Clock.hour_no = 4
+        mp.scrape_moad_portal(c, quick=True, stored=set(), read=read)
+        assert asked[again] == urls[0] and asked[again + 1] not in asked[360:again]  # the new one, then the oldest read
 
 
 def _live(con):

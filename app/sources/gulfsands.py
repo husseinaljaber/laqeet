@@ -19,7 +19,7 @@ log = logging.getLogger("gulfsands")
 
 LIST = "https://gulfsands.com/vacancies/"
 _LINK_RE = re.compile(r'href="(https://gulfsands\.com/vacancies/(?!feed/|page/)[a-z0-9-]+/)"')
-_PLACES = (("qamishli", "الحسكة"), ("qameshli", "الحسكة"), ("field", "الحسكة"), ("damascus", "دمشق"))
+_PLACES = (("khe field", "الحسكة"), ("qamishli", "الحسكة"), ("qameshli", "الحسكة"), ("field", "الحسكة"), ("damascus", "دمشق"))
 
 
 def parse(url: str, page: str, today: str) -> Job | None:
@@ -34,7 +34,7 @@ def parse(url: str, page: str, today: str) -> Job | None:
             facts[label.get_text(strip=True).rstrip(":")] = v
     title = re.split(r"\s+[-–]\s+Oil and Gas", facts.get("Job title", ""))[0].strip()
     place = facts.get("Country/City", "")
-    if not title or "syria" not in place.lower():
+    if not title or not re.search(r"syria|\bkhe field", place, re.I):  # KHE: Khurbet East, their field near Qamishli
         return None
     city = next((c for word, c in _PLACES if word in place.lower()), None)
     parts = [f"{title} — Gulfsands"] + [f"{k}: {facts[k]}" for k in ("Country/City", "Department", "Education", "Experience", "Type", "Language") if k in facts]

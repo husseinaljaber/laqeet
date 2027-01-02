@@ -3387,9 +3387,10 @@ def _warm_resolve_cache(jobs: list[Job], cache: dict, max_workers: int = 8) -> N
 
 
 def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | None = None, quick: bool = False,
-                              piece: tuple[int, int] = (1, 1), stored: frozenset[str] | set[str] = frozenset()) -> list[Job]:
+                              piece: tuple[int, int] = (1, 1), stored: frozenset[str] | set[str] = frozenset(),
+                              moad_read: dict[str, str] | None = None) -> list[Job]:
     """Fetch all verified Syrian web portal jobs and unwrap every link to a direct apply path. `piece` (2, 4): only the
-    second quarter of the sites."""
+    second quarter of the sites. `moad_read`: when each government vacancy page was last read."""
     own = client is None
     client = client or polite.Client(headers={"User-Agent": USER_AGENT}, timeout=25, follow_redirects=True)
     cache = cache if cache is not None else {}
@@ -3426,7 +3427,7 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         scrape_beeorder_sy,
         scrape_hknsyria,
         scrape_ssf,
-        (lambda c: scrape_moad_portal(c, quick=quick, stored=stored)),
+        (lambda c: scrape_moad_portal(c, quick=quick, stored=stored, read=moad_read)),
         (lambda c: scrape_sy_jobsintr(c, quick=quick, stored=stored)),
         scrape_darmesek,
         (lambda c: scrape_gulfsands(c, quick=quick)),
@@ -3446,7 +3447,8 @@ def fetch_all_web_portal_jobs(client: httpx.Client | None = None, cache: dict | 
         all_jobs = [
             j for j in all_jobs
             if not (j.deadline and j.deadline < today_str)
-            and not (not j.deadline and j.posted_at and j.posted_at[:10] < formal_cutoff)
+            # an opening its own page still offers today isn't old, whatever day it was posted
+            and not (not j.deadline and not j.seen_open and j.posted_at and j.posted_at[:10] < formal_cutoff)
         ]
         if quick:
             all_jobs = _newest_links_first(all_jobs, cache)

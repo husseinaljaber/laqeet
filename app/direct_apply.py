@@ -72,7 +72,7 @@ _DIRECT_FORM_OR_ATS_RE = re.compile(
     r"(?:form\.)?jotform\.com|typeform\.com|airtable\.com/(?:app|shr)|tally\.so|surveymonkey\.com|"
     r"zfrmz\.com|script\.google\.com/macros/|form\.goldyol\.com|"
     r"jobs-in-istanbul\.com/(?:ar|en|tr)/jobs/[^/?#]+|"  # its own quick-apply form, no account needed
-    r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|job\.sy/company/vacancy/view\.php\?id=\d+|"  # apply with a board account
+    r"mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-|(?<![\w-])(?:www\.)?jobs\.sy/offer/\d+-|forsa-sy\.com/(?:ar|en)/jobs/[^/?#]+|job\.sy/company/vacancy/view\.php\?id=\d+|"  # apply with a board account
     r"adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#]|$)|"
 
     r"apply\.hiring\.moad\.gov\.sy|moad\.gov\.sy/recruitment/(?:jobs|main)|"
@@ -154,7 +154,7 @@ def requires_portal_account(url: str | None) -> bool:
     if not url:
         return False
     h = _host(url)
-    return any(sub in h for sub in ACCOUNT_PORTAL_HOST_SUBSTRS)
+    return h == "jobs.sy" or any(sub in h for sub in ACCOUNT_PORTAL_HOST_SUBSTRS)
 
 _IGNORE_EMAIL_SUBSTRS = (
     "ngosquare.com", "ida-org.com", "worklink.sy", "tawzeefportal", "hanwazafak",
@@ -356,6 +356,7 @@ def is_file_folder_or_viewer(url: str) -> bool:
 # opened and unwrapped like any wrapper; their listing and company pages are still never used.
 _ACCOUNT_BOARD_JOB_RE = (  # job pages of boards where people apply with a free account on the board (user's choice)
     r"https?://(?:www\.)?adwhit\.com/ar/[^/?#]+-\d+/?(?:[?#].*)?$|"
+    r"https?://(?:www\.)?jobs\.sy/offer/\d+-[^/?#\s]+/?$|"
     r"https?://(?:www\.)?mahereen\.com/jobs/[^/?#]+/[^/?#]+/[^/?#]+/\d+-[^/?#]+/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?forsa-sy\.com/(?:ar|en)/jobs/[^/?#]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?(?:[?#].*)?$|"
     r"https?://(?:www\.)?job\.sy/company/vacancy/view\.php\?id=\d+$"

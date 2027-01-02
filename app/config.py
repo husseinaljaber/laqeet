@@ -64,6 +64,7 @@ SOURCE_LABEL = {v["source"]: v["label"] for v in CHANNELS.values()} | {
     "syria_jobs": "موقع وظائف سوريا (Syria Jobs)",
     "moad_portal": "بوابة الوظائف الحكومية (وزارة التنمية الإدارية)",
     "sy_jobsintr": "موقع فرص عمل في سوريا",
+    "jobs_sy": "موقع Jobs.sy",
     "darmesek": "دارمسك للتوظيف",
     "ssf_gov": "الصندوق السيادي السوري (بوابة التوظيف الرسمية)",
     "jobsintr_web": "موقع فرص عمل في تركيا",

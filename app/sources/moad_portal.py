@@ -111,7 +111,7 @@ def scrape_moad_portal(client: httpx.Client, quick: bool = False, stored: frozen
         return []
     urls = list(dict.fromkeys(html.unescape(u) for u in _PAGE_RE.findall(r.text)))
     new, old = [u for u in urls if u not in stored], [u for u in urls if u in stored]
-    most, again = (60, 15) if quick else (240, 60)
+    most, again = (130, 15) if quick else (240, 60)
     at = int(datetime.now(timezone.utc).timestamp() // 3600) * again % max(1, len(old))
     today = datetime.now(timezone.utc).date().isoformat()
     jobs = []

@@ -183,3 +183,11 @@ def test_a_closing_date_a_year_away_is_never_real():
 ])
 def test_description_says_something_new(title, emp, summary, left):
     assert db.fresh_summary({"title": title, "employer": emp, "summary": summary, "cities": ["دمشق"]}) == left
+
+
+def test_ticket_clerk_and_data_recorder_are_jobs():
+    from app.jobtitle import names_a_job
+    for t in ("قاطع تذاكر مركز خدمة المواطن", "قاطعة تذاكر", "مسجل/موثق بيانات", "موثق بيانات"):
+        assert names_a_job(t), t
+    for t in ("قاطع الطريق", "بيانات الشركة"):
+        assert not names_a_job(t), t

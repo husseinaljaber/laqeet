@@ -105,17 +105,21 @@ def parse(page_url: str, page: str, today: str) -> Job | None:
 
 
 def scrape_moad_portal(client: httpx.Client, quick: bool = False, stored: frozenset[str] | set[str] = frozenset()) -> list[Job]:
-    """The vacancy pages not stored yet first, then a part of the others, a different one each hour: closing days move."""
+    """The vacancy pages not stored yet first, then a part of the others, a different one each hour: closing days move.
+    A vacancy we have from another board never counts as stored here, so the unstored pages past the first ones take turns
+    too; otherwise each round would read the same ones and never reach the last."""
     r = client.get(f"{BASE}/sitemap.xml", timeout=40)
     if r.status_code != 200:
         return []
     urls = list(dict.fromkeys(html.unescape(u) for u in _PAGE_RE.findall(r.text)))
     new, old = [u for u in urls if u not in stored], [u for u in urls if u in stored]
-    most, again = (130, 15) if quick else (240, 60)
-    at = int(datetime.now(timezone.utc).timestamp() // 3600) * again % max(1, len(old))
+    first, turn, again = (30, 100, 15) if quick else (60, 180, 60)
+    hour = int(datetime.now(timezone.utc).timestamp() // 3600)
+    at, rest = hour * again % max(1, len(old)), new[first:]
+    start = hour * turn % max(1, len(rest))
     today = datetime.now(timezone.utc).date().isoformat()
     jobs = []
-    for u in new[:most] + (old[at:] + old[:at])[:again]:
+    for u in new[:first] + (rest[start:] + rest[:start])[:turn] + (old[at:] + old[:at])[:again]:
         try:
             page = client.get(u, timeout=40)
             job = parse(u, page.text, today) if page.status_code == 200 else None

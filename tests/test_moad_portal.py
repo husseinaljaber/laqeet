@@ -57,6 +57,31 @@ def test_pages_not_stored_yet_are_read_first(monkeypatch):
     assert asked[:20] == urls[80:] and len(asked) == 35 and len(set(asked)) == 35 and len(jobs) == 35
 
 
+
+def test_unstored_pages_take_turns(monkeypatch):
+    """Vacancies we have from another board are never stored under this site's links, so they must not hold up the rest."""
+    urls, asked = [_url(i) for i in range(479)], set()
+
+    def handler(req):
+        if req.url.path == "/sitemap.xml":
+            return httpx.Response(200, text="".join(f"<loc>{u}</loc>" for u in urls))
+        asked.add(str(req.url))
+        return httpx.Response(404)
+
+    class Clock(mp.datetime):
+        hour_no = 0
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(1_798_900_000 + cls.hour_no * 3600, tz)
+
+    monkeypatch.setattr(mp, "datetime", Clock)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        for Clock.hour_no in range(6):
+            mp.scrape_moad_portal(c, quick=True, stored=set())
+    assert asked == set(urls)
+
+
 def _live(con):
     return [json.loads(r["data"]) for r in con.execute("SELECT data FROM jobs WHERE status='live'")]
 
